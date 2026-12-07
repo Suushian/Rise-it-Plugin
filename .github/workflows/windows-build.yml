@@ -70,6 +70,31 @@ jobs:
         run: |
           ctest --test-dir build -C Release --output-on-failure
 
+      - name: Validate RiseIt.vst3 with pluginval (incl. Editor & State tests)
+        shell: pwsh
+        run: |
+          $pvDir = "build/pluginval"
+          $pvExe = "$pvDir/pluginval.exe"
+          if (-not (Test-Path $pvExe)) {
+            New-Item -ItemType Directory -Force -Path $pvDir | Out-Null
+            Invoke-WebRequest `
+              -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" `
+              -OutFile "$pvDir/pluginval.zip"
+            Expand-Archive -Force -Path "$pvDir/pluginval.zip" -DestinationPath $pvDir
+          }
+          $pvOut = "dist/pluginval"
+          New-Item -ItemType Directory -Force -Path $pvOut | Out-Null
+          $vst3 = (Resolve-Path "build/RiseIt_artefacts/Release/VST3/RiseIt.vst3").Path
+          & $pvExe --strictness-level 5 --timeout-ms 60000 --output-dir $pvOut --validate $vst3
+          $code = $LASTEXITCODE
+          Get-ChildItem $pvOut -Filter "*.txt" -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "=== pluginval report: $($_.Name) ==="
+            Get-Content $_.FullName
+          }
+          if ($code -ne 0) {
+            throw "pluginval failed with exit code $code"
+          }
+
       - name: Stage VST3 artifact package
         shell: pwsh
         run: |
@@ -81,6 +106,9 @@ jobs:
           }
           Copy-Item -Recurse -Force $vst3 "$stage/RiseIt.vst3"
           Copy-Item -Force "tools/install-vst3.ps1" "$stage/install-vst3.ps1"
+          Get-ChildItem "dist/pluginval" -Filter "*.txt" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item -Force $_.FullName "$stage/pluginval-report.txt"
+          }
           if ("${{ inputs.build_standalone }}" -eq "true") {
             $exe = "build/RiseIt_artefacts/Release/Standalone/RiseIt.exe"
             if (Test-Path $exe) {

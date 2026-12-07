@@ -7,8 +7,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Keep MSVC source encoding strictly UTF-8 and avoid legacy min/max macros.
+# Keep MSVC source encoding strictly UTF-8, avoid legacy min/max macros,
+# and statically link the MSVC runtime (/MT) so RiseIt.vst3 does not depend
+# on a newer msvcp140.dll installed on the user's machine.
 if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_compile_options(/utf-8)
     add_compile_definitions(NOMINMAX _USE_MATH_DEFINES)
 endif()

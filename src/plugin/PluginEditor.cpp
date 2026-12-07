@@ -232,13 +232,10 @@ void ExternalDragCard::mouseUp(const juce::MouseEvent&)
 RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& processorRef)
     : AudioProcessorEditor(&processorRef),
       processor_(processorRef),
+      lastSyncedBars_(processorRef.getSpikeBars()),
       exportDir_(RiseItAudioProcessor::getPhase0ExportDirectory())
 {
     formatManager_.registerBasicFormats();
-
-    setSize(680, 500);
-    setResizable(true, true);
-    setResizeLimits(560, 440, 1120, 860);
 
     styleButton(browseButton_);
     browseButton_.setTooltip("Select a WAV/AIFF/FLAC/MP3 file using the OS file dialog.");
@@ -255,6 +252,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         btn.onClick = [this, barsVal]
         {
             processor_.setSpikeBars(barsVal);
+            lastSyncedBars_ = barsVal;
             updateBarButtons();
             if (spikeReady_ && barsVal != lastRenderedBars_)
                 markSpikeStale("Bar length changed. Click Generate Spike WAVs to update.");
@@ -348,6 +346,15 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
               + " | JUCE: " + juce::SystemStats::getJUCEVersion());
     appendLog("Export dir: " + exportDir_.getFullPathName());
 
+    // Create TooltipWindow after all child controls so tooltips render on top in z-order.
+    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 450);
+
+    // IMPORTANT: Call setSize() ONLY after all child components (including batchItemCards_)
+    // have been constructed, because setSize() invokes resized() synchronously.
+    setResizeLimits(660, 460, 1200, 880);
+    setResizable(true, true);
+    setSize(700, 520);
+
     startTimerHz(8);
 }
 
@@ -373,7 +380,7 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(kAccentColour);
     g.setFont(juce::Font(juce::FontOptions(11.5f, juce::Font::bold)));
-    g.drawText("PHASE 0 SPIKE  ·  v" + juce::String(std::string(kPluginVersion)),
+    g.drawText("PHASE 0 SPIKE  |  v" + juce::String(std::string(kPluginVersion)),
                titleArea.removeFromLeft(190), juce::Justification::centredLeft, false);
 
     const double bpm = processor_.getHostBpm();
@@ -381,9 +388,9 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     const int sr = static_cast<int>(std::llround(processor_.getActiveSampleRate()));
     const juce::String hostInfo = "BPM " + juce::String(bpm, 1)
                                   + (synced ? " [Host]" : " [Default]")
-                                  + "  ·  " + juce::String(processor_.getHostTimeSigNumerator())
+                                  + "  |  " + juce::String(processor_.getHostTimeSigNumerator())
                                   + "/" + juce::String(processor_.getHostTimeSigDenominator())
-                                  + "  ·  " + juce::String(sr) + " Hz";
+                                  + "  |  " + juce::String(sr) + " Hz";
     g.setColour(synced ? kOkColour : kTextMuted);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
     g.drawText(hostInfo, titleArea, juce::Justification::centredRight, true);
@@ -409,7 +416,7 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     // Section label above drag-out cards
     g.setColour(kTextMuted);
     g.setFont(juce::Font(juce::FontOptions(11.5f, juce::Font::bold)));
-    g.drawText("2. DRAG-OUT SPIKE  (SINGLE + BATCH 3 WAVs  ·  CAN_MOVE = FALSE)",
+    g.drawText("2. DRAG-OUT SPIKE  (SINGLE + BATCH 3 WAVs  |  CAN_MOVE = FALSE)",
                16, dropZoneRect_.getBottom() + 48, getWidth() - 32, 16,
                juce::Justification::centredLeft, true);
 
@@ -455,14 +462,14 @@ void RiseItAudioProcessorEditor::resized()
     auto barRow = content.removeFromTop(30);
     for (auto& btn : barButtons_)
     {
-        btn.setBounds(barRow.removeFromLeft(60));
+        btn.setBounds(barRow.removeFromLeft(54));
         barRow.removeFromLeft(4);
     }
     barRow.removeFromLeft(8);
-    generateButton_.setBounds(barRow.removeFromLeft(168));
-    copyLogButton_.setBounds(barRow.removeFromRight(116));
+    generateButton_.setBounds(barRow.removeFromLeft(162));
+    copyLogButton_.setBounds(barRow.removeFromRight(112));
     barRow.removeFromRight(6);
-    revealButton_.setBounds(barRow.removeFromRight(130));
+    revealButton_.setBounds(barRow.removeFromRight(126));
 
     // Space for section header drawn in paint()
     content.removeFromTop(26);
@@ -481,7 +488,9 @@ void RiseItAudioProcessorEditor::resized()
     const int pillW = (pillRow.getWidth() - 16) / 3;
     for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
     {
-        batchItemCards_[i]->setBounds(pillRow.removeFromLeft(pillW));
+        const auto cell = pillRow.removeFromLeft(pillW);
+        if (batchItemCards_[i] != nullptr)
+            batchItemCards_[i]->setBounds(cell);
         if (i + 1 < batchItemCards_.size())
             pillRow.removeFromLeft(8);
     }
@@ -536,6 +545,15 @@ void RiseItAudioProcessorEditor::filesDropped(const juce::StringArray& files, in
 
 void RiseItAudioProcessorEditor::timerCallback()
 {
+    const int currentBars = processor_.getSpikeBars();
+    if (currentBars != lastSyncedBars_)
+    {
+        lastSyncedBars_ = currentBars;
+        updateBarButtons();
+        if (spikeReady_ && !spikeStale_ && currentBars != lastRenderedBars_)
+            markSpikeStale("Bar length updated from restored state. Click Generate Spike WAVs.");
+    }
+
     const double currentBpm = processor_.getHostBpm();
     if (spikeReady_ && !spikeStale_ && std::abs(currentBpm - lastRenderedBpm_) >= 0.05)
     {
@@ -593,11 +611,11 @@ void RiseItAudioProcessorEditor::inspectInputFile(const juce::File& file, const 
     if (static_cast<std::uint64_t>(fileBytes) > kMaxSourceFileBytes)
         warnings += " [WARN > 50 MB limit]";
 
-    droppedSummary_ = file.getFileName() + "  ·  "
-                      + juce::String(static_cast<int>(std::llround(reader->sampleRate))) + " Hz  ·  "
-                      + juce::String(reader->numChannels) + " ch  ·  "
-                      + formatNote + "  ·  "
-                      + juce::String(durSec, 2) + " s  ·  "
+    droppedSummary_ = file.getFileName() + "  |  "
+                      + juce::String(static_cast<int>(std::llround(reader->sampleRate))) + " Hz  |  "
+                      + juce::String(reader->numChannels) + " ch  |  "
+                      + formatNote + "  |  "
+                      + juce::String(durSec, 2) + " s  |  "
                       + juce::String(sizeMb, 2) + " MB" + warnings;
 
     appendLog(sourceTag + " PASS: " + droppedSummary_);
@@ -667,10 +685,12 @@ void RiseItAudioProcessorEditor::generateSpikeFiles()
     batchDragCard_.setFiles(batchSpikeFiles_);
     batchDragCard_.setReady(true,
                             "Drag 3 WAVs to Playlist (Batch)",
-                            juce::String(bars) + " bars · seeds 101–103 · 24-bit WAV");
+                            juce::String(bars) + " bars | seeds 101-103 | 24-bit WAV");
 
     for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
     {
+        if (batchItemCards_[i] == nullptr)
+            continue;
         const juce::String itemPath = batchSpikeFiles_[static_cast<int>(i)];
         batchItemCards_[i]->setFiles({ itemPath });
         batchItemCards_[i]->setReady(true,
@@ -679,9 +699,9 @@ void RiseItAudioProcessorEditor::generateSpikeFiles()
     }
 
     const int srInt = static_cast<int>(std::llround(sr));
-    statusLine_ = "Status: Ready · " + juce::String(bars) + " bars · "
-                  + juce::String(srInt) + " Hz/24-bit · "
-                  + juce::String(singleRes.durationSec, 2) + " s · peak "
+    statusLine_ = "Status: Ready | " + juce::String(bars) + " bars | "
+                  + juce::String(srInt) + " Hz/24-bit | "
+                  + juce::String(singleRes.durationSec, 2) + " s | peak "
                   + juce::String(singleRes.peakDbfs, 1) + " dBFS";
 
     appendLog("Generated single: " + singleSpikeFile_.getFileName()
@@ -708,10 +728,13 @@ void RiseItAudioProcessorEditor::markSpikeStale(const juce::String& reason)
 {
     spikeStale_ = true;
     // Per AD-12: drag MUST be disabled while output is stale.
-    singleDragCard_.setReady(false, "Drag 1 WAV to Playlist", "Stale — regenerate first");
-    batchDragCard_.setReady(false, "Drag 3 WAVs to Playlist (Batch)", "Stale — regenerate first");
+    singleDragCard_.setReady(false, "Drag 1 WAV to Playlist", "Stale - regenerate first");
+    batchDragCard_.setReady(false, "Drag 3 WAVs to Playlist (Batch)", "Stale - regenerate first");
     for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
-        batchItemCards_[i]->setReady(false, "Var #" + juce::String(static_cast<int>(i + 1)) + " (stale)");
+    {
+        if (batchItemCards_[i] != nullptr)
+            batchItemCards_[i]->setReady(false, "Var #" + juce::String(static_cast<int>(i + 1)) + " (stale)");
+    }
 
     statusLine_ = "Stale: " + reason;
     appendLog("STALE: " + reason);

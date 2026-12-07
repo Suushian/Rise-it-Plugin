@@ -197,7 +197,8 @@ void RiseItAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         return;
     if (!readU32LE(bytes, totalBytes, offset, jsonLen))
         return;
-    if (offset + jsonLen > totalBytes)
+    constexpr std::uint32_t kMaxMetadataBytes = 16U * 1024U * 1024U;
+    if (jsonLen == 0U || jsonLen > kMaxMetadataBytes || jsonLen > (totalBytes - offset))
         return;
 
     const juce::String jsonText = juce::String::fromUTF8(
@@ -206,7 +207,11 @@ void RiseItAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (auto* obj = parsed.getDynamicObject())
     {
         if (obj->hasProperty("bars"))
-            setSpikeBars(static_cast<int>(obj->getProperty("bars")));
+        {
+            const auto barsVar = obj->getProperty("bars");
+            if (barsVar.isInt() || barsVar.isInt64() || barsVar.isDouble())
+                setSpikeBars(static_cast<int>(barsVar));
+        }
     }
 }
 

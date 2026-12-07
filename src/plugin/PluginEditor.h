@@ -78,7 +78,6 @@ private:
     RiseItAudioProcessor& processor_;
     juce::AudioFormatManager formatManager_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
-    juce::TooltipWindow tooltipWindow_ { this, 450 };
 
     // State
     bool fileDragHover_ = false;
@@ -86,6 +85,7 @@ private:
     bool spikeStale_ = false;
     double lastRenderedBpm_ = kDefaultBpm;
     int lastRenderedBars_ = 4;
+    int lastSyncedBars_ = 4;
     juce::File exportDir_;
     juce::File singleSpikeFile_;
     juce::StringArray batchSpikeFiles_;
@@ -105,6 +105,7 @@ private:
     std::array<std::unique_ptr<ExternalDragCard>, 3> batchItemCards_;
 
     juce::TextEditor logView_;
+    std::unique_ptr<juce::TooltipWindow> tooltipWindow_;
 
     // Layout rects cached for paint()
     juce::Rectangle<int> dropZoneRect_;
