@@ -3,7 +3,7 @@
 > **نام محصول:** **RiseIt** (ریپو: `Rise-it-Plugin` — نهایی‌شده، رک. `AD-16`)  
 > **ریپو:** `https://github.com/Suushian/Rise-it-Plugin`  
 > **سیستم و میزبان هدف:** **Windows 11 x64** + **FL Studio 26**  
-> **وضعیت:** **فاز ۰ و فاز ۱ تکمیل‌شده (`PASS`) — آماده شروع فاز ۲ (اتصال VST3 و workflow قابل استفاده)**. موتور DSP آفلاین (`riseit_dsp`)، تست‌های واحد (`17/17`, `8830/8830` assertion)، بنچمارک ۶۰ ثانیه‌ای (`~272 ms`، `115.2 MB` peak RSS) و CI ویندوز + `pluginval v1.0.4` سطح ۵ پاس شده‌اند.
+> **وضعیت:** **فاز ۰ و فاز ۱ تکمیل‌شده (`PASS`) — فاز ۲ پیاده‌سازی و در CI ویندوز + `pluginval` پاس شد (`PARTIAL`، منتظر تست دستی کاربر در FL Studio 26)**. تست‌های واحد (`22/22`, `8897/8897` assertion) و بنچمارک (`185.2 ms`، `115.2 MB` peak RSS) سبز هستند.
 
 ## هدف محصول
 یک پلاگین **VST3** برای **FL Studio 26** (Windows x64) که از یک لوپ یا سمپل ورودی، Riser آماده‌ی استفاده (تکی یا **Batch Variation** با ۳/۵ واریاسیون) بسازد و خروجی WAV 24-bit را بتوان مستقیم به Playlist درگ کرد.
@@ -36,7 +36,8 @@
 | [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی فاز ۰ |
 | [docs/reports/phase-0.md](docs/reports/phase-0.md) | گزارش نهایی فاز ۰ (`PASS`) |
 | [docs/reports/phase-1.md](docs/reports/phase-1.md) | گزارش نهایی فاز ۱ (`PASS` — موتور DSP آفلاین و benchmark) |
+| [docs/reports/phase-2.md](docs/reports/phase-2.md) | گزارش فاز ۲ (`PARTIAL` — اتصال VST3، FLAC state، Preview و چک‌لیست FL Studio 26) |
 
 ## اقدام بعدی
-1. شروع **فاز ۲** طبق [docs/05-roadmap.md](docs/05-roadmap.md): اتصال `riseit_dsp` به `PluginProcessor` / `PluginEditor`، state باینری `RSIT` v1 (FLAC + `gainScale`)، `SettingsManager` (`%APPDATA%/RiseIt/settings.json`)، پخش **Preview** (`Loaded`/`Stale`/`Ready`) و جریان کامل `Render → Export → Drag` در FL Studio 26.
-2. ثبت گزارش پایان فاز ۲ در `docs/reports/phase-2.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
+1. اجرای **چک‌لیست تست دستی فاز ۲** در **FL Studio 26** با Artifact `RiseIt-Windows-x64-VST3` (CI Run `#47816093615`) طبق [docs/reports/phase-2.md](docs/reports/phase-2.md).
+2. پس از تأیید، بستن فاز ۲ با وضعیت `PASS`، merge به `main` و شروع **فاز ۳** (`Stutter`, `Space`, `Width`, `Noise`, ۱۰+ preset و ماتریس ۳۰ سناریو).
