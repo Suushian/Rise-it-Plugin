@@ -4,8 +4,11 @@
 - **فاز:** فاز ۰ — Bootstrap، پین کردن dependencyها، CI ویندوز و spike درگ‌این/درگ‌اوت
 - **تاریخ:** `2026-12-07`
 - **branch:** `arena/3608123c-rise-it-plugin`
-- **commitهای اصلی:** `080ec13` (`feat(bootstrap): add Phase 0 CMake/JUCE VST3 skeleton, drag spike, tests, and Windows CI`)
-- **CI Run:** [#1 — `47799407572`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47799407572) — **`SUCCESS`** (`5m 02s`)
+- **commitهای اصلی:**
+  - `080ec13` (`feat(bootstrap): add Phase 0 CMake/JUCE VST3 skeleton, drag spike, tests, and Windows CI`)
+  - `9549d47` (`fix(plugin): fix null deref on editor open, static MSVC CRT, and add pluginval CI`)
+  - `e1abdd1` (`ci: pass absolute output-dir and surface pluginval summary annotations`)
+- **CI Run (آخرین اجرای موفق):** [`47803432623`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47803432623) — **`SUCCESS`** (`4m 32s`، همراه با **PASS شدن کامل `pluginval v1.0.4` در strictness level 5**)
 - **Pull Request (در صورت وجود):** *(پس از تأیید تست دستی FL Studio 26 یا درخواست کاربر)*
 - **وضعیت کلی:** **`PARTIAL`** *(تمام مراحل build، تست واحد و تولید artifact ویندوز `RiseIt.vst3` با موفقیت **PASS** شد؛ فقط اجرای تست دستی spike در **FL Studio 26** روی سیستم ویندوز کاربر باقی مانده است)*
 
@@ -45,23 +48,24 @@
 
 ## خروجی‌ها
 - **فایل‌ها/ماژول‌ها:** `.gitignore`, `CMakeLists.txt`, `cmake/Dependencies.cmake`, `src/common/*`, `src/plugin/*`, `tests/test_common.cpp`, `.github/workflows/windows-build.yml`, `tools/install-vst3.ps1`, `docs/BUILD.md`
-- **build / artifact:** **`RiseIt-Windows-x64-VST3`** (Artifact ID `16051595100`، حجم zip: **`4,005,535` بایت ≈ `3.82 MiB`**، شامل `RiseIt.vst3` و `install-vst3.ps1`، انقضا: `2027-01-06`)
-  - لینک دانلود از صفحه run: `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47799407572`
+- **build / artifact:** **`RiseIt-Windows-x64-VST3`** (Artifact ID **`16050809737`**، حجم zip: **`4,300,055` بایت ≈ `4.10 MiB`** با لینک استاتیک `/MT`، شامل `RiseIt.vst3`، `install-vst3.ps1` و `pluginval-report.txt`، انقضا: `2027-01-06`)
+  - لینک دانلود از صفحه run: `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47803432623`
 - **مستندات به‌روزشده:** `README.md`, `docs/decisions.md`, `docs/BUILD.md`, `docs/05-roadmap.md`, `docs/reports/phase-0.md`
 
 ## تست‌ها
 | تست | محیط (CI / دستی) | نتیجه | توضیح |
 |---|---|---|---|
 | `riseit_tests` (`SplitMix64`, `Timing`, `ExportNaming`, `SpikeWavGenerator`, `signalsmith-stretch 1.4.0`) | Linux sandbox (`g++ 12.2.0`, `-std=c++20 -Werror`) | **PASS** | `5/5` test cases، `4070/4070` assertions، `0` warnings |
-| Configure CMake (Visual Studio x64) | GitHub Actions (`windows-latest`) | **PASS** | دانلود و پیکربندی موفق تمام dependencyهای pinned |
-| Build `RiseIt_VST3` + `riseit_tests` (`Release`) | GitHub Actions (`windows-latest` / MSVC x64) | **PASS** | بیلد موفق در اولین اجرا (کل job: `5m 02s`) |
-| `ctest --test-dir build -C Release` (`doctest`) | GitHub Actions (`windows-latest` / MSVC x64) | **PASS** | تمام تست‌ها روی MSVC پاس شدند |
-| Stage & Upload artifact `RiseIt-Windows-x64-VST3` | GitHub Actions (`windows-latest`) | **PASS** | `4,005,535` بایت (`RiseIt.vst3` + `install-vst3.ps1`) |
-| Scan/Load، pass-through، BPM sync، drag-in و drag-out تکی/batch در **FL Studio 26** | دستی (ویندوز کاربر) | **PENDING** | چک‌لیست در `docs/BUILD.md` |
+| Configure & Build `RiseIt_VST3` (`/MT` static CRT) + `riseit_tests` (`Release`) | GitHub Actions (`windows-latest` / MSVC x64) | **PASS** | Run `47803432623` (`4m 32s`) |
+| `ctest --test-dir build -C Release` (`doctest`) | GitHub Actions (`windows-latest` / MSVC x64) | **PASS** | تمام تست‌های واحد روی MSVC پاس شدند |
+| **`pluginval v1.0.4` (`--strictness-level 5`)** | GitHub Actions (`windows-latest`) | **PASS** | `Audio processing`, `Plugin state`, `Automation`, `Editor Automation` (باز/resize/بستن واقعی UI), `Basic bus` و bus layoutها همگی **`SUCCESS`** |
+| Stage & Upload artifact `RiseIt-Windows-x64-VST3` | GitHub Actions (`windows-latest`) | **PASS** | `4,300,055` بایت (شامل `pluginval-report.txt`) |
+| تست اول در FL Studio 26 (بیلد `080ec13`) | دستی (ویندوز کاربر) | **FAIL → FIXED** | کرش `Fruity Wrapper` هنگام باز شدن UI به‌علت `setSize()` پیش از ساخت `batchItemCards_` — در `9549d47` رفع و با `pluginval` تأیید شد |
+| تست مجدد در **FL Studio 26** (بیلد `e1abdd1` / Run `47803432623`) | دستی (ویندوز کاربر) | **PENDING** | جایگزینی `RiseIt.vst3` و اجرای چک‌لیست `docs/BUILD.md` |
 
 ## اعداد و اندازه‌گیری‌ها
-- زمان کل build اول CI ویندوز (بدون cache قبلی): **`5m 02s`** (تولید `RiseIt.vst3` + `riseit_tests` + `ctest` + آپلود artifact)
-- حجم بسته artifact فشرده (`RiseIt-Windows-x64-VST3`): **`3.82 MiB`** (`4,005,535` bytes)
+- زمان کل build با cache (`47803432623`، شامل `pluginval`): **`4m 32s`** (اولین build بدون cache: `5m 02s`)
+- حجم بسته artifact فشرده (`RiseIt-Windows-x64-VST3`): **`4.10 MiB`** (`4,300,055` bytes، لینک استاتیک `/MT`)
 - زمان رندر DSP (مرجع 4 bar @ 128 BPM): *(از فاز ۱ اندازه‌گیری می‌شود)*
 - مصرف حافظه (peak): *(از فاز ۱ اندازه‌گیری می‌شود)*
 - Sample peak spike WAV: محدودشده به `-1.5 dBFS` (`≤ -1.0 dBFS` تأیید در unit test)
@@ -74,18 +78,25 @@
 - **تصمیم:** اصلاح مسیر include کتابخانه `signalsmith-stretch 1.4.0` به `<signalsmith-stretch/signalsmith-stretch.h>` مطابق ساختار نسخه `1.4.0`.
 
 ## مشکلات و ریسک‌ها
-- **هشدار deprecation نسخه Node در GitHub Actions:** اکشن‌های `actions/checkout@v4`, `actions/cache@v4`, `actions/upload-artifact@v4` annotation غیرمسدودکننده Node.js 20→24 دارند (در آینده قابل ارتقا به `v5`/`v6`).
-- **نتیجه واقعی Drag-out (تکی و Batch) در FL Studio 26:** پس از اجرای چک‌لیست `docs/BUILD.md` توسط کاربر نهایی می‌شود؛ دکمه‌های fallback تکی (`Var #1/#2/#3`) و `Reveal in Explorer` از همین نسخه آماده تست هستند.
+- **رفع‌شده — کرش باز شدن پلاگین در FL Studio 26 (`080ec13`):** در سازنده `RiseItAudioProcessorEditor` تابع `setSize(680, 500)` *پیش از* ساخته شدن `batchItemCards_[0..2]` فراخوانی شده بود که باعث null-pointer dereference داخل `resized()` (`0xC0000005`) می‌شد. اصلاحات انجام‌شده در `9549d47`:
+  1. انتقال `setSize()` به انتهای سازنده (پس از ساخت همه کنترل‌ها) + افزودن null guard در `resized()`/`generateSpikeFiles()`/`markSpikeStale()`.
+  2. ساخت `TooltipWindow` پس از کنترل‌ها (ایمنی `this` و z-order درست).
+  3. حذف کاراکترهای غیر-ASCII خام (`·`, `–`, `—`) در `src/plugin/` برای جلوگیری از `CharPointer_ASCII` assert.
+  4. مقاوم‌سازی `setStateInformation` در برابر overflow/داده خراب + همگام‌سازی `bars` در `timerCallback()` پس از بازیابی state.
+  5. فعال‌سازی لینک استاتیک MSVC CRT (`/MT`) برای جلوگیری از ناسازگاری نسخه `msvcp140.dll`.
+  6. افزودن گیت خودکار **`pluginval v1.0.4` (`--strictness-level 5`)** به CI ویندوز.
+- **هشدار deprecation نسخه Node در GitHub Actions:** اکشن‌های `actions/*@v4` annotation غیرمسدودکننده Node.js 20→24 دارند.
+- **نتیجه واقعی Drag-out (تکی و Batch) در FL Studio 26:** منتظر تست مجدد بیلد اصلاح‌شده (`47803432623`).
 
 ## شرط پایان فاز
-- [x] `.vst3` در CI ویندوز (`MSVC x64 Release`) build و تست‌های واحد `ctest` پاس شوند.
+- [x] `.vst3` در CI ویندوز (`MSVC x64 Release`) build و تست‌های واحد `ctest` و **`pluginval v1.0.4` (سطح ۵)** پاس شوند.
 - [x] build دستورالعمل تکرارپذیر داشته باشد (`docs/BUILD.md` + `tools/install-vst3.ps1`).
 - [ ] `RiseIt.vst3` در **FL Studio 26** کاربر load شود.
 - [ ] drag-out (تکی و batch) و drag-in در FL Studio 26 تأیید یا fallback رسمی مستند شود.
 
 ## فاز بعدی
 - **کارهای باقی‌مانده برای بستن فاز ۰:**
-  1. دانلود `RiseIt-Windows-x64-VST3` از [اجرای CI #47799407572](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47799407572) و نصب با `install-vst3.ps1`.
+  1. دانلود `RiseIt-Windows-x64-VST3` جدید از [اجرای CI #47803432623](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47803432623) و جایگزینی با `install-vst3.ps1`.
   2. اجرای چک‌لیست `docs/BUILD.md` در **FL Studio 26** و ارسال خروجی `Copy Spike Log`.
   3. ثبت نتیجه قطعی drag-out در همین گزارش و شروع **فاز ۱** (موتور DSP آفلاین).
 - **آیا اجازه شروع فاز بعد داده شده است؟** خیر — منتظر نتیجه تست FL Studio 26 (یا دستور صریح کاربر برای شروع فاز ۱).
