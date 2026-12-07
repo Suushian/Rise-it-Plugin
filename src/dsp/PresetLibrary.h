@@ -25,8 +25,9 @@ struct PresetIoResult
     std::string error;
 };
 
-// Returns the built-in factory preset library (12 curated presets, including all 10
-// named presets from 05-roadmap.md first in deterministic order - FR-21).
+// Returns the built-in factory preset library (112 curated presets: the 12 core
+// classics incl. all 10 required roadmap presets first, followed by 100 unique
+// production-ready presets across 13 categories - FR-21).
 const std::vector<PresetDefinition>& getFactoryPresets();
 
 // Finds a factory preset by case-insensitive name, or returns -1 if not found.

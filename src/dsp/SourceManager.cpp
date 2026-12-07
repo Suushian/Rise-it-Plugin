@@ -795,14 +795,21 @@ std::vector<WaveformBucket> SourceManager::computeWaveformPeaks(const StereoAudi
         float lo = 0.0f;
         float hi = 0.0f;
         float peak = 0.0f;
+        double sumSq = 0.0;
+        const std::size_t count = (clampedEnd > i0) ? (clampedEnd - i0) : 1U;
         for (std::size_t i = i0; i < clampedEnd; ++i)
         {
-            const float mono = 0.5f * (region.left[i] + region.right[i]);
+            const float l = region.left[i];
+            const float r = region.right[i];
+            const float mono = 0.5f * (l + r);
             lo = std::min(lo, mono);
             hi = std::max(hi, mono);
-            peak = std::max({ peak, std::abs(region.left[i]), std::abs(region.right[i]) });
+            peak = std::max({ peak, std::abs(l), std::abs(r) });
+            sumSq += 0.5 * (static_cast<double>(l) * static_cast<double>(l)
+                            + static_cast<double>(r) * static_cast<double>(r));
         }
-        buckets[b] = WaveformBucket { lo, hi, peak };
+        const float rmsVal = std::min(peak, static_cast<float>(std::sqrt(sumSq / static_cast<double>(count))));
+        buckets[b] = WaveformBucket { lo, hi, peak, rmsVal };
     }
     return buckets;
 }

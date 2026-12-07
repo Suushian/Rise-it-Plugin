@@ -1,29 +1,88 @@
 #include "ui/SettingsOverlay.h"
-
-#include "plugin/PluginProcessor.h"
+#include "common/RiseItConfig.h"
 #include "ui/Theme.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace riseit::ui
 {
 
-SettingsOverlay::SettingsOverlay()
+namespace
 {
+juce::String pathToJuce(const std::filesystem::path& p)
+{
+    const auto u8 = p.u8string();
+    return juce::String::fromUTF8(reinterpret_cast<const char*>(u8.data()),
+                                  static_cast<int>(u8.size()));
+}
+
+void drawHairlineGradientDivider(juce::Graphics& g, float x0, float x1, float y, float alpha = 0.55f)
+{
+    if (x1 - x0 < 8.0f)
+        return;
+    juce::ColourGradient line(juce::Colours::transparentWhite, x0, y,
+                              juce::Colours::transparentWhite, x1, y, false);
+    line.addColour(0.10, colours::border.withAlpha(alpha));
+    line.addColour(0.50, colours::borderLight.withAlpha(alpha));
+    line.addColour(0.90, colours::border.withAlpha(alpha));
+    g.setGradientFill(line);
+    g.fillRect(x0, y, x1 - x0, 1.0f);
+}
+
+void drawGlassSectionCard(juce::Graphics& g, juce::Rectangle<float> r, float rad = 10.0f)
+{
+    juce::ColourGradient fill(colours::well.brighter(0.03f).withAlpha(0.84f), r.getX(), r.getY(),
+                              colours::well.darker(0.06f).withAlpha(0.88f), r.getX(), r.getBottom(), false);
+    g.setGradientFill(fill);
+    g.fillRoundedRectangle(r, rad);
+    drawSpecularTopEdge(g, r, 12.0f, 0.085f);
+    g.setColour(colours::border.withAlpha(0.48f));
+    g.drawRoundedRectangle(r, rad, 0.85f);
+}
+} // namespace
+
+SettingsOverlay::SettingsOverlay()
+    : sampleRateBar_({ "Follow DAW", "44.1 kHz", "48 kHz" }, colours::accent,
+                     BacklitSegmentBar::Style::SubtleGlass, false),
+      scaleBar_({ "100%", "125%", "150%", "200%" }, colours::accent,
+                BacklitSegmentBar::Style::SolidAccent, true)
+{
+    setWantsKeyboardFocus(true);
+
+    headerCloseBtn_.setMouseClickGrabsKeyboardFocus(false);
+    headerCloseBtn_.setVisualStyle(colours::borderLight, false, false, colours::textMuted);
+    headerCloseBtn_.setIcon([](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+    {
+        drawCloseIcon(g, r.reduced(1.5f), c);
+    });
+    headerCloseBtn_.setTooltip("Close Settings (Esc).");
+    headerCloseBtn_.onClick = [this] { closeAnimated(); };
+    addAndMakeVisible(headerCloseBtn_);
+
     pathField_.setReadOnly(true);
-    pathField_.setMultiLine(false);
-    pathField_.setScrollbarsShown(false);
-    pathField_.setFont(makeFont(11.8f));
-    pathField_.setColour(juce::TextEditor::backgroundColourId, colours::bg);
-    pathField_.setColour(juce::TextEditor::outlineColourId, colours::border);
+    pathField_.setJustification(juce::Justification::centredLeft);
+    pathField_.setIndents(10, 0);
+    pathField_.setFont(makeMonoFont(10.5f));
+    pathField_.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff070a12));
+    pathField_.setColour(juce::TextEditor::outlineColourId, colours::border.withAlpha(0.55f));
     pathField_.setColour(juce::TextEditor::textColourId, colours::textPrimary);
+    pathField_.setTooltip("Rendered 24-bit PCM WAV files are saved in this folder before dragging to FL Studio.");
     addAndMakeVisible(pathField_);
 
-    browseBtn_.setTooltip("Choose a persistent local folder for exported 24-bit WAV files.");
+    browseBtn_.setMouseClickGrabsKeyboardFocus(false);
+    browseBtn_.setVisualStyle(colours::accent, false, false, colours::accentText);
+    browseBtn_.setIcon([](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+    {
+        drawFolderIcon(g, r.reduced(0.5f), c);
+    });
+    browseBtn_.setTooltip("Choose a custom local folder for rendered WAV files.");
     browseBtn_.onClick = [this] { browseExportFolder(); };
     addAndMakeVisible(browseBtn_);
 
-    openBtn_.setTooltip("Open the current export folder in Windows Explorer.");
+    openBtn_.setMouseClickGrabsKeyboardFocus(false);
+    openBtn_.setVisualStyle(colours::borderLight, false, false, colours::textPrimary);
+    openBtn_.setTooltip("Open the current Export folder in Windows Explorer.");
     openBtn_.onClick = [this]
     {
         if (onOpenExportDir)
@@ -31,41 +90,108 @@ SettingsOverlay::SettingsOverlay()
     };
     addAndMakeVisible(openBtn_);
 
-    resetBtn_.setTooltip("Reset export directory back to Documents/RiseIt/Exports.");
+    resetBtn_.setMouseClickGrabsKeyboardFocus(false);
+    resetBtn_.setVisualStyle(colours::border, false, false, colours::textMuted);
+    resetBtn_.setTooltip("Restore the default local Documents/RiseIt/Exports folder.");
     resetBtn_.onClick = [this]
     {
         if (onResetExportDir)
             onResetExportDir();
+        showSavedFeedback("Restored default export folder.");
     };
     addAndMakeVisible(resetBtn_);
 
-    sampleRateBox_.addItem("Follow Host Sample Rate (default)", 1);
-    sampleRateBox_.addItem("44,100 Hz (44.1 kHz)", 2);
-    sampleRateBox_.addItem("48,000 Hz (48 kHz)", 3);
-    sampleRateBox_.setSelectedId(1, juce::dontSendNotification);
-    sampleRateBox_.setTooltip("Output WAV sample rate. Export bit depth is fixed at 24-bit PCM.");
-    sampleRateBox_.onChange = [this]
+    sampleRateBar_.setTooltip("Output WAV sample rate. Follow DAW matches FL Studio's current project rate.");
+    sampleRateBar_.onSelectionChanged = [this](int idx)
     {
-        const int id = sampleRateBox_.getSelectedId();
-        current_.exportSampleRate = (id == 2) ? 44100 : ((id == 3) ? 48000 : 0);
+        if (idx < 0 || idx >= static_cast<int>(kSampleRates.size()))
+            return;
+        current_.exportSampleRate = kSampleRates[static_cast<std::size_t>(idx)];
         if (onApply)
             onApply(current_);
+        const juce::String label = (current_.exportSampleRate == 0)
+                                       ? "Follow DAW"
+                                       : (juce::String(current_.exportSampleRate / 1000.0, 1) + " kHz");
+        showSavedFeedback("Export sample rate set to " + label + ".");
     };
-    addAndMakeVisible(sampleRateBox_);
+    addAndMakeVisible(sampleRateBar_);
 
-    closeBtn_.setColour(juce::TextButton::buttonColourId, colours::accent.withAlpha(0.24f));
-    closeBtn_.setColour(juce::ComboBox::outlineColourId, colours::accent);
-    closeBtn_.onClick = [this]
+    scaleBar_.setTooltip("Scale the RiseIt interface for HiDPI and 4K displays (100% to 200%).");
+    scaleBar_.onSelectionChanged = [this](int idx)
     {
-        if (onClose)
-            onClose();
+        if (idx < 0 || idx >= static_cast<int>(kScalePercents.size()))
+            return;
+        const int pct = kScalePercents[static_cast<std::size_t>(idx)];
+        current_.uiScalePercent = pct;
+        if (onApply)
+            onApply(current_);
+        showSavedFeedback("UI scale set to " + juce::String(pct) + "%.");
     };
-    addAndMakeVisible(closeBtn_);
+    addAndMakeVisible(scaleBar_);
 
-    feedbackLabel_.setFont(makeFont(11.0f));
-    feedbackLabel_.setColour(juce::Label::textColourId, colours::warn);
-    feedbackLabel_.setJustificationType(juce::Justification::centredLeft);
-    addAndMakeVisible(feedbackLabel_);
+    closeBtn_.setMouseClickGrabsKeyboardFocus(false);
+    closeBtn_.setVisualStyle(colours::accent, true, false, colours::textOnAccent);
+    closeBtn_.setTooltip("Close Settings (Esc).");
+    closeBtn_.onClick = [this] { closeAnimated(); };
+    addAndMakeVisible(closeBtn_);
+}
+
+void SettingsOverlay::showSavedFeedback(const juce::String& message)
+{
+    hasSavedFeedback_ = true;
+    feedbackText_ = message;
+    repaint(footerRect_);
+}
+
+void SettingsOverlay::openAnimated()
+{
+    openTarget_ = true;
+    setVisible(true);
+    toFront(true);
+    resized();
+    grabKeyboardFocus();
+    repaint();
+}
+
+void SettingsOverlay::closeAnimated()
+{
+    if (!openTarget_)
+        return;
+    openTarget_ = false;
+    repaint();
+}
+
+bool SettingsOverlay::tickAnimation(float dtSec)
+{
+    bool dirty = false;
+    dirty = sampleRateBar_.tickAnimation(dtSec) || dirty;
+    dirty = scaleBar_.tickAnimation(dtSec) || dirty;
+    dirty = headerCloseBtn_.tickAnimation(dtSec) || dirty;
+    dirty = browseBtn_.tickAnimation(dtSec) || dirty;
+    dirty = openBtn_.tickAnimation(dtSec) || dirty;
+    dirty = resetBtn_.tickAnimation(dtSec) || dirty;
+    dirty = closeBtn_.tickAnimation(dtSec) || dirty;
+
+    const float target = openTarget_ ? 1.0f : 0.0f;
+    const float next = dampTowards(openAnim_, target, openTarget_ ? 18.0f : 23.0f, dtSec);
+    if (next != openAnim_)
+    {
+        openAnim_ = next;
+        setAlpha(std::clamp(openAnim_, 0.0f, 1.0f));
+        if (computeCardRect() != cardRect_)
+            resized();
+        repaint();
+        dirty = true;
+
+        if (!openTarget_ && openAnim_ <= 0.002f)
+        {
+            openAnim_ = 0.0f;
+            setVisible(false);
+            if (onClose)
+                onClose();
+        }
+    }
+    return dirty;
 }
 
 void SettingsOverlay::syncFromSettings(const GlobalSettings& settings,
@@ -74,140 +200,345 @@ void SettingsOverlay::syncFromSettings(const GlobalSettings& settings,
 {
     current_ = settings;
     resolvedDir_ = resolvedExportDir;
+    settingsPathText_ = pathToJuce(settingsFilePath);
+    const bool prevOneDrive = isOneDrive_;
     isOneDrive_ = SettingsManager::isLikelyOneDrivePath(resolvedExportDir);
 
-    const juce::File resolvedFile = RiseItAudioProcessor::stdPathToJuceFile(resolvedExportDir);
-    pathField_.setText(resolvedFile.getFullPathName(), false);
+    pathField_.setText(pathToJuce(resolvedExportDir), juce::dontSendNotification);
 
-    const juce::File cfgFile = RiseItAudioProcessor::stdPathToJuceFile(settingsFilePath);
-    settingsPathText_ = "Stored globally in: " + cfgFile.getFullPathName();
+    int srIdx = 0;
+    for (int i = 0; i < static_cast<int>(kSampleRates.size()); ++i)
+        if (kSampleRates[static_cast<std::size_t>(i)] == settings.exportSampleRate)
+            srIdx = i;
+    sampleRateBar_.setSelectedIndex(srIdx, false);
 
-    const int srId = (settings.exportSampleRate == 44100) ? 2
-                   : (settings.exportSampleRate == 48000) ? 3
-                                                          : 1;
-    sampleRateBox_.setSelectedId(srId, juce::dontSendNotification);
+    const int sanitized = SettingsManager::sanitize(settings).uiScalePercent;
+    int scaleIdx = 0;
+    for (int i = 0; i < static_cast<int>(kScalePercents.size()); ++i)
+        if (kScalePercents[static_cast<std::size_t>(i)] == sanitized)
+            scaleIdx = i;
+    scaleBar_.setSelectedIndex(scaleIdx, false);
 
-    if (isOneDrive_)
-    {
-        feedbackLabel_.setText(
-            "Tip: This folder appears to be inside OneDrive. Atomic retry is enabled, "
-            "or pick a local folder (e.g. C:\\RiseIt\\Exports) to avoid sync locks.",
-            juce::dontSendNotification);
-    }
-    else
-    {
-        feedbackLabel_.setText("", juce::dontSendNotification);
-    }
-
-    if (getWidth() > 0 && getHeight() > 0)
+    hasSavedFeedback_ = false;
+    feedbackText_ = "Changes save automatically.";
+    if (prevOneDrive != isOneDrive_)
         resized();
     repaint();
 }
 
 void SettingsOverlay::browseExportFolder()
 {
-    const juce::File startDir = RiseItAudioProcessor::stdPathToJuceFile(resolvedDir_);
+    const juce::File initial(pathToJuce(resolvedDir_));
     folderChooser_ = std::make_unique<juce::FileChooser>(
-        "Select RiseIt Export Folder",
-        startDir.exists() ? startDir : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory));
-
-    const int flags = juce::FileBrowserComponent::openMode
-                      | juce::FileBrowserComponent::canSelectDirectories;
-
-    juce::Component::SafePointer<SettingsOverlay> safeThis(this);
-    folderChooser_->launchAsync(flags, [safeThis](const juce::FileChooser& chooser)
+        "Select RiseIt Export Folder", initial);
+    const auto flags = juce::FileBrowserComponent::openMode
+                       | juce::FileBrowserComponent::canSelectDirectories;
+    folderChooser_->launchAsync(flags, [this](const juce::FileChooser& chooser)
     {
-        if (safeThis == nullptr)
+        const auto selected = chooser.getResult();
+        if (!selected.exists())
             return;
-        const juce::File chosen = chooser.getResult();
-        if (chosen.exists() && chosen.isDirectory())
-        {
-            safeThis->current_.exportDirectory = chosen.getFullPathName().toStdString();
-            if (safeThis->onApply)
-                safeThis->onApply(safeThis->current_);
-        }
+
+        const auto utf8 = selected.getFullPathName().toRawUTF8();
+        current_.exportDirectory = utf8;
+        resolvedDir_ = std::filesystem::path(
+            reinterpret_cast<const char8_t*>(utf8));
+        isOneDrive_ = SettingsManager::isLikelyOneDrivePath(resolvedDir_);
+        pathField_.setText(selected.getFullPathName(), juce::dontSendNotification);
+
+        if (onApply)
+            onApply(current_);
+        resized();
+        showSavedFeedback("Export folder updated.");
+        repaint();
     });
 }
 
-void SettingsOverlay::paint(juce::Graphics& g)
+juce::Rectangle<int> SettingsOverlay::computeCardRect() const
 {
-    g.fillAll(colours::bg.withAlpha(0.76f));
-
-    const auto card = cardRect_.toFloat();
-    g.setColour(colours::surface);
-    g.fillRoundedRectangle(card, 10.0f);
-    g.setColour(colours::borderLight);
-    g.drawRoundedRectangle(card, 10.0f, 1.2f);
-
-    auto inner = cardRect_.reduced(20, 16);
-    g.setColour(colours::textPrimary);
-    g.setFont(makeFont(16.0f, true));
-    g.drawText("Global Settings", inner.removeFromTop(24), juce::Justification::centredLeft, false);
-
-    g.setColour(colours::textMuted);
-    g.setFont(makeFont(11.0f));
-    g.drawText("Saved outside project .flp files so projects stay portable across machines.",
-               inner.removeFromTop(18), juce::Justification::centredLeft, true);
-
-    inner.removeFromTop(14);
-    g.setColour(colours::textPrimary);
-    g.setFont(makeFont(12.2f, true));
-    g.drawText("Persistent Export Folder (24-bit WAV, non-overwriting vNN)",
-               inner.removeFromTop(18), juce::Justification::centredLeft, true);
-
-    inner.removeFromTop(74); // pathField + button row
-    if (isOneDrive_)
-        inner.removeFromTop(30);
-
-    inner.removeFromTop(8);
-    g.setColour(colours::textPrimary);
-    g.setFont(makeFont(12.2f, true));
-    g.drawText("Export Sample Rate", inner.removeFromTop(18), juce::Justification::centredLeft, true);
-
-    // Footer path caption
-    auto footer = cardRect_.reduced(20, 14).removeFromBottom(20);
-    footer.removeFromRight(92);
-    g.setColour(colours::textDim);
-    g.setFont(makeFont(10.2f));
-    g.drawText(settingsPathText_, footer, juce::Justification::centredLeft, true);
+    const float ease = easeOutCubic(openAnim_);
+    const int baseW = juce::jlimit(340, 604, getWidth() - 52);
+    const int targetH = isOneDrive_ ? 472 : 440;
+    const int baseH = std::min(targetH, std::max(360, getHeight() - 44));
+    const int shrink = static_cast<int>(std::round((1.0f - ease) * 16.0f));
+    const int slideY = static_cast<int>(std::round((1.0f - ease) * -12.0f));
+    return getLocalBounds().withSizeKeepingCentre(baseW - shrink, baseH - shrink / 2).translated(0, slideY);
 }
 
 void SettingsOverlay::resized()
 {
-    const int cardW = std::min(560, getWidth() - 48);
-    const int cardH = std::min(320, getHeight() - 48);
-    cardRect_ = juce::Rectangle<int>(0, 0, cardW, cardH).withCentre(getLocalBounds().getCentre());
+    cardRect_ = computeCardRect();
 
-    auto inner = cardRect_.reduced(20, 16);
-    inner.removeFromTop(24 + 18 + 14 + 20); // title + subtitle + section header
+    // Header top strip (62 px)
+    auto header = cardRect_.withHeight(62).reduced(22, 0);
+    headerCloseBtn_.setBounds(header.removeFromRight(32).withSizeKeepingCentre(32, 32));
 
-    pathField_.setBounds(inner.removeFromTop(28));
-    inner.removeFromTop(8);
+    auto body = cardRect_.withTrimmedTop(62).withTrimmedBottom(58).reduced(22, 16);
 
-    auto btnRow = inner.removeFromTop(28);
-    browseBtn_.setBounds(btnRow.removeFromLeft(100));
-    btnRow.removeFromLeft(8);
-    openBtn_.setBounds(btnRow.removeFromLeft(104));
-    btnRow.removeFromLeft(8);
-    resetBtn_.setBounds(btnRow.removeFromLeft(100));
+    // Module Card 1: Export Destination
+    const int exportH = isOneDrive_ ? 144 : 112;
+    exportCardRect_ = body.removeFromTop(exportH);
+    {
+        auto ec = exportCardRect_.reduced(16, 12);
+        ec.removeFromTop(22); // label header row
+        auto pathRow = ec.removeFromTop(30);
+        browseBtn_.setBounds(pathRow.removeFromRight(110));
+        pathRow.removeFromRight(8);
+        pathField_.setBounds(pathRow);
 
-    inner.removeFromTop(6);
-    if (isOneDrive_)
-        feedbackLabel_.setBounds(inner.removeFromTop(30));
-    else
-        feedbackLabel_.setBounds({});
+        ec.removeFromTop(7);
+        auto actionRow = ec.removeFromTop(29);
+        openBtn_.setBounds(actionRow.removeFromLeft(116));
+        actionRow.removeFromLeft(6);
+        resetBtn_.setBounds(actionRow.removeFromLeft(112));
+    }
 
-    inner.removeFromTop(28); // Export Sample Rate header
-    sampleRateBox_.setBounds(inner.removeFromTop(28).removeFromLeft(280));
+    body.removeFromTop(12);
 
-    closeBtn_.setBounds(cardRect_.getRight() - 102, cardRect_.getBottom() - 42, 82, 28);
+    // Module Card 2: Audio & Interface (2 horizontal rows)
+    audioCardRect_ = body.removeFromTop(118);
+    {
+        auto ac = audioCardRect_.reduced(16, 6);
+        srRowRect_ = ac.removeFromTop(52);
+        ac.removeFromTop(2);
+        scaleRowRect_ = ac.removeFromTop(52);
+
+        const int segW = std::min(276, std::max(180, srRowRect_.getWidth() - 196));
+        sampleRateBar_.setBounds(srRowRect_.withLeft(srRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 32));
+        scaleBar_.setBounds(scaleRowRect_.withLeft(scaleRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 32));
+    }
+
+    body.removeFromTop(12);
+
+    // Compact keyboard shortcut tray
+    guideBoxRect_ = body.removeFromTop(34);
+
+    // Footer bar (58 px)
+    footerRect_ = cardRect_.withTop(cardRect_.getBottom() - 58).reduced(22, 12);
+    closeBtn_.setBounds(footerRect_.withLeft(footerRect_.getRight() - 102));
+}
+
+void SettingsOverlay::paint(juce::Graphics& g)
+{
+    // Deep dimmed obsidian glass vignette backdrop matching PresetBrowserOverlay
+    const auto full = getLocalBounds().toFloat();
+    juce::ColourGradient vig(juce::Colour(0xc804060d), full.getCentreX(), full.getCentreY(),
+                             juce::Colour(0xe8020308), full.getX(), full.getY(), true);
+    g.setGradientFill(vig);
+    g.fillRect(full);
+
+    const auto card = cardRect_.toFloat();
+    const float rad = 14.0f;
+
+    // Soft ambient luminous cyan halo + layered cast shadow
+    drawSoftGlowRect(g, card, rad, colours::accent, 0.25f, 15.0f);
+    for (int s = 3; s >= 1; --s)
+    {
+        const float sf = static_cast<float>(s);
+        g.setColour(juce::Colours::black.withAlpha(0.42f / sf));
+        g.fillRoundedRectangle(card.expanded(sf * 1.4f).translated(0.0f, 3.0f + sf * 3.0f), rad + sf);
+    }
+
+    // Exact main-app midnight obsidian-sapphire chassis gradient
+    juce::ColourGradient cardGrad(juce::Colour(0xff111728), card.getX(), card.getY(),
+                                  juce::Colour(0xff080b13), card.getX(), card.getBottom(), false);
+    cardGrad.addColour(0.48, colours::bg);
+    g.setGradientFill(cardGrad);
+    g.fillRoundedRectangle(card, rad);
+
+    // Clipped interior atmospheric radial glow + recessed top/bottom bands
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        juce::Path clip;
+        clip.addRoundedRectangle(card, rad);
+        g.reduceClipRegion(clip);
+
+        // Whisper-soft cyan aura behind header mirroring the orbital stage glow
+        const float auraR = card.getWidth() * 0.48f;
+        juce::ColourGradient aura(colours::accent.withAlpha(0.068f), card.getCentreX(), card.getY() + 14.0f,
+                                  juce::Colours::transparentBlack, card.getCentreX() + auraR, card.getY() + 14.0f, true);
+        g.setGradientFill(aura);
+        g.fillRect(card.withHeight(180.0f));
+
+        // Subtle recessed header band
+        g.setColour(colours::well.withAlpha(0.46f));
+        g.fillRect(card.withHeight(62.0f));
+
+        // Faint ornamental orbital guide arc echo from the main stage
+        const float arcRx = card.getWidth() * 0.44f;
+        const float arcRy = 95.0f;
+        g.setColour(colours::border.withAlpha(0.09f));
+        g.drawEllipse(card.getCentreX() - arcRx, card.getBottom() - arcRy * 0.45f,
+                      arcRx * 2.0f, arcRy * 2.0f, 0.75f);
+
+        // Subtle recessed footer band
+        g.setColour(colours::well.withAlpha(0.54f));
+        g.fillRect(card.withTop(card.getBottom() - 58.0f));
+    }
+
+    // Cyan-kissed top specular catchlight & beveled chassis hairline
+    drawSpecularTopEdge(g, card, 24.0f, 0.20f,
+                        colours::accentText.interpolatedWith(juce::Colours::white, 0.50f));
+    g.setColour(colours::borderLight.interpolatedWith(colours::accent, 0.16f).withAlpha(0.70f));
+    g.drawRoundedRectangle(card, rad, 1.0f);
+
+    // ---- Header strip ----
+    const auto hdr = cardRect_.withHeight(62).reduced(22, 0).toFloat();
+    const juce::Rectangle<float> iconTile(hdr.getX(), hdr.getCentreY() - 16.5f, 33.0f, 33.0f);
+    drawSoftGlowRect(g, iconTile, 8.0f, colours::accent, 0.22f, 4.0f);
+    juce::ColourGradient tileGrad(juce::Colour(0xff11192b), iconTile.getX(), iconTile.getY(),
+                                  juce::Colour(0xff070b14), iconTile.getX(), iconTile.getBottom(), false);
+    g.setGradientFill(tileGrad);
+    g.fillRoundedRectangle(iconTile, 8.0f);
+    g.setColour(colours::accent.withAlpha(0.40f));
+    g.drawRoundedRectangle(iconTile, 8.0f, 0.85f);
+    drawGearIcon(g, iconTile.reduced(7.5f), colours::accentText);
+
+    const float titleX = iconTile.getRight() + 12.0f;
+    const juce::String verStr = "V" + juce::String::fromUTF8(kPluginVersion.data(), static_cast<int>(kPluginVersion.size()));
+    const float chipFontW = std::ceil(juce::TextLayout::getStringWidth(makeTrackedLabelFont(8.1f, true), verStr)) + 13.0f;
+    const float chipX = static_cast<float>(headerCloseBtn_.getX()) - chipFontW - 10.0f;
+    const float titleMaxW = std::max(60.0f, chipX - titleX - 10.0f);
+
+    g.setColour(colours::textPrimary);
+    g.setFont(makeDisplayFont(16.2f, -0.01f));
+    g.drawText("Settings",
+               juce::Rectangle<float>(titleX, hdr.getY() + 12.0f, titleMaxW, 20.0f),
+               juce::Justification::centredLeft, false);
+
+    g.setColour(colours::textDim);
+    g.setFont(makeMonoFont(9.1f));
+    g.drawText(settingsPathText_,
+               juce::Rectangle<float>(titleX, hdr.getY() + 33.0f, titleMaxW, 15.0f),
+               juce::Justification::centredLeft, true);
+
+    drawTagChip(g, chipX, hdr.getCentreY(), verStr, colours::accentText, true);
+
+    drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getY() + 62.0f, 0.58f);
+
+    // ---- Module Card 1: Export Folder ----
+    const auto expF = exportCardRect_.toFloat();
+    drawGlassSectionCard(g, expF, 10.0f);
+    {
+        const float lx = expF.getX() + 16.0f;
+        const float ly = expF.getY() + 11.0f;
+        drawFolderIcon(g, { lx, ly + 2.0f, 12.5f, 12.5f }, colours::accentText.withAlpha(0.85f));
+        g.setColour(colours::textLabel);
+        g.setFont(makeTrackedLabelFont(8.7f, true));
+        g.drawText("EXPORT FOLDER",
+                   juce::Rectangle<float>(lx + 18.0f, ly, 160.0f, 16.5f),
+                   juce::Justification::centredLeft, false);
+
+        const juce::String fmtTag = "24-BIT PCM WAV";
+        const float tagW = std::ceil(juce::TextLayout::getStringWidth(makeTrackedLabelFont(8.1f, true), fmtTag)) + 13.0f;
+        drawTagChip(g, expF.getRight() - 16.0f - tagW, ly + 8.2f, fmtTag, colours::textLabel, false);
+
+        if (isOneDrive_)
+        {
+            const juce::Rectangle<float> warnBox(expF.getX() + 16.0f, expF.getBottom() - 31.0f,
+                                                 expF.getWidth() - 32.0f, 22.0f);
+            g.setColour(colours::warn.withAlpha(0.11f));
+            g.fillRoundedRectangle(warnBox, 5.5f);
+            g.setColour(colours::warn.withAlpha(0.42f));
+            g.drawRoundedRectangle(warnBox, 5.5f, 0.75f);
+            g.setColour(colours::warn);
+            g.fillEllipse(warnBox.getX() + 8.0f, warnBox.getCentreY() - 2.5f, 5.0f, 5.0f);
+            g.setFont(makeFont(9.8f));
+            g.drawText("OneDrive path detected - a local folder avoids sync locks during DAW playback.",
+                       warnBox.withTrimmedLeft(18.0f).withTrimmedRight(8.0f),
+                       juce::Justification::centredLeft, true);
+        }
+    }
+
+    // ---- Module Card 2: Export Sample Rate & UI Scale ----
+    const auto audF = audioCardRect_.toFloat();
+    drawGlassSectionCard(g, audF, 10.0f);
+    {
+        auto drawRowLabel = [&](juce::Rectangle<int> row, const juce::String& title, const juce::String& sub)
+        {
+            const float maxW = std::max(80.0f, static_cast<float>(sampleRateBar_.getX() - row.getX() - 12));
+            const float rx = static_cast<float>(row.getX());
+            const float cy = static_cast<float>(row.getCentreY());
+            g.setColour(colours::textPrimary);
+            g.setFont(makeTrackedLabelFont(8.8f, true));
+            g.drawText(title, juce::Rectangle<float>(rx, cy - 14.5f, maxW, 14.0f),
+                       juce::Justification::centredLeft, false);
+            g.setColour(colours::textDim);
+            g.setFont(makeFont(10.1f));
+            g.drawText(sub, juce::Rectangle<float>(rx, cy + 1.0f, maxW, 14.0f),
+                       juce::Justification::centredLeft, true);
+        };
+
+        drawRowLabel(srRowRect_, "EXPORT SAMPLE RATE", "Matches FL Studio project rate");
+        drawHairlineGradientDivider(g, audF.getX() + 14.0f, audF.getRight() - 14.0f,
+                                    static_cast<float>(srRowRect_.getBottom()) + 0.5f, 0.36f);
+        drawRowLabel(scaleRowRect_, "UI SCALE", "HiDPI & 4K display scaling");
+    }
+
+    // ---- Keyboard Shortcuts Tray (mathematically centered) ----
+    const auto guideF = guideBoxRect_.toFloat();
+    g.setColour(colours::well.withAlpha(0.70f));
+    g.fillRoundedRectangle(guideF, 8.5f);
+    g.setColour(colours::border.withAlpha(0.38f));
+    g.drawRoundedRectangle(guideF, 8.5f, 0.75f);
+
+    struct ShortcutDef { const char* key; const char* desc; };
+    constexpr std::array<ShortcutDef, 6> kShortcuts {{
+        { "P",     "Presets" },
+        { "Space", "Preview" },
+        { "Enter", "Render"  },
+        { "A",     "More"    },
+        { "1-5",   "Bars"    },
+        { "Esc",   "Close"   },
+    }};
+    float totalKeysW = 0.0f;
+    for (std::size_t i = 0; i < kShortcuts.size(); ++i)
+        totalKeysW += measureKeycapBadgeWidth(kShortcuts[i].key, kShortcuts[i].desc, i + 1U < kShortcuts.size());
+
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(guideBoxRect_.reduced(8, 0));
+        float kx = std::max(guideF.getX() + 10.0f, guideF.getCentreX() - totalKeysW * 0.5f);
+        const float kcy = guideF.getCentreY();
+        for (const auto& sc : kShortcuts)
+            kx += drawKeycapBadge(g, kx, kcy, sc.key, sc.desc);
+    }
+
+    // ---- Footer strip ----
+    drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getBottom() - 58.0f, 0.50f);
+
+    const auto fF = footerRect_.toFloat();
+    const juce::Colour dotCol = hasSavedFeedback_ ? colours::ok : colours::accentText.withAlpha(0.55f);
+    if (hasSavedFeedback_)
+    {
+        g.setColour(colours::ok.withAlpha(0.24f));
+        g.fillEllipse(fF.getX() - 2.0f, fF.getCentreY() - 5.5f, 11.0f, 11.0f);
+    }
+    g.setColour(dotCol);
+    g.fillEllipse(fF.getX() + 0.5f, fF.getCentreY() - 3.0f, 6.0f, 6.0f);
+
+    g.setColour(hasSavedFeedback_ ? colours::ok : colours::textDim);
+    g.setFont(makeMediumFont(10.8f));
+    const float msgW = std::max(40.0f, static_cast<float>(closeBtn_.getX() - footerRect_.getX() - 24));
+    g.drawText(feedbackText_,
+               juce::Rectangle<float>(fF.getX() + 14.0f, fF.getY(), msgW, fF.getHeight()),
+               juce::Justification::centredLeft, true);
 }
 
 void SettingsOverlay::mouseDown(const juce::MouseEvent& event)
 {
-    // Click outside card dismisses overlay cleanly.
-    if (!cardRect_.contains(event.getPosition()) && onClose)
-        onClose();
+    if (!cardRect_.contains(event.getPosition()))
+        closeAnimated();
+}
+
+bool SettingsOverlay::keyPressed(const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey)
+    {
+        closeAnimated();
+        return true;
+    }
+    return false;
 }
 
 } // namespace riseit::ui

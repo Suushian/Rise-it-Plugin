@@ -7,6 +7,7 @@ on:
     paths:
       - "CMakeLists.txt"
       - "cmake/**"
+      - "assets/**"
       - "src/**"
       - "tests/**"
       - "tools/riseit_bench.cpp"
@@ -15,6 +16,7 @@ on:
     paths:
       - "CMakeLists.txt"
       - "cmake/**"
+      - "assets/**"
       - "src/**"
       - "tests/**"
       - "tools/riseit_bench.cpp"
@@ -96,8 +98,8 @@ jobs:
           $code = $LASTEXITCODE
           $benchOut | ForEach-Object { Write-Host $_ }
           $summary = ($benchOut | Where-Object { $_ -match "src\s*\||hot\s*\||Peak process RSS" }) -join " | "
-          if ($summary.Length -gt 1400) {
-            $summary = $summary.Substring(0, 1400)
+          if ($summary.Length -gt 2600) {
+            $summary = $summary.Substring(0, 2600)
           }
           if ($code -ne 0) {
             Write-Host "::error title=riseit_bench FAIL (exit $code)::$summary"

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -379,23 +380,99 @@ TEST_CASE("WidthLane: M/S curve, low-end mono safety (Side HPF <120 Hz), and mon
 // ==============================================================================
 // 5. PresetLibrary: >=10 required presets, JSON save/load, schema v1->v2 migration
 // ==============================================================================
-TEST_CASE("PresetLibrary: 12 factory presets, user JSON round-trip (FR-43), and v1->v2 migration")
+TEST_CASE("PresetLibrary: 112 factory presets (12 core + 100 curated), uniqueness, JSON round-trip (FR-43), and v1->v2 migration")
 {
     const auto& presets = getFactoryPresets();
     CHECK(presets.size() >= 10U);
-    CHECK(presets.size() == 12U);
+    CHECK(presets.size() == 112U);
 
-    // All 10 mandatory preset names from docs/05-roadmap.md must exist verbatim.
-    const std::array<const char*, 10> requiredNames {
+    // All 10 mandatory preset names from docs/05-roadmap.md must exist verbatim (core 12 first).
+    const std::array<const char*, 12> coreNames {
         "Vocal Lift", "Lead Rise", "Drum Roll", "Tape Up", "Air Wash",
-        "Dark Tension", "Wide Bloom", "Snare Build", "Noise Climb", "Subtle Transition"
+        "Dark Tension", "Wide Bloom", "Snare Build", "Noise Climb",
+        "Subtle Transition", "Hyper Tape", "Trap Chopper"
     };
-    std::set<std::string> uniqueNames;
+    std::set<std::string> uniqueLowerNames;
     for (const auto& pr : presets)
-        uniqueNames.insert(pr.name);
-    CHECK(uniqueNames.size() == presets.size());
-    for (const char* req : requiredNames)
-        CHECK(findFactoryPresetIndex(req) >= 0);
+    {
+        CHECK(!pr.name.empty());
+        CHECK(!pr.category.empty());
+        CHECK(!pr.description.empty());
+        std::string lower;
+        for (char c : pr.name)
+        {
+            CHECK(static_cast<unsigned char>(c) < 128U);
+            lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        }
+        uniqueLowerNames.insert(lower);
+    }
+    CHECK(uniqueLowerNames.size() == presets.size());
+    for (std::size_t i = 0; i < coreNames.size(); ++i)
+        CHECK(findFactoryPresetIndex(coreNames[i]) == static_cast<int>(i));
+
+    // Pairwise distinctiveness: every single pair of the 112 presets must differ meaningfully.
+    auto presetFeatureDist = [](const RenderParams& a, const RenderParams& b) -> double
+    {
+        auto sq = [](double x) { return x * x; };
+        double d2 = 0.0;
+        d2 += (a.mode != b.mode) ? 1.0 : 0.0;
+        d2 += (a.endBehavior != b.endBehavior) ? 0.45 : 0.0;
+        d2 += (a.curve != b.curve) ? 0.25 : 0.0;
+        d2 += (a.noiseEnabled != b.noiseEnabled) ? 0.45 : 0.0;
+        d2 += (a.noiseEnabled && b.noiseEnabled && a.noiseType != b.noiseType) ? 0.35 : 0.0;
+        d2 += ((a.stutterAmount > 0.01) != (b.stutterAmount > 0.01)) ? 0.70 : 0.0;
+        d2 += (a.stutterAmount > 0.01 && b.stutterAmount > 0.01 && a.stutterSource != b.stutterSource) ? 0.45 : 0.0;
+        d2 += (a.stutterAmount > 0.01 && b.stutterAmount > 0.01 && a.stutterMaxRate != b.stutterMaxRate) ? 0.30 : 0.0;
+        d2 += sq((a.pitchStartSemitones - b.pitchStartSemitones) / 12.0);
+        d2 += sq((a.pitchEndSemitones - b.pitchEndSemitones) / 12.0);
+        d2 += sq(a.intensity - b.intensity);
+        d2 += sq(a.stutterAmount - b.stutterAmount);
+        d2 += sq(a.filterAmount - b.filterAmount);
+        d2 += sq(a.resonance - b.resonance) * 2.0;
+        d2 += sq(a.spaceAmount - b.spaceAmount);
+        d2 += sq(a.spaceMixBalance - b.spaceMixBalance);
+        d2 += sq(a.reverbDecay - b.reverbDecay);
+        d2 += sq(a.delayFeedback - b.delayFeedback);
+        d2 += sq(a.widthAmount - b.widthAmount);
+        d2 += sq((a.widthStart - b.widthStart) / 1.5);
+        d2 += sq((a.widthEnd - b.widthEnd) / 2.0);
+        d2 += sq(a.noiseAmount - b.noiseAmount);
+        d2 += sq(a.curveBend - b.curveBend);
+        d2 += sq(a.ampStartGain - b.ampStartGain);
+        d2 += sq(a.ampEndGain - b.ampEndGain);
+        d2 += sq((a.tailSec - b.tailSec) / 3.5);
+        d2 += sq(std::log2(std::max(20.0, a.hpEndHz) / std::max(20.0, b.hpEndHz)) / 4.0);
+        d2 += sq(std::log2(std::max(200.0, a.lpEndHz) / std::max(200.0, b.lpEndHz)) / 4.0);
+        return std::sqrt(d2);
+    };
+
+    double minPairDist = 1e9;
+    for (std::size_t i = 0; i < presets.size(); ++i)
+    {
+        for (std::size_t j = i + 1U; j < presets.size(); ++j)
+            minPairDist = std::min(minPairDist, presetFeatureDist(presets[i].params, presets[j].params));
+    }
+    CHECK(minPairDist > 0.40);
+
+    // Every factory preset must survive sanitized() and JSON round-trip cleanly.
+    for (const auto& pr : presets)
+    {
+        const RenderParams s = pr.params.sanitized();
+        CHECK(s.intensity == doctest::Approx(pr.params.intensity));
+        CHECK(s.pitchStartSemitones == doctest::Approx(pr.params.pitchStartSemitones));
+        CHECK(s.pitchEndSemitones == doctest::Approx(pr.params.pitchEndSemitones));
+        CHECK(s.resonance == doctest::Approx(pr.params.resonance));
+        CHECK(s.delayFeedback == doctest::Approx(pr.params.delayFeedback));
+        const std::string json = serializePresetJson(pr.params, pr.name);
+        RenderParams parsed;
+        std::string parsedName;
+        REQUIRE(parsePresetJson(json, parsed, &parsedName, nullptr));
+        CHECK(parsedName == pr.name);
+        CHECK(parsed.mode == pr.params.mode);
+        CHECK(parsed.endBehavior == pr.params.endBehavior);
+        CHECK(parsed.pitchStartSemitones == doctest::Approx(pr.params.pitchStartSemitones));
+        CHECK(parsed.pitchEndSemitones == doctest::Approx(pr.params.pitchEndSemitones));
+    }
 
     // applyPresetToParams preserves user timing, region, batchCount, and seed
     RenderParams user;
@@ -619,3 +696,63 @@ TEST_CASE("Phase 3 Coverage Matrix: 30 representative scenarios (6 genres x 5 so
     CHECK(passed >= 27);
     CHECK(passed == 30);
 }
+
+TEST_CASE("Curated 100 presets: render safety across all 13 categories including downlifters and extremes")
+{
+    constexpr double sr = 44100.0;
+    const auto src = fixtures::makeVocalPhrase(1.5, sr);
+    const auto& presets = getFactoryPresets();
+
+    const std::array<const char*, 16> spotlight {{
+        "Ghost Harmony",        // Vocal (-12 -> +12 st, long Ring)
+        "Acid 303 Scream",      // Synth (high resonance 0.78, Cut)
+        "Machine Gun 1/64",     // Drums (100% frozen 1/64 roll)
+        "Vinyl Spin-Up",        // Tape (-12 -> 0 st spin-up)
+        "Analog Deck Revive",   // Tape (-24 -> 0 st deep revive)
+        "Oceanic Swell",        // Atmosphere (0 -> 0 st pure pink surf + hall)
+        "Late Rush Panic",      // Tension (extreme bend +0.82 + 1/32)
+        "Mono Collapse Drop",   // Stereo (reverse width 1.50 -> 0.05)
+        "Phased Whistle Wash",  // Noise (resonance 0.82 whistling white sweep)
+        "Tearout Shredder",     // Bass (+24 st moving 1/64 + white noise)
+        "Drill Slide Rise",     // Trap (Tape +15 st glide)
+        "Clean Filter Open",    // Utility (pure LP open, 0 st)
+        "Dry Octave Pure",      // Utility (pure Stretch +12 st, all FX off)
+        "Sci-Fi Hyperdrive",    // Cinematic (Tape -5 -> +24 st + 1/64)
+        "Tape Stop Brake",      // Downlifter (Tape 0 -> -24 st fade-out)
+        "Reverse Air Fall",     // Downlifter (Stretch +12 -> -7 st LP close Ring)
+    }};
+
+    for (const char* name : spotlight)
+    {
+        const int idx = findFactoryPresetIndex(name);
+        REQUIRE_MESSAGE(idx >= 12, "Missing curated preset: " << name);
+
+        RenderParams p;
+        p.bars = 1;
+        p.bpm = 160.0; // compact 1.5 s build for fast CI verification
+        p.outputSampleRate = sr;
+        applyPresetToParams(presets[static_cast<std::size_t>(idx)], p);
+
+        const auto res = renderOffline(src, p);
+        REQUIRE_MESSAGE(res.ok, "Render failed for: " << name);
+        CHECK(res.buffer.allFinite());
+        CHECK(!res.buffer.isSilent());
+        CHECK(res.safety.samplePeakDbfs <= -1.0 + 1e-3);
+        CHECK(res.safety.truePeakDbtp <= -1.0 + 1e-3);
+        CHECK(res.safety.samplePeakDbfs > -30.0);
+        CHECK(res.buffer.left.front() == 0.0f);
+        CHECK(res.buffer.right.front() == 0.0f);
+        CHECK(res.buffer.left.back() == 0.0f);
+        CHECK(res.buffer.right.back() == 0.0f);
+
+        // Downlifters invert the envelope: first quarter must carry more energy than final build quarter.
+        if (presets[static_cast<std::size_t>(idx)].category == "Downlifter")
+        {
+            const std::size_t buildFrames = res.buildFrames;
+            const double q1 = rangeRms(res.buffer, 0U, buildFrames / 4U);
+            const double q4 = rangeRms(res.buffer, (buildFrames * 3U) / 4U, buildFrames);
+            CHECK_MESSAGE(q1 > q4 * 1.3, "Expected falling envelope for " << name << " q1=" << q1 << " q4=" << q4);
+        }
+    }
+}
+

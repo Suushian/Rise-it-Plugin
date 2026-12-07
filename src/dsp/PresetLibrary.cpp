@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <locale>
 #include <sstream>
 #include <system_error>
@@ -96,7 +97,7 @@ DelayDivision delayDivFromKey(std::string_view s) noexcept
 std::vector<PresetDefinition> buildFactoryPresets()
 {
     std::vector<PresetDefinition> list;
-    list.reserve(12U);
+    list.reserve(112U);
 
     // 1. Vocal Lift - airy +12 st spectral climb with lush reverb Ring tail
     {
@@ -594,6 +595,448 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.ampEndGain = 1.0;
         p.level = 0.98;
         list.push_back({ p.presetName, "Trap", "Frozen rhythmic vocal/synth chop with tempo-synced delay Ring tail.", p.sanitized() });
+    }
+
+    // =========================================================================
+    // 100 Curated Additional Factory Presets (#013..#112) across 13 categories:
+    //   Vocal (9), Synth (9), Drums (8), Tape (9), Atmosphere (9), Tension (9),
+    //   Stereo (7), Noise (7), Bass (8), Trap (6), Utility (5), Cinematic (7),
+    //   Downlifter (7)  ->  12 core classics + 100 new = 112 unique presets.
+    // =========================================================================
+    struct CuratedSpec
+    {
+        const char* name;
+        const char* category;
+        const char* description;
+        RiserMode mode;
+        EndBehavior end;
+        double tailSec;
+        double intensity;
+        double pitchStart;
+        double pitchEnd;
+        double stutAmt;
+        StutterRate stutRate;
+        StutterSource stutSrc;
+        double stutPos;
+        double stutXfadeMs;
+        double filtAmt;
+        double hpStart;
+        double hpEnd;
+        double lpStart;
+        double lpEnd;
+        double res;
+        double spaceAmt;
+        double spaceBal;
+        double revDecay;
+        DelayDivision dlyDiv;
+        double dlyFb;
+        double widthAmt;
+        double widthStart;
+        double widthEnd;
+        double monoHz;
+        bool noiseOn;
+        NoiseType noiseType;
+        double noiseAmt;
+        CurveType curve;
+        double bend;
+        double ampStart;
+        double ampEnd;
+        double level;
+    };
+
+    constexpr auto Str  = RiserMode::Stretch;
+    constexpr auto Tape = RiserMode::Tape;
+    constexpr auto Cut  = EndBehavior::Cut;
+    constexpr auto Ring = EndBehavior::Ring;
+    constexpr auto ROff = StutterRate::Off;
+    constexpr auto R4   = StutterRate::Quarter;
+    constexpr auto R8   = StutterRate::Eighth;
+    constexpr auto R16  = StutterRate::Sixteenth;
+    constexpr auto R32  = StutterRate::ThirtySecond;
+    constexpr auto R64  = StutterRate::SixtyFourth;
+    constexpr auto Mov  = StutterSource::Moving;
+    constexpr auto Frz  = StutterSource::Frozen;
+    constexpr auto D8d  = DelayDivision::DottedEighth;
+    constexpr auto D4   = DelayDivision::Quarter;
+    constexpr auto D8   = DelayDivision::Eighth;
+    constexpr auto Wht  = NoiseType::White;
+    constexpr auto Pnk  = NoiseType::Pink;
+    constexpr auto Lin  = CurveType::Linear;
+    constexpr auto Exp  = CurveType::Exponential;
+    constexpr auto SCrv = CurveType::SCurve;
+
+    const CuratedSpec kCurated100[] = {
+        // ---- Vocal (9) ----
+        { "Angel Choir Swell", "Vocal", "Celestial -5 to +7 st inverted fifth climb in lush hall with warm pink breath.",
+          Str, Ring, 3.4, 0.78, -5,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.60, 140, 1020, 2100, 17800, 0.14,
+          0.90, 0.34, 0.94, D8d, 0.44, 0.90, 0.24, 1.94, 140, true,  Pnk, 0.18, SCrv, -0.14, 0.02, 1.00, 0.92 },
+        { "Formant Chopper", "Vocal", "Tight frozen 1/32 vocal syllable chop rising +12 st into dotted-1/8 echo.",
+          Str, Cut,  1.2, 0.88,  0, 12, 0.86, R32,  Frz, 0.34, 2.2, 0.64, 150, 1080, 1400, 19000, 0.36,
+          0.44, 0.72, 0.46, D8d, 0.48, 0.66, 0.45, 1.72, 130, false, Wht, 0.10, Exp,   0.22, 0.12, 1.00, 1.02 },
+        { "Whisper to Scream", "Vocal", "Extreme dynamic +19 st surge with late rush concavity and airy white edge.",
+          Str, Cut,  1.4, 0.96,  0, 19, 0.00, ROff, Mov, 0.25, 3.0, 0.82, 190, 1420,  900, 19500, 0.42,
+          0.54, 0.38, 0.68, D8,  0.42, 0.80, 0.20, 1.88, 150, true,  Wht, 0.34, Exp,   0.46, 0.01, 1.00, 1.08 },
+        { "Siren Echoes", "Vocal", "Minor-tenth (+15 st) delay-dominant vocal siren spiraling into a long Ring.",
+          Str, Ring, 2.8, 0.84,  0, 15, 0.00, ROff, Mov, 0.25, 3.0, 0.70, 260, 1350, 1100, 11800, 0.46,
+          0.78, 0.86, 0.60, D8d, 0.66, 0.76, 0.30, 1.82, 160, false, Pnk, 0.12, Exp,   0.08, 0.04, 1.00, 0.95 },
+        { "Helium Tape Pull", "Vocal", "Fast +18 st tape pitch pull with late 1/16 stutter burst and sharp Cut.",
+          Tape, Cut, 1.0, 0.90,  0, 18, 0.54, R16,  Mov, 0.25, 2.4, 0.48, 110,  940, 2200, 19000, 0.22,
+          0.30, 0.50, 0.40, D8,  0.30, 0.56, 0.60, 1.62, 120, false, Wht, 0.14, Exp,   0.30, 0.08, 1.00, 0.98 },
+        { "Radio Vox Static", "Vocal", "Lo-fi telephone bandpass vocal lift laced with crisp white radio static.",
+          Str, Cut,  1.0, 0.78,  0,  9, 0.26, R8,   Mov, 0.25, 3.6, 0.92, 420, 1650, 2400,  5200, 0.56,
+          0.28, 0.64, 0.34, D4,  0.38, 0.24, 0.20, 0.85, 200, true,  Wht, 0.42, Lin,   0.00, 0.14, 1.00, 1.04 },
+        { "Ghost Harmony", "Vocal", "Two-octave (-12 to +12 st) spectral morph emerging from deep ghostly hall.",
+          Str, Ring, 3.2, 0.86, -12, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.66, 95, 1120,  680, 16800, 0.24,
+          0.92, 0.28, 0.92, D8d, 0.52, 0.90, 0.16, 1.94, 130, true,  Pnk, 0.22, SCrv,  0.10, 0.02, 1.00, 0.94 },
+        { "Gospel Halo", "Vocal", "Warm fourth (+5 st) lift expanding from focused mono to huge velvet stereo.",
+          Str, Ring, 2.8, 0.68,  0,  5, 0.00, ROff, Mov, 0.25, 3.0, 0.56, 120,  780, 1400,  8200, 0.12,
+          0.74, 0.26, 0.84, D4,  0.32, 0.98, 0.08, 1.98, 120, false, Pnk, 0.08, Exp,  -0.34, 0.10, 1.00, 0.95 },
+        { "Glitch Diva Roll", "Vocal", "Hyper-clean 1/64 moving micro-stutter vocal climb with bright resonance.",
+          Str, Cut,  0.8, 0.93,  0, 12, 0.95, R64,  Mov, 0.25, 1.6, 0.72, 170, 1280, 1900, 19500, 0.48,
+          0.38, 0.58, 0.44, D8,  0.40, 0.72, 0.40, 1.78, 140, true,  Wht, 0.16, Exp,   0.34, 0.10, 1.00, 1.04 },
+
+        // ---- Synth (9) ----
+        { "Trance Anthem Sweep", "Synth", "Euphoric +12 st uplifting sweep with wide dotted-1/8 echoes and long Ring.",
+          Str, Ring, 2.4, 0.90,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.86, 110, 1020,  520, 19500, 0.42,
+          0.80, 0.56, 0.84, D8d, 0.58, 0.92, 0.18, 1.90, 120, true,  Wht, 0.20, SCrv,  0.16, 0.03, 1.00, 0.96 },
+        { "Acid 303 Scream", "Synth", "Aggressive high-resonance LP sweep opening hard into a dry bar-line Cut.",
+          Str, Cut,  0.8, 0.92,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.96,  65,  520,  280, 14500, 0.78,
+          0.16, 0.68, 0.28, D8,  0.34, 0.34, 0.70, 1.38, 130, false, Wht, 0.10, Exp,   0.38, 0.12, 1.00, 1.06 },
+        { "Festival Horn Climb", "Synth", "Big-room punchy +12 st S-curve swell backed by bright white hype air.",
+          Str, Cut,  1.1, 0.94,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.62, 120,  680, 1350, 19200, 0.26,
+          0.52, 0.26, 0.68, D4,  0.32, 0.82, 0.38, 1.84, 120, true,  Wht, 0.30, SCrv,  0.24, 0.10, 1.00, 1.14 },
+        { "Arp Accelerator", "Synth", "Tempo-locked 1/32 moving synth chop cascading into crisp 1/8 stereo delay.",
+          Str, Cut,  1.2, 0.86,  0, 12, 0.76, R32,  Mov, 0.25, 2.5, 0.60,  90,  860, 1200, 19500, 0.32,
+          0.56, 0.76, 0.50, D8,  0.50, 0.78, 0.32, 1.80, 120, false, Wht, 0.12, Exp,   0.18, 0.08, 1.00, 0.98 },
+        { "Hypersaw Bloom", "Synth", "Minimal +3 st minor-third lift focused on giant mono-to-wide saw bloom.",
+          Str, Ring, 2.0, 0.82,  0,  3, 0.00, ROff, Mov, 0.25, 3.0, 0.76,  85,  640,  460, 19500, 0.20,
+          0.66, 0.30, 0.78, D8d, 0.36, 1.00, 0.10, 1.98, 130, true,  Pnk, 0.16, SCrv, -0.06, 0.04, 1.00, 0.95 },
+        { "Fifth Interval Surge", "Synth", "Steady linear +7 st harmonic climb with delay-forward rhythmic sparkle.",
+          Str, Cut,  1.0, 0.80,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.64,  70,  780,  880, 18200, 0.30,
+          0.60, 0.74, 0.54, D8d, 0.46, 0.64, 0.45, 1.66, 120, false, Pnk, 0.10, Lin,   0.00, 0.08, 1.00, 0.97 },
+        { "Minor Ninth Cry", "Synth", "Haunting +2 to +14 st melodic rise with resonant edge and silky Ring.",
+          Str, Ring, 2.6, 0.84,  2, 14, 0.00, ROff, Mov, 0.25, 3.0, 0.80, 140, 1180,  640, 16200, 0.52,
+          0.74, 0.42, 0.82, D8d, 0.50, 0.76, 0.26, 1.84, 140, true,  Pnk, 0.20, Exp,   0.14, 0.03, 1.00, 0.94 },
+        { "Laser Pluck Jet", "Synth", "Two-octave +24 st stretch fused with razor 1/64 frozen synth blip roll.",
+          Str, Cut,  0.9, 0.96,  0, 24, 0.84, R64,  Frz, 0.12, 1.5, 0.74, 160, 1500, 1600, 19500, 0.46,
+          0.46, 0.78, 0.42, D8,  0.52, 0.74, 0.35, 1.82, 150, true,  Wht, 0.22, Exp,   0.26, 0.06, 1.00, 1.02 },
+        { "Retro Polysynth", "Synth", "Warm analog Tape +5 st glide with mellow early curve and soft hall.",
+          Tape, Ring, 2.2, 0.70, 0,  5, 0.00, ROff, Mov, 0.25, 3.0, 0.68,  55,  380,  450,  9500, 0.28,
+          0.62, 0.34, 0.74, D4,  0.38, 0.60, 0.52, 1.64, 110, true,  Pnk, 0.14, SCrv, -0.26, 0.08, 1.00, 0.94 },
+
+        // ---- Drums (8) ----
+        { "Machine Gun 1/64", "Drums", "Relentless 100% frozen transient roll to 1/64 with punchy dry Cut.",
+          Str, Cut,  0.6, 0.96,  0,  5, 1.00, R64,  Frz, 0.08, 1.4, 0.32,  60,  340, 5200, 19500, 0.14,
+          0.08, 0.15, 0.24, D8,  0.14, 0.22, 0.85, 1.22, 120, false, Wht, 0.08, Exp,   0.32, 0.26, 1.00, 1.20 },
+        { "Tech House Fill", "Drums", "Groove-tight 1/16 moving percussion ramp with club HP sweep and dry Cut.",
+          Str, Cut,  0.8, 0.82,  0,  3, 0.66, R16,  Mov, 0.25, 3.2, 0.74,  65,  980, 4200, 18500, 0.28,
+          0.18, 0.42, 0.30, D8d, 0.24, 0.32, 0.78, 1.32, 140, false, Wht, 0.10, Exp,   0.14, 0.22, 1.00, 1.06 },
+        { "DnB Break Turbo", "Drums", "Coupled Tape +12 st speed-up breakbeat chop up to 1/32 for fast drops.",
+          Tape, Cut, 0.7, 0.94,  0, 12, 0.82, R32,  Mov, 0.25, 2.0, 0.56,  80,  820, 2800, 19500, 0.24,
+          0.22, 0.55, 0.34, D8,  0.30, 0.54, 0.58, 1.58, 130, true,  Wht, 0.18, Exp,   0.26, 0.16, 1.00, 1.08 },
+        { "Clap Sprint", "Drums", "Crisp frozen clap burst to 1/32 opening into bright 1/8 slap echo tail.",
+          Str, Ring, 1.1, 0.86,  0,  9, 0.88, R32,  Frz, 0.14, 2.2, 0.68, 180, 1220, 2600, 19200, 0.22,
+          0.48, 0.70, 0.46, D8,  0.44, 0.78, 0.35, 1.82, 180, true,  Wht, 0.16, Exp,   0.20, 0.18, 1.00, 1.04 },
+        { "Tom Tunnel Roll", "Drums", "Deep -5 to +4 st resonant moving 1/16 roll inside a dark cavern reverb.",
+          Str, Cut,  1.2, 0.88, -5,  4, 0.78, R16,  Mov, 0.25, 3.8, 0.72,  45,  460,  720,  9200, 0.38,
+          0.68, 0.22, 0.76, D4,  0.36, 0.58, 0.45, 1.62, 150, false, Pnk, 0.14, SCrv,  0.12, 0.14, 1.00, 1.05 },
+        { "Hi-Hat Sizzle Ramp", "Drums", "Sparkling high-passed 1/64 metallic rush with ultra-wide white hiss.",
+          Str, Ring, 0.9, 0.80,  0,  6, 0.74, R64,  Mov, 0.25, 1.8, 0.84, 380, 1950, 3800, 19800, 0.30,
+          0.42, 0.48, 0.52, D8d, 0.36, 0.92, 0.30, 1.92, 220, true,  Wht, 0.28, Exp,   0.16, 0.08, 1.00, 0.96 },
+        { "Kick Pitch Punch", "Drums", "No-stutter Tape +14 st pitch kick rush with late bend and tight HP clear.",
+          Tape, Cut, 0.6, 0.92,  0, 14, 0.00, ROff, Mov, 0.25, 3.0, 0.60,  35,  620, 3200, 18000, 0.22,
+          0.14, 0.20, 0.28, D4,  0.18, 0.16, 0.90, 1.15, 160, false, Pnk, 0.08, Exp,   0.48, 0.24, 1.00, 1.16 },
+        { "Double-Time Ratchet", "Drums", "Steady linear frozen 1/64 ratchet climbing +9 st with dotted echo Ring.",
+          Str, Ring, 1.3, 0.89,  0,  9, 0.90, R64,  Frz, 0.32, 2.0, 0.52, 100,  780, 2400, 19000, 0.32,
+          0.50, 0.66, 0.50, D8d, 0.48, 0.66, 0.48, 1.68, 130, false, Wht, 0.12, Lin,   0.00, 0.16, 1.00, 1.04 },
+
+        // ---- Tape (9) ----
+        { "Vinyl Spin-Up", "Tape", "Classic turntable motor start-up from -12 st rising right to normal pitch.",
+          Tape, Cut, 1.0, 0.88, -12, 0, 0.00, ROff, Mov, 0.25, 3.0, 0.56,  40,  220,  580, 16800, 0.16,
+          0.22, 0.25, 0.42, D4,  0.22, 0.38, 0.68, 1.35, 110, true,  Pnk, 0.16, Exp,  -0.36, 0.14, 1.00, 1.02 },
+        { "Cassette Fast-Forward", "Tape", "Vintage +20 st tape fast-forward scrub through warm bandpass + pink hiss.",
+          Tape, Cut, 0.9, 0.90,  0, 20, 0.00, ROff, Mov, 0.25, 3.0, 0.88, 260, 1500, 1200,  7800, 0.44,
+          0.26, 0.40, 0.38, D8,  0.28, 0.44, 0.45, 1.28, 160, true,  Pnk, 0.36, Lin,   0.08, 0.12, 1.00, 1.00 },
+        { "Reel-to-Reel Surge", "Tape", "Silky +7 st studio reel acceleration into lush vintage hall Ring tail.",
+          Tape, Ring, 2.1, 0.78, 0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.48,  60,  460, 1600, 15200, 0.14,
+          0.64, 0.26, 0.74, D4,  0.34, 0.64, 0.48, 1.66, 120, true,  Pnk, 0.12, SCrv, -0.10, 0.06, 1.00, 0.96 },
+        { "Turbine Spool", "Tape", "Massive 26-semitone (-7 to +19 st) jet turbine tape acceleration with air.",
+          Tape, Cut, 1.2, 0.95, -7, 19, 0.00, ROff, Mov, 0.25, 3.0, 0.76,  75, 1180,  760, 19200, 0.40,
+          0.46, 0.48, 0.58, D8d, 0.42, 0.78, 0.28, 1.82, 130, true,  Wht, 0.32, Exp,   0.22, 0.04, 1.00, 1.02 },
+        { "VHS Flutter Lift", "Tape", "Nostalgic lo-fi +4 st tape drift with gentle 1/8 warble and pink warmth.",
+          Tape, Ring, 1.9, 0.68, 0,  4, 0.28, R8,   Mov, 0.25, 4.8, 0.80, 140,  620,  600,  5400, 0.26,
+          0.56, 0.46, 0.68, D8d, 0.44, 0.52, 0.40, 1.48, 140, true,  Pnk, 0.30, SCrv, -0.18, 0.10, 1.00, 0.94 },
+        { "Varispeed Quarter", "Tape", "Ultra-clean studio +5 st linear varispeed climb with zero noise.",
+          Tape, Ring, 1.4, 0.72, 0,  5, 0.00, ROff, Mov, 0.25, 3.0, 0.28,  40,  280, 4000, 19200, 0.06,
+          0.34, 0.38, 0.48, D4,  0.26, 0.36, 0.76, 1.32, 100, false, Pnk, 0.05, Lin,   0.00, 0.16, 1.00, 0.96 },
+        { "Jet Afterburner", "Tape", "Screaming +24 st late-rush tape rocket with high resonance and white roar.",
+          Tape, Ring, 1.7, 0.98, 0, 24, 0.00, ROff, Mov, 0.25, 3.0, 0.88, 130, 1620,  680, 19800, 0.58,
+          0.58, 0.36, 0.66, D8,  0.46, 0.86, 0.20, 1.90, 140, true,  Wht, 0.48, Exp,   0.42, 0.03, 1.00, 1.04 },
+        { "Analog Deck Revive", "Tape", "Dramatic two-octave (-24 to 0 st) deck revive climbing from sub mud to sync.",
+          Tape, Cut, 1.0, 0.94, -24, 0, 0.00, ROff, Mov, 0.25, 3.0, 0.68,  30,  180,  340, 17800, 0.22,
+          0.32, 0.30, 0.52, D4,  0.28, 0.46, 0.52, 1.45, 120, false, Pnk, 0.10, SCrv, -0.32, 0.10, 1.00, 1.04 },
+        { "Tape Echo Runaway", "Tape", "Dub-style +12 st tape speed lift flooding high-feedback dotted-1/8 delay.",
+          Tape, Ring, 3.4, 0.86, 0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.72, 120,  960,  860, 10800, 0.36,
+          0.86, 0.90, 0.56, D8d, 0.72, 0.82, 0.32, 1.86, 150, true,  Pnk, 0.18, Exp,   0.12, 0.06, 1.00, 0.94 },
+
+        // ---- Atmosphere (9) ----
+        { "Cathedral Cloud", "Atmosphere", "Vast reverb-only +12 st halo with maximum decay and 4.0 s Ring tail.",
+          Str, Ring, 4.0, 0.74,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.54, 150,  960, 1800, 16000, 0.08,
+          0.98, 0.05, 0.98, D4,  0.24, 0.90, 0.28, 1.92, 130, true,  Pnk, 0.16, SCrv, -0.16, 0.02, 1.00, 0.88 },
+        { "Arctic Breeze", "Atmosphere", "Icy high-passed +7 st crystalline wind with shimmering wide white air.",
+          Str, Ring, 3.3, 0.78,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.82, 280, 1850, 2600, 19800, 0.20,
+          0.88, 0.24, 0.90, D8d, 0.40, 0.94, 0.22, 1.94, 180, true,  Wht, 0.38, SCrv, -0.04, 0.02, 1.00, 0.90 },
+        { "Solar Eclipse", "Atmosphere", "Dark mysterious -7 to +5 st deep swell under a low-passed warm veil.",
+          Str, Ring, 3.6, 0.82, -7,  5, 0.00, ROff, Mov, 0.25, 3.0, 0.86,  60,  420,  320,  4200, 0.24,
+          0.92, 0.20, 0.92, D4,  0.42, 0.80, 0.25, 1.78, 140, true,  Pnk, 0.32, Exp,   0.04, 0.02, 1.00, 0.92 },
+        { "Oceanic Swell", "Atmosphere", "Zero pitch shift pure surf: pink wave noise + huge lush reverb bloom.",
+          Str, Ring, 3.8, 0.80,  0,  0, 0.00, ROff, Mov, 0.25, 3.0, 0.74,  90,  860,  580, 14500, 0.12,
+          0.94, 0.12, 0.94, D4,  0.30, 0.92, 0.18, 1.92, 120, true,  Pnk, 0.46, SCrv, -0.20, 0.01, 1.00, 0.90 },
+        { "Nebula Shimmer", "Atmosphere", "Celestial +19 st octave-and-fifth wash trailing into quarter-note clouds.",
+          Str, Ring, 3.9, 0.84,  0, 19, 0.00, ROff, Mov, 0.25, 3.0, 0.66, 200, 1480, 1600, 19200, 0.16,
+          0.96, 0.36, 0.96, D4,  0.54, 0.96, 0.14, 1.98, 150, true,  Pnk, 0.20, Exp,   0.08, 0.02, 1.00, 0.88 },
+        { "Mist Clearing", "Atmosphere", "Gentle +2 st whole-tone lift slowly unveiling brightness from fog.",
+          Str, Ring, 2.7, 0.62,  0,  2, 0.00, ROff, Mov, 0.25, 3.0, 0.80,  75,  540,  400, 16500, 0.10,
+          0.74, 0.30, 0.80, D8d, 0.32, 0.72, 0.42, 1.72, 110, true,  Pnk, 0.22, SCrv, -0.18, 0.05, 1.00, 0.92 },
+        { "Velvet Horizon", "Atmosphere", "Balanced reverb & quarter-note delay swell climbing +7 st with smooth lows.",
+          Str, Ring, 2.9, 0.72,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.50,  95,  620, 1100, 13800, 0.08,
+          0.82, 0.48, 0.82, D4,  0.46, 0.80, 0.36, 1.76, 120, false, Pnk, 0.10, SCrv,  0.00, 0.04, 1.00, 0.92 },
+        { "Glass Pavilion", "Atmosphere", "Delicate resonant high-register +12 st crystal haze with 1/8d sparkle.",
+          Str, Ring, 3.1, 0.76,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.88, 460, 1900, 2800, 19500, 0.38,
+          0.86, 0.58, 0.84, D8d, 0.56, 0.88, 0.24, 1.90, 220, false, Wht, 0.12, Exp,   0.06, 0.02, 1.00, 0.90 },
+        { "Dreamstate Drift", "Atmosphere", "Hypnotic slow Tape +3 st drift washed inside deeply diffused ambient space.",
+          Tape, Ring, 3.5, 0.66, 0,  3, 0.00, ROff, Mov, 0.25, 3.0, 0.62, 110,  720,  900, 11200, 0.12,
+          0.94, 0.26, 0.94, D4,  0.44, 0.86, 0.32, 1.88, 130, true,  Pnk, 0.20, SCrv, -0.24, 0.02, 1.00, 0.89 },
+
+        // ---- Tension (9) ----
+        { "Tritone Dread", "Tension", "Sinister +6 st tritone climb with late bend and brooding resonant filter.",
+          Str, Cut,  1.2, 0.90,  0,  6, 0.00, ROff, Mov, 0.25, 3.0, 0.88,  75,  940,  380,  8200, 0.60,
+          0.54, 0.48, 0.70, D8d, 0.48, 0.62, 0.35, 1.66, 130, true,  Pnk, 0.24, Exp,   0.46, 0.04, 1.00, 0.98 },
+        { "Heartbeat Pulse", "Tension", "Brooding 1/4-note moving throb slowly lifting +3 st beneath dark LP.",
+          Str, Cut,  1.0, 0.82,  0,  3, 0.68, R4,   Mov, 0.25, 4.4, 0.84,  35,  320,  260,  3400, 0.34,
+          0.42, 0.28, 0.62, D4,  0.34, 0.30, 0.65, 1.25, 160, false, Pnk, 0.14, Exp,   0.20, 0.12, 1.00, 1.06 },
+        { "Late Rush Panic", "Tension", "Extreme late concavity (+0.82) erupting into +16 st 1/32 stutter chaos.",
+          Str, Cut,  0.9, 0.98,  0, 16, 0.80, R32,  Mov, 0.25, 2.0, 0.78, 120, 1520,  960, 19500, 0.48,
+          0.44, 0.56, 0.54, D8,  0.46, 0.84, 0.25, 1.90, 140, true,  Wht, 0.38, Exp,   0.82, 0.03, 1.00, 1.06 },
+        { "Semitone Creep", "Tension", "Unsettling +1 st micro-climb maximizing dissonant suspense and resonance.",
+          Str, Ring, 2.0, 0.78,  0,  1, 0.00, ROff, Mov, 0.25, 3.0, 0.82, 110, 1180,  520,  9600, 0.54,
+          0.66, 0.36, 0.82, D8d, 0.44, 0.70, 0.30, 1.78, 140, true,  Pnk, 0.26, Lin,   0.18, 0.04, 1.00, 0.96 },
+        { "Claustrophobe", "Tension", "Reverse-width squeeze collapsing from wide stereo into tight tense mono.",
+          Str, Cut,  1.0, 0.88,  0,  9, 0.38, R16,  Mov, 0.25, 3.0, 0.86, 160, 1340,  900, 12800, 0.58,
+          0.48, 0.30, 0.64, D8,  0.36, 0.96, 1.46, 0.14, 130, true,  Pnk, 0.20, Exp,   0.28, 0.06, 1.00, 1.02 },
+        { "Techno Siren", "Tension", "Hypnotic warehouse +12 st resonant bandpass fed into dark 1/8d dub delay.",
+          Str, Ring, 2.4, 0.90,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.94, 240, 1480,  720,  9400, 0.72,
+          0.74, 0.80, 0.68, D8d, 0.64, 0.74, 0.34, 1.76, 150, true,  Wht, 0.16, Exp,   0.16, 0.05, 1.00, 0.98 },
+        { "Razor Scrape", "Tension", "Metallic frozen 1/64 mid-slice scrape with screaming high-pass resonance.",
+          Str, Cut,  0.8, 0.94,  0, 14, 0.90, R64,  Frz, 0.45, 1.6, 0.92, 300, 1950, 1800, 17200, 0.76,
+          0.36, 0.44, 0.52, D8,  0.42, 0.68, 0.40, 1.74, 190, true,  Wht, 0.24, Exp,   0.36, 0.08, 1.00, 1.00 },
+        { "Underground Rumble", "Tension", "Dark sub-octave (-12 to 0 st) 1/8 pulse rumble staying under 1.8 kHz.",
+          Str, Cut,  1.2, 0.86, -12, 0, 0.56, R8,   Mov, 0.25, 4.2, 0.94,  28,  160,  240,  1800, 0.36,
+          0.52, 0.24, 0.72, D4,  0.38, 0.34, 0.40, 1.20, 180, true,  Pnk, 0.36, SCrv,  0.14, 0.06, 1.00, 1.08 },
+        { "Alarm Escalation", "Tension", "Major-seventh (+11 st) urgent 1/16 frozen stutter pulse with crisp echo.",
+          Str, Cut,  1.0, 0.91,  0, 11, 0.82, R16,  Frz, 0.26, 2.2, 0.76, 180, 1260, 1500, 16800, 0.50,
+          0.50, 0.68, 0.48, D8,  0.50, 0.64, 0.46, 1.68, 150, false, Wht, 0.14, Lin,   0.12, 0.12, 1.00, 1.04 },
+
+        // ---- Stereo (7) ----
+        { "Mono Collapse Drop", "Stereo", "Starts huge stereo and collapses to pinpoint mono for maximum drop impact.",
+          Str, Cut,  0.9, 0.88,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.60,  80,  760, 1600, 19000, 0.20,
+          0.50, 0.32, 0.62, D8d, 0.34, 1.00, 1.50, 0.05, 120, true,  Wht, 0.14, Exp,   0.26, 0.08, 1.00, 1.02 },
+        { "Ping-Pong Horizon", "Stereo", "Delay-drenched dotted-1/8 horizon expanding wide into a 2.6 s Ring tail.",
+          Str, Ring, 2.6, 0.84,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.64, 120,  940, 1300, 18800, 0.24,
+          0.82, 0.88, 0.58, D8d, 0.60, 0.96, 0.20, 1.96, 130, false, Wht, 0.10, SCrv,  0.04, 0.05, 1.00, 0.94 },
+        { "Halo Expander", "Stereo", "Subtle +4 st lift turning narrow mono sources into an ultra-wide halo.",
+          Str, Ring, 2.2, 0.74,  0,  4, 0.00, ROff, Mov, 0.25, 3.0, 0.56, 160, 1100, 2200, 19400, 0.12,
+          0.62, 0.22, 0.76, D4,  0.28, 1.00, 0.00, 2.00, 150, false, Pnk, 0.08, SCrv, -0.08, 0.06, 1.00, 0.95 },
+        { "Super-Wide Noise Fan", "Stereo", "Mono-to-maximum stereo white noise fan opening briskly over +7 st source.",
+          Str, Ring, 1.8, 0.86,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.72, 180, 1380, 1000, 19500, 0.26,
+          0.56, 0.34, 0.68, D8,  0.36, 1.00, 0.08, 2.00, 160, true,  Wht, 0.52, Exp,   0.14, 0.03, 1.00, 0.94 },
+        { "Tunnel to Stadium", "Stereo", "Dry claustrophobic mono bursting into wide stadium reverb at climax.",
+          Str, Ring, 3.1, 0.90,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.76, 140,  860,  720, 19000, 0.28,
+          0.88, 0.16, 0.92, D4,  0.34, 0.98, 0.10, 1.94, 130, true,  Pnk, 0.18, Exp,   0.32, 0.04, 1.00, 0.93 },
+        { "Side-Band Shimmer", "Stereo", "High-passed +15 st shimmer with elevated 240 Hz mono safety for clean lows.",
+          Str, Ring, 2.4, 0.80,  0, 15, 0.00, ROff, Mov, 0.25, 3.0, 0.78, 240, 1420, 1900, 19600, 0.22,
+          0.74, 0.62, 0.78, D8,  0.48, 0.94, 0.25, 1.92, 240, true,  Wht, 0.16, SCrv,  0.08, 0.04, 1.00, 0.94 },
+        { "Stutter Panorama", "Stereo", "Frozen 1/32 chop spreading smoothly from dead-center mono to full stereo.",
+          Str, Cut,  1.0, 0.89,  0,  7, 0.84, R32,  Frz, 0.24, 2.4, 0.54, 110,  920, 1800, 19200, 0.26,
+          0.44, 0.54, 0.52, D8d, 0.40, 1.00, 0.05, 1.95, 140, false, Wht, 0.10, Exp,   0.18, 0.10, 1.00, 1.00 },
+
+        // ---- Noise (7) ----
+        { "Pure White Jet", "Noise", "Bold dominant white noise jet sweep with sharp resonance and crisp Ring.",
+          Str, Ring, 1.6, 0.94,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.86, 200, 1900,  780, 19800, 0.52,
+          0.56, 0.36, 0.64, D8d, 0.38, 0.88, 0.22, 1.88, 160, true,  Wht, 0.95, Exp,   0.18, 0.02, 1.00, 0.92 },
+        { "Warm Pink Waterfall", "Noise", "Silky pink noise ocean cascading through low-resonance hall and 2.8 s Ring.",
+          Str, Ring, 2.8, 0.82,  0,  5, 0.00, ROff, Mov, 0.25, 3.0, 0.68, 100, 1100,  640, 16200, 0.14,
+          0.76, 0.18, 0.84, D4,  0.30, 0.84, 0.30, 1.84, 130, true,  Pnk, 0.88, SCrv, -0.10, 0.02, 1.00, 0.90 },
+        { "Steam Valve Burst", "Noise", "Late-rushing high-frequency white steam release snapping to dry silence.",
+          Str, Cut,  0.7, 0.96,  0,  9, 0.00, ROff, Mov, 0.25, 3.0, 0.90, 500, 2000, 2400, 19800, 0.34,
+          0.18, 0.25, 0.32, D8,  0.20, 0.72, 0.40, 1.78, 220, true,  Wht, 0.82, Exp,   0.62, 0.01, 1.00, 1.02 },
+        { "Pumping Side-Hiss", "Noise", "Rhythmic 1/16 chopped white noise climb adding instant groove to builds.",
+          Str, Cut,  0.9, 0.88,  0,  5, 0.72, R16,  Mov, 0.25, 2.8, 0.76, 180, 1420, 1200, 19200, 0.36,
+          0.34, 0.48, 0.44, D8,  0.34, 0.76, 0.35, 1.76, 150, true,  Wht, 0.76, Exp,   0.14, 0.06, 1.00, 0.96 },
+        { "Phased Whistle Wash", "Noise", "Ultra-resonant 0.82 whistling filter sweeping across dense white wash.",
+          Str, Ring, 2.0, 0.90,  0, 14, 0.00, ROff, Mov, 0.25, 3.0, 0.96, 220, 1680,  420, 16500, 0.82,
+          0.62, 0.54, 0.70, D8d, 0.52, 0.82, 0.28, 1.84, 160, true,  Wht, 0.68, Exp,   0.10, 0.03, 1.00, 0.90 },
+        { "Sandstorm Sweep", "Noise", "Gritty dark pink noise storm shifting -3 to +5 st beneath a 7.2 kHz cap.",
+          Str, Cut,  1.0, 0.88, -3,  5, 0.00, ROff, Mov, 0.25, 3.0, 0.84,  85,  880,  340,  7200, 0.28,
+          0.44, 0.32, 0.58, D4,  0.34, 0.86, 0.20, 1.86, 140, true,  Pnk, 0.80, SCrv,  0.22, 0.04, 1.00, 0.96 },
+        { "Laser Static Gate", "Noise", "Frozen 1/64 gated white static tearing up +18 st into a razor drop Cut.",
+          Str, Cut,  0.8, 0.95,  0, 18, 0.88, R64,  Frz, 0.16, 1.5, 0.82, 320, 1800, 1600, 19800, 0.46,
+          0.32, 0.62, 0.40, D8,  0.42, 0.80, 0.32, 1.82, 180, true,  Wht, 0.84, Exp,   0.30, 0.05, 1.00, 0.98 },
+
+        // ---- Bass (8) ----
+        { "Riddim Cyber Ramp", "Bass", "Metallic frozen 1/32 slice ramp with fierce 0.68 resonance and 1/8 delay.",
+          Str, Cut,  0.8, 0.94,  0, 12, 0.90, R32,  Frz, 0.28, 1.8, 0.88,  90, 1100,  520, 15800, 0.68,
+          0.42, 0.78, 0.36, D8,  0.54, 0.66, 0.38, 1.72, 150, false, Wht, 0.16, Exp,   0.26, 0.14, 1.00, 1.10 },
+        { "Neurofunk Twist", "Bass", "Twisting Tape -7 to +14 st ramp with screaming res and 1/16 movement.",
+          Tape, Cut, 0.9, 0.96, -7, 14, 0.62, R16,  Mov, 0.25, 2.2, 0.92,  65,  880,  360, 11800, 0.74,
+          0.34, 0.52, 0.44, D8d, 0.40, 0.72, 0.30, 1.78, 160, true,  Pnk, 0.20, Exp,   0.24, 0.10, 1.00, 1.08 },
+        { "Submarine Octave", "Bass", "Two-octave (-12 to +12 st) deep bass swell kept dark under 2.2 kHz.",
+          Str, Cut,  1.0, 0.88, -12, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.94, 24,  140,  220,  2200, 0.30,
+          0.20, 0.22, 0.46, D4,  0.22, 0.24, 0.50, 1.15, 180, false, Pnk, 0.08, SCrv,  0.10, 0.10, 1.00, 1.14 },
+        { "Dubstep Growl Lift", "Bass", "Filthy -4 to +16 st frozen 1/16 growl climb with wide resonant upper mids.",
+          Str, Cut,  1.0, 0.95, -4, 16, 0.76, R16,  Frz, 0.40, 2.6, 0.90,  70,  960,  420, 16200, 0.66,
+          0.46, 0.42, 0.56, D8,  0.42, 0.82, 0.24, 1.86, 150, true,  Wht, 0.24, Exp,   0.28, 0.10, 1.00, 1.10 },
+        { "Reese Warp Up", "Bass", "Liquid Tape +10 st Reese glide with smooth early curve and tight sub floor.",
+          Tape, Ring, 1.2, 0.84, 0, 10, 0.00, ROff, Mov, 0.25, 3.0, 0.70,  40,  420,  380, 10500, 0.32,
+          0.40, 0.36, 0.58, D8d, 0.36, 0.80, 0.25, 1.76, 150, false, Pnk, 0.12, SCrv, -0.14, 0.08, 1.00, 1.04 },
+        { "Tearout Shredder", "Bass", "Brutal +24 st moving 1/64 shredder fused with dense white noise wall.",
+          Str, Cut,  0.7, 1.00,  0, 24, 0.96, R64,  Mov, 0.25, 1.5, 0.80,  95, 1340,  900, 19800, 0.56,
+          0.32, 0.46, 0.42, D8,  0.38, 0.78, 0.32, 1.84, 140, true,  Wht, 0.40, Exp,   0.34, 0.14, 1.00, 1.18 },
+        { "Jump-Up Wobble Climb", "Bass", "Snappy +19 st frozen 1/32 bouncy jump-up climb with bright dry Cut.",
+          Str, Cut,  0.6, 0.92,  0, 19, 0.84, R32,  Frz, 0.36, 2.0, 0.84,  85, 1040,  600, 15200, 0.62,
+          0.14, 0.60, 0.26, D8,  0.26, 0.50, 0.55, 1.52, 150, false, Wht, 0.10, Exp,   0.20, 0.18, 1.00, 1.12 },
+        { "808 Glide Rocket", "Bass", "Pure punchy Tape +12 st glide keeping full low-end weight and mono sub.",
+          Tape, Cut, 0.7, 0.90,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.38,  25,  260, 1800, 14000, 0.16,
+          0.12, 0.24, 0.28, D4,  0.18, 0.18, 0.85, 1.16, 140, false, Pnk, 0.06, Exp,   0.36, 0.22, 1.00, 1.16 },
+
+        // ---- Trap (6) ----
+        { "Atlanta Roll 1/32", "Trap", "Tight frozen 1/32 transient roll lifting +5 st with crisp clean bar Cut.",
+          Str, Cut,  0.8, 0.88,  0,  5, 0.90, R32,  Frz, 0.12, 2.0, 0.56, 110,  920, 2400, 19000, 0.20,
+          0.32, 0.64, 0.40, D8d, 0.42, 0.52, 0.58, 1.54, 130, false, Wht, 0.10, Exp,   0.24, 0.20, 1.00, 1.06 },
+        { "Drill Slide Rise", "Trap", "Dark UK drill +15 st Tape glide with late curve surge and short Ring.",
+          Tape, Ring, 1.1, 0.90, 0, 15, 0.00, ROff, Mov, 0.25, 3.0, 0.68,  55,  640,  500, 11500, 0.30,
+          0.42, 0.38, 0.58, D8d, 0.38, 0.58, 0.42, 1.62, 140, false, Pnk, 0.12, Exp,   0.34, 0.12, 1.00, 1.06 },
+        { "Phonk Cowbell Ramp", "Trap", "Gritty Tape +7 st mid-bandpass chop with moving 1/16 roll and pink grit.",
+          Tape, Cut, 0.8, 0.86,  0,  7, 0.64, R16,  Mov, 0.25, 2.8, 0.86, 220, 1100, 1500,  6800, 0.42,
+          0.36, 0.34, 0.50, D8,  0.32, 0.46, 0.52, 1.44, 160, true,  Pnk, 0.28, Exp,   0.18, 0.16, 1.00, 1.08 },
+        { "Rage Synth Surge", "Trap", "Hyper-bright +12 st moving 1/32 glitch climb exploding into wide stereo.",
+          Str, Cut,  0.9, 0.95,  0, 12, 0.72, R32,  Mov, 0.25, 1.9, 0.74, 100, 1060, 1100, 19800, 0.46,
+          0.48, 0.52, 0.58, D8,  0.44, 0.94, 0.22, 1.92, 130, true,  Wht, 0.26, Exp,   0.28, 0.10, 1.00, 1.08 },
+        { "Chant Freeze Build", "Trap", "Mid-word frozen vocal/horn slice accelerating to 1/64 in bright hall.",
+          Str, Ring, 1.6, 0.90,  0,  9, 0.94, R64,  Frz, 0.50, 2.2, 0.62, 140, 1080, 1800, 18500, 0.28,
+          0.62, 0.32, 0.72, D8d, 0.40, 0.72, 0.40, 1.76, 140, false, Wht, 0.12, Exp,   0.22, 0.14, 1.00, 1.02 },
+        { "Halftime Reverse Pull", "Trap", "Moody -12 to 0 st octave lift wrapped in hazy quarter-note echoes.",
+          Str, Ring, 2.3, 0.80, -12, 0, 0.00, ROff, Mov, 0.25, 3.0, 0.66,  70,  580,  620, 14200, 0.24,
+          0.74, 0.72, 0.70, D4,  0.58, 0.78, 0.30, 1.80, 130, true,  Pnk, 0.16, SCrv, -0.06, 0.04, 1.00, 0.96 },
+
+        // ---- Utility (5) ----
+        { "Clean Filter Open", "Utility", "Transparent dry low-pass open (350 Hz to 19.5 kHz) with zero pitch shift.",
+          Str, Cut,  0.8, 1.00,  0,  0, 0.00, ROff, Mov, 0.25, 3.0, 1.00,  20,   20,  350, 19500, 0.14,
+          0.00, 0.50, 0.40, D4,  0.20, 0.00, 1.00, 1.00, 120, false, Wht, 0.00, Exp,   0.00, 0.18, 1.00, 1.00 },
+        { "High-Pass Sweep", "Utility", "Pure DJ-style high-pass sweep clearing lows up to 1.6 kHz, no pitch shift.",
+          Str, Cut,  0.8, 1.00,  0,  0, 0.00, ROff, Mov, 0.25, 3.0, 1.00,  30, 1600, 19500, 19500, 0.18,
+          0.00, 0.50, 0.40, D4,  0.20, 0.00, 1.00, 1.00, 120, false, Wht, 0.00, Exp,   0.10, 0.32, 1.00, 1.00 },
+        { "Dry Octave Pure", "Utility", "Clean Signalsmith Stretch +12 st climb with all extra FX bypassed.",
+          Str, Cut,  0.8, 1.00,  0, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.00,  20,   20, 19500, 19500, 0.00,
+          0.00, 0.50, 0.40, D4,  0.20, 0.00, 1.00, 1.00, 120, false, Wht, 0.00, Lin,   0.00, 0.12, 1.00, 1.00 },
+        { "Gentle Volume Swell", "Utility", "Uncolored S-curve volume fade-in with just a whisper of natural room.",
+          Str, Ring, 1.0, 0.70,  0,  0, 0.00, ROff, Mov, 0.25, 3.0, 0.14,  30,  120, 8000, 19500, 0.04,
+          0.18, 0.15, 0.46, D4,  0.16, 0.16, 0.90, 1.14, 100, false, Pnk, 0.00, SCrv,  0.00, 0.00, 1.00, 0.98 },
+        { "DJ Echo Out", "Utility", "Clean transition building into tempo-synced quarter-note delay throws.",
+          Str, Ring, 2.8, 0.76,  0,  2, 0.00, ROff, Mov, 0.25, 3.0, 0.36,  45,  520, 4200, 18500, 0.12,
+          0.78, 0.94, 0.44, D4,  0.62, 0.44, 0.70, 1.48, 120, false, Wht, 0.00, Exp,   0.18, 0.25, 1.00, 0.96 },
+
+        // ---- Cinematic (7) ----
+        { "Trailer Braam Rise", "Cinematic", "Colossal -12 to +7 st brassy trailer swell in a cavernous dark hall.",
+          Str, Ring, 3.5, 0.94, -12, 7, 0.00, ROff, Mov, 0.25, 3.0, 0.82,  35,  380,  300,  9800, 0.34,
+          0.86, 0.18, 0.90, D4,  0.38, 0.88, 0.22, 1.90, 140, true,  Pnk, 0.30, Exp,   0.30, 0.02, 1.00, 1.04 },
+        { "IMAX Tension Wall", "Cinematic", "Enormous +19 st sound wall surging with white air into dead silence Cut.",
+          Str, Cut,  1.2, 1.00,  0, 19, 0.00, ROff, Mov, 0.25, 3.0, 0.86,  70, 1180,  540, 19800, 0.44,
+          0.84, 0.26, 0.92, D4,  0.42, 0.98, 0.14, 1.98, 120, true,  Wht, 0.54, Exp,   0.44, 0.01, 1.00, 1.08 },
+        { "Sci-Fi Hyperdrive", "Cinematic", "Interstellar Tape -5 to +24 st warp jump with 1/64 shimmer pulse.",
+          Tape, Ring, 2.6, 0.96, -5, 24, 0.58, R64, Mov, 0.25, 2.4, 0.84, 110, 1620,  680, 19600, 0.56,
+          0.74, 0.58, 0.78, D8d, 0.54, 0.92, 0.18, 1.94, 150, true,  Wht, 0.34, Exp,   0.34, 0.02, 1.00, 0.98 },
+        { "Horror Bow Scrape", "Cinematic", "Chilling +13 st minor-ninth scrape with razor 0.80 resonance and hall.",
+          Str, Ring, 3.8, 0.90,  0, 13, 0.00, ROff, Mov, 0.25, 3.0, 0.94, 260, 1750,  820, 14600, 0.80,
+          0.90, 0.22, 0.94, D8d, 0.48, 0.84, 0.24, 1.88, 170, true,  Pnk, 0.28, Exp,   0.22, 0.01, 1.00, 0.92 },
+        { "Epic String Swell", "Cinematic", "Orchestral +7 st velvet S-curve crescendo with warm hall and wide stage.",
+          Str, Ring, 3.2, 0.78,  0,  7, 0.00, ROff, Mov, 0.25, 3.0, 0.58,  65,  480,  860, 16200, 0.08,
+          0.86, 0.14, 0.88, D4,  0.28, 0.86, 0.38, 1.88, 110, false, Pnk, 0.08, SCrv, -0.10, 0.02, 1.00, 0.94 },
+        { "Clockwork Countdown", "Cinematic", "Suspenseful frozen ticking slice (1/16 max) rising +4 st into hard Cut.",
+          Str, Cut,  0.8, 0.86,  0,  4, 0.92, R16,  Frz, 0.06, 1.5, 0.68, 220, 1240, 2200, 16500, 0.34,
+          0.48, 0.74, 0.54, D4,  0.46, 0.56, 0.50, 1.58, 180, false, Wht, 0.08, Lin,   0.00, 0.16, 1.00, 1.04 },
+        { "Portal Open", "Cinematic", "Two-octave (-12 to +12 st) resonant vortex trailing dotted-1/8 echoes.",
+          Str, Ring, 3.4, 0.90, -12, 12, 0.00, ROff, Mov, 0.25, 3.0, 0.88, 140, 1320,  460, 13800, 0.58,
+          0.86, 0.68, 0.84, D8d, 0.62, 0.94, 0.12, 1.96, 140, true,  Pnk, 0.24, SCrv,  0.08, 0.02, 1.00, 0.94 },
+
+        // ---- Downlifter (7) ----
+        { "Tape Stop Brake", "Downlifter", "Classic turntable power-off brake plunging 0 to -24 st into silence.",
+          Tape, Cut, 0.8, 0.96,  0, -24, 0.00, ROff, Mov, 0.25, 3.0, 0.64,  30,  140, 16500,  460, 0.18,
+          0.20, 0.25, 0.38, D4,  0.22, 0.34, 1.18, 0.45, 120, false, Pnk, 0.08, Exp,   0.36, 1.00, 0.06, 1.04 },
+        { "Reverse Air Fall", "Downlifter", "Post-drop +12 to -7 st descent closing LP from 18 kHz with lush hall.",
+          Str, Ring, 3.2, 0.88, 12,  -7, 0.00, ROff, Mov, 0.25, 3.0, 0.86, 110,  260, 18000,  420, 0.22,
+          0.84, 0.22, 0.88, D8d, 0.44, 0.88, 1.48, 0.32, 130, true,  Pnk, 0.48, Exp,  -0.28, 0.96, 0.06, 0.94 },
+        { "Sub Drop Dive", "Downlifter", "Heavy Tape 0 to -19 st bass impact dive locking tight in mono sub.",
+          Tape, Cut, 0.9, 0.94,  0, -19, 0.00, ROff, Mov, 0.25, 3.0, 0.88,  22,   35,  4800,  220, 0.24,
+          0.18, 0.20, 0.42, D4,  0.18, 0.20, 0.95, 0.25, 160, false, Pnk, 0.10, Exp,  -0.34, 1.00, 0.08, 1.14 },
+        { "White Noise Fall", "Downlifter", "Classic EDM downlifter sweeping dense white noise from 19 kHz down.",
+          Str, Ring, 2.8, 0.90,  0,  -5, 0.00, ROff, Mov, 0.25, 3.0, 0.92, 140,  180, 19000,  380, 0.30,
+          0.66, 0.34, 0.78, D8d, 0.40, 0.90, 1.46, 0.40, 140, true,  Wht, 0.86, Exp,  -0.30, 1.00, 0.08, 0.94 },
+        { "Siren Crash Down", "Downlifter", "Two-octave (+12 to -12 st) resonant plunge trailing dotted-1/8 echoes.",
+          Str, Ring, 2.6, 0.92, 12, -12, 0.00, ROff, Mov, 0.25, 3.0, 0.84, 160,  340, 15500,  560, 0.52,
+          0.74, 0.76, 0.66, D8d, 0.58, 0.78, 1.38, 0.38, 150, true,  Wht, 0.22, SCrv, -0.12, 0.95, 0.08, 0.96 },
+        { "Glitch Shutdown", "Downlifter", "Tape 0 to -18 st power-down drop with frozen 1/32 stuttering collapse.",
+          Tape, Cut, 0.8, 0.92,  0, -18, 0.72, R32,  Frz, 0.22, 2.2, 0.78,  80,  240, 14000,  600, 0.38,
+          0.32, 0.58, 0.42, D8,  0.38, 0.62, 1.30, 0.30, 140, false, Wht, 0.14, Exp,   0.18, 0.96, 0.08, 1.04 },
+        { "Velvet Aftermath", "Downlifter", "Warm +5 to -7 st ambient fallout melting into a 4.0 s dark cathedral tail.",
+          Str, Ring, 4.0, 0.80,  5,  -7, 0.00, ROff, Mov, 0.25, 3.0, 0.76,  85,  190, 12000,  520, 0.12,
+          0.94, 0.16, 0.94, D4,  0.36, 0.86, 1.42, 0.58, 120, true,  Pnk, 0.28, SCrv, -0.24, 0.92, 0.08, 0.90 },
+    };
+
+    static_assert(std::size(kCurated100) == 100U, "Expected exactly 100 additional curated presets.");
+
+    for (const auto& s : kCurated100)
+    {
+        RenderParams p;
+        p.presetName = s.name;
+        p.mode = s.mode;
+        p.endBehavior = s.end;
+        p.tailSec = s.tailSec;
+        p.intensity = s.intensity;
+        p.pitchStartSemitones = s.pitchStart;
+        p.pitchEndSemitones = s.pitchEnd;
+        p.stutterAmount = s.stutAmt;
+        p.stutterMaxRate = s.stutRate;
+        p.stutterSource = s.stutSrc;
+        p.stutterFrozenPos = s.stutPos;
+        p.stutterCrossfadeMs = s.stutXfadeMs;
+        p.filterAmount = s.filtAmt;
+        p.hpEnabled = (s.filtAmt > 0.0 && (s.hpStart > 20.5 || s.hpEnd > 20.5));
+        p.hpStartHz = s.hpStart;
+        p.hpEndHz = s.hpEnd;
+        p.lpEnabled = (s.filtAmt > 0.0 && (s.lpStart < 19400.0 || s.lpEnd < 19400.0));
+        p.lpStartHz = s.lpStart;
+        p.lpEndHz = s.lpEnd;
+        p.resonance = s.res;
+        p.spaceAmount = s.spaceAmt;
+        p.spaceMixBalance = s.spaceBal;
+        p.reverbDecay = s.revDecay;
+        p.delayDivision = s.dlyDiv;
+        p.delayFeedback = s.dlyFb;
+        p.widthAmount = s.widthAmt;
+        p.widthStart = s.widthStart;
+        p.widthEnd = s.widthEnd;
+        p.lowEndMonoSafety = true;
+        p.lowEndMonoHz = s.monoHz;
+        p.noiseEnabled = s.noiseOn;
+        p.noiseType = s.noiseType;
+        p.noiseAmount = s.noiseAmt;
+        p.curve = s.curve;
+        p.curveBend = s.bend;
+        p.ampStartGain = s.ampStart;
+        p.ampEndGain = s.ampEnd;
+        p.level = s.level;
+        list.push_back({ p.presetName, s.category, s.description, p.sanitized() });
     }
 
     return list;

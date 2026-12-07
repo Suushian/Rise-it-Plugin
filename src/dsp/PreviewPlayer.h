@@ -62,6 +62,15 @@ public:
     {
         return normalizedPos_.load(std::memory_order_relaxed);
     }
+    // Live lock-free stereo linear peak [0..1] of the last processed preview block (for UI VU meter).
+    float currentPeakLeft() const noexcept
+    {
+        return peakLeft_.load(std::memory_order_relaxed);
+    }
+    float currentPeakRight() const noexcept
+    {
+        return peakRight_.load(std::memory_order_relaxed);
+    }
 
 private:
     static constexpr std::size_t kSlotCount = 16U;
@@ -104,6 +113,8 @@ private:
     std::atomic<bool> playing_ { false };
     std::atomic<int> activeKind_ { static_cast<int>(PreviewKind::None) };
     std::atomic<double> normalizedPos_ { -1.0 };
+    std::atomic<float> peakLeft_ { 0.0f };
+    std::atomic<float> peakRight_ { 0.0f };
 };
 
 } // namespace riseit::dsp
