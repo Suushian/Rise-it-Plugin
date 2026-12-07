@@ -511,8 +511,6 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
 {
     setLookAndFeel(&lookAndFeel_);
     setWantsKeyboardFocus(true);
-    setResizable(true, true);
-    setResizeLimits(kMinWidth, kMinCollapsedHeight, 1360, 1020);
     lastTickMs_ = juce::Time::getMillisecondCounterHiRes() > 0.0
                       ? static_cast<std::int64_t>(juce::Time::getMillisecondCounterHiRes())
                       : 0;
@@ -1139,7 +1137,10 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     // 60 Hz frame-paced animation + state poll (only repaints dirty animating components!)
     startTimerHz(60);
 
-    // CRITICAL: setSize() MUST remain strictly last in constructor (after all child unique_ptrs exist).
+    // CRITICAL: setResizable / setResizeLimits / setSize MUST remain strictly last in ctor
+    // (after all child unique_ptrs exist, because setResizeLimits invokes resized()!).
+    setResizable(true, true);
+    setResizeLimits(kMinWidth, kMinCollapsedHeight, 1360, 1020);
     setSize(kDefaultWidth, kCollapsedHeight);
 }
 
@@ -1756,7 +1757,14 @@ void RiseItAudioProcessorEditor::updateActionBar()
 
 void RiseItAudioProcessorEditor::resized()
 {
+    if (intensityCapsule_ == nullptr || pitchKnob_ == nullptr || stutterKnob_ == nullptr
+        || filterKnob_ == nullptr || spaceKnob_ == nullptr || widthKnob_ == nullptr
+        || levelKnob_ == nullptr)
+        return;
+
     auto area = getLocalBounds();
+    if (area.getWidth() < 120 || area.getHeight() < 120)
+        return;
 
     // Header (52 px)
     headerRect_ = area.removeFromTop(52);
@@ -2005,8 +2013,8 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
 
     // Deep midnight obsidian-navy brushed synth chassis gradient
     juce::ColourGradient chassisGrad(juce::Colour(0xff121726), full.getX(), full.getY(),
-                                     ui::colours::bg, full.getX(), full.getHeight() * 0.45f, false);
-    chassisGrad.addColour(1.0, juce::Colour(0xff0b0e17));
+                                     juce::Colour(0xff0b0e17), full.getX(), full.getBottom(), false);
+    chassisGrad.addColour(0.45, ui::colours::bg);
     g.setGradientFill(chassisGrad);
     g.fillRect(full);
 
@@ -2026,10 +2034,10 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.setGradientFill(hGrad);
         g.fillRect(hr);
 
-        // Luminous hairline separator beneath header
+        // Luminous symmetric hairline separator beneath header
         juce::ColourGradient lineGrad(ui::colours::border.withAlpha(0.45f), hr.getX(), hr.getBottom(),
-                                      ui::colours::accent.withAlpha(0.45f), hr.getCentreX(), hr.getBottom(), false);
-        lineGrad.addColour(1.0, ui::colours::border.withAlpha(0.45f));
+                                      ui::colours::border.withAlpha(0.45f), hr.getRight(), hr.getBottom(), false);
+        lineGrad.addColour(0.5, ui::colours::accent.withAlpha(0.52f));
         g.setGradientFill(lineGrad);
         g.fillRect(hr.getX(), hr.getBottom() - 1.0f, hr.getWidth(), 1.0f);
 

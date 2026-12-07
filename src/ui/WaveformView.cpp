@@ -230,6 +230,8 @@ WaveformView::DragHandle WaveformView::hitTestHandle(juce::Point<float> pos) con
 
 void WaveformView::paint(juce::Graphics& g)
 {
+    if (getWidth() < 32 || getHeight() < 32)
+        return;
     const auto outer = getLocalBounds().toFloat().reduced(1.0f);
 
     // Subtle soft ambient drop shadow & drag-hover bloom
@@ -477,8 +479,8 @@ void WaveformView::paint(juce::Graphics& g)
         const float progX = wr.getX() + static_cast<float>(renderProg_) * wr.getWidth();
         const float sweepX = wr.getX() + shimmerPhase_ * wr.getWidth();
         juce::ColourGradient shGrad(juce::Colours::transparentBlack, sweepX - 55.0f, wr.getY(),
-                                    colours::accent.withAlpha(0.20f), sweepX, wr.getY(), false);
-        shGrad.addColour(1.0, juce::Colours::transparentBlack);
+                                    juce::Colours::transparentBlack, sweepX + 55.0f, wr.getY(), false);
+        shGrad.addColour(0.5, colours::accent.withAlpha(0.24f));
         g.setGradientFill(shGrad);
         g.fillRect(wr.withRight(std::max(wr.getX(), progX)));
 

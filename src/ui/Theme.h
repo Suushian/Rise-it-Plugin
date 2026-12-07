@@ -868,6 +868,8 @@ public:
             static_cast<float>(width), static_cast<float>(height)).reduced(knobStyle == 2 ? 4.0f : 3.0f);
         const float diam = juce::jmin(bounds.getWidth(), bounds.getHeight());
         const float radius = diam * 0.5f;
+        if (radius <= 6.0f)
+            return;
         const auto centre = bounds.getCentre();
         const float spanAngle = rotaryEndAngle - rotaryStartAngle;
         const float angle = rotaryStartAngle + displayPos * spanAngle;

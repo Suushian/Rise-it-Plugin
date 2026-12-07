@@ -190,7 +190,7 @@ void SettingsOverlay::browseExportFolder()
 
 void SettingsOverlay::resized()
 {
-    const int cardW = juce::jmin(568, getWidth() - 56);
+    const int cardW = juce::jlimit(280, 568, getWidth() - 56);
     const int cardH = 382;
     const int slideOffset = static_cast<int>(std::round((1.0f - openAnim_) * -16.0f));
     cardRect_ = getLocalBounds().withSizeKeepingCentre(cardW, cardH).translated(0, slideOffset);

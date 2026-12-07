@@ -87,7 +87,7 @@ int BacklitSegmentBar::indexAtX(float x) const noexcept
 
 void BacklitSegmentBar::paint(juce::Graphics& g)
 {
-    if (labels_.empty())
+    if (labels_.empty() || getWidth() < 16 || getHeight() < 12)
         return;
 
     // Leave gentle outer margin inside bounds so cyan LED bloom glows cleanly without clipping!
@@ -327,13 +327,15 @@ void IntensityCapsule::resized()
     auto r = getLocalBounds();
     r.removeFromBottom(20); // "INTENSITY" footer label beneath stadium pill
     const auto pill = r.reduced(10, 4);
-    const int knobSize = juce::jmin(pill.getWidth() - 10, static_cast<int>(pill.getHeight() * 0.60f));
+    const int knobSize = juce::jmax(16, juce::jmin(pill.getWidth() - 10, static_cast<int>(pill.getHeight() * 0.60f)));
     const int knobY = pill.getBottom() - knobSize - 8;
     slider_.setBounds(pill.getCentreX() - knobSize / 2, knobY, knobSize, knobSize);
 }
 
 void IntensityCapsule::paint(juce::Graphics& g)
 {
+    if (getWidth() < 40 || getHeight() < 60)
+        return;
     auto r = getLocalBounds();
     const auto footer = r.removeFromBottom(20);
     const auto pill = r.reduced(10, 4).toFloat();
@@ -360,22 +362,25 @@ void IntensityCapsule::paint(juce::Graphics& g)
     g.setGradientFill(bevel);
     g.drawRoundedRectangle(pill, pillRad, 1.15f);
 
-    // Top 7-segment glowing cyan LED readout
-    const float readoutTop = pill.getY() + 26.0f;
-    const float readoutBot = static_cast<float>(slider_.getY()) - 10.0f;
-    const juce::Rectangle<float> ledArea(pill.getX() + 14.0f, readoutTop,
-                                         pill.getWidth() - 28.0f, juce::jmax(28.0f, readoutBot - readoutTop - 12.0f));
+    // Top 7-segment glowing cyan LED readout centered cleanly inside stadium arch
+    const float readoutTop = pill.getY() + 16.0f;
+    const float availH = juce::jmax(22.0f, static_cast<float>(slider_.getY()) - readoutTop - 16.0f);
+    const float ledH = juce::jlimit(20.0f, 32.0f, availH);
+    const juce::Rectangle<float> ledArea(pill.getX() + 18.0f,
+                                         readoutTop + (availH - ledH) * 0.45f,
+                                         pill.getWidth() - 36.0f,
+                                         ledH);
 
     const int displayVal = static_cast<int>(std::llround(animNorm_ * 100.0f));
     drawLedPercentReadout(g, ledArea, displayVal,
                           enabled_ ? colours::accentText : colours::textDim,
                           enabled_ ? (0.75f + 0.40f * hoverAnim_) : 0.0f);
 
-    // Micro caption under LED digits
+    // Micro caption under LED digits (with clear breathing room above Big Knob collar)
     g.setColour(colours::textLabel);
-    g.setFont(makeTrackedLabelFont(8.4f, true));
+    g.setFont(makeTrackedLabelFont(8.2f, true));
     g.drawText("SWEEP %",
-               juce::Rectangle<float>(pill.getX() + 8.0f, ledArea.getBottom() + 2.0f, pill.getWidth() - 16.0f, 12.0f),
+               juce::Rectangle<float>(pill.getX() + 10.0f, ledArea.getBottom() + 2.5f, pill.getWidth() - 20.0f, 11.0f),
                juce::Justification::centred, false);
 
     // Clean tracked label underneath capsule
@@ -465,6 +470,8 @@ bool MiniVuMeter::tickMeter(float livePeakL, float livePeakR, bool isPlaying, fl
 
 void MiniVuMeter::paint(juce::Graphics& g)
 {
+    if (getWidth() < 24 || getHeight() < 24)
+        return;
     const auto outer = getLocalBounds().toFloat().reduced(0.5f);
     // Dark chrome bezel
     g.setColour(juce::Colours::black.withAlpha(0.55f));
