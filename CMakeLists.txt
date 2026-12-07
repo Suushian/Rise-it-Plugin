@@ -19,6 +19,7 @@ endif()
 option(RISEIT_BUILD_PLUGIN "Build RiseIt VST3 plugin target (requires JUCE)" ON)
 option(RISEIT_BUILD_STANDALONE "Also build Standalone app alongside VST3" OFF)
 option(RISEIT_BUILD_TESTS "Build doctest unit test suite" ON)
+option(RISEIT_BUILD_BENCH "Build offline DSP benchmark CLI tool" OFF)
 option(RISEIT_FETCH_SIGNALSMITH "Fetch Signalsmith Stretch + Linear and verify header integration" ON)
 option(RISEIT_COPY_PLUGIN_AFTER_BUILD "Copy built VST3 to system folder after build" OFF)
 
@@ -48,6 +49,46 @@ if(MSVC)
     target_compile_options(riseit_common PRIVATE /W4 /permissive-)
 else()
     target_compile_options(riseit_common PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# ==============================================================================
+# riseit_dsp — Pure C++20 offline DSP engine & WAV export (zero JUCE dependency)
+# ==============================================================================
+if(RISEIT_FETCH_SIGNALSMITH)
+    add_library(riseit_dsp STATIC
+        src/dsp/AudioBuffer.h
+        src/dsp/Curves.h
+        src/dsp/DspParams.h
+        src/dsp/Fixtures.h
+        src/dsp/SourceManager.h
+        src/dsp/SourceManager.cpp
+        src/dsp/LoopExtender.h
+        src/dsp/LoopExtender.cpp
+        src/dsp/StretchPitch.h
+        src/dsp/StretchPitch.cpp
+        src/dsp/FilterLane.h
+        src/dsp/FilterLane.cpp
+        src/dsp/AmpLane.h
+        src/dsp/AmpLane.cpp
+        src/dsp/Safety.h
+        src/dsp/Safety.cpp
+        src/dsp/RenderEngine.h
+        src/dsp/RenderEngine.cpp
+    )
+
+    target_link_libraries(riseit_dsp
+        PUBLIC
+            riseit_common
+            signalsmith-stretch
+    )
+
+    target_compile_features(riseit_dsp PUBLIC cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(riseit_dsp PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(riseit_dsp PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()
 
 # ==============================================================================
@@ -105,7 +146,7 @@ if(RISEIT_BUILD_PLUGIN)
     )
 
     if(RISEIT_FETCH_SIGNALSMITH)
-        target_link_libraries(RiseIt PRIVATE signalsmith-stretch)
+        target_link_libraries(RiseIt PRIVATE riseit_dsp)
     endif()
 endif()
 
@@ -127,7 +168,8 @@ if(RISEIT_BUILD_TESTS)
     )
 
     if(RISEIT_FETCH_SIGNALSMITH)
-        target_link_libraries(riseit_tests PRIVATE signalsmith-stretch)
+        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp)
+        target_link_libraries(riseit_tests PRIVATE riseit_dsp)
         target_compile_definitions(riseit_tests PRIVATE RISEIT_HAS_SIGNALSMITH=1)
     endif()
 
@@ -138,4 +180,28 @@ if(RISEIT_BUILD_TESTS)
     endif()
 
     add_test(NAME riseit_unit_tests COMMAND riseit_tests)
+endif()
+
+# ==============================================================================
+# riseit_bench — Optional offline DSP benchmark CLI
+# ==============================================================================
+if(RISEIT_BUILD_BENCH AND RISEIT_FETCH_SIGNALSMITH)
+    add_executable(riseit_bench
+        tools/riseit_bench.cpp
+    )
+
+    target_link_libraries(riseit_bench
+        PRIVATE
+            riseit_dsp
+    )
+
+    if(WIN32)
+        target_link_libraries(riseit_bench PRIVATE psapi)
+    endif()
+
+    if(MSVC)
+        target_compile_options(riseit_bench PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(riseit_bench PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()

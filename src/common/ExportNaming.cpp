@@ -12,6 +12,7 @@
 #include <iomanip>
 #include <sstream>
 #include <system_error>
+#include <thread>
 
 namespace riseit
 {
@@ -22,10 +23,11 @@ std::string sanitizeToken(std::string_view raw, std::string_view fallback)
 {
     std::string out;
     out.reserve(raw.size());
-    for (unsigned char ch : raw)
+    for (char rawCh : raw)
     {
+        const auto ch = static_cast<unsigned char>(rawCh);
         if (std::isalnum(ch) || ch == '-' || ch == '_')
-            out.push_back(static_cast<char>(ch));
+            out.push_back(rawCh);
     }
     if (out.empty())
         return std::string(fallback);
@@ -197,30 +199,51 @@ AtomicWriteResult writeFileAtomic(const std::filesystem::path& targetPath,
         }
     }
 
-    ec.clear();
-    if (!allowOverwrite && std::filesystem::exists(targetPath, ec))
+    // Retry briefly on transient sharing/permission errors (e.g. OneDrive sync or AV
+    // scanning the freshly flushed temp file on Windows — recorded in Phase 0 report).
+    constexpr int kRetryDelaysMs[] { 15, 30, 50, 80, 120 };
+    constexpr int kMaxAttempts = 1 + static_cast<int>(sizeof(kRetryDelaysMs) / sizeof(kRetryDelaysMs[0]));
+
+    for (int attempt = 0; attempt < kMaxAttempts; ++attempt)
     {
-        std::filesystem::remove(tempPath, ec);
-        result.error = "Target file appeared concurrently (overwrite refused).";
-        return result;
+        ec.clear();
+        if (!allowOverwrite && std::filesystem::exists(targetPath, ec))
+        {
+            std::filesystem::remove(tempPath, ec);
+            result.error = "Target file appeared concurrently (overwrite refused).";
+            return result;
+        }
+
+        if (allowOverwrite && std::filesystem::exists(targetPath, ec))
+        {
+            std::filesystem::remove(targetPath, ec);
+        }
+
+        ec.clear();
+        std::filesystem::rename(tempPath, targetPath, ec);
+        if (!ec)
+        {
+            result.ok = true;
+            return result;
+        }
+
+        const bool isTransient =
+            (ec == std::errc::permission_denied)
+            || (ec == std::errc::device_or_resource_busy)
+            || (ec == std::errc::resource_unavailable_try_again)
+            || (ec.value() == 5)   // Windows ERROR_ACCESS_DENIED
+            || (ec.value() == 32)  // Windows ERROR_SHARING_VIOLATION
+            || (ec.value() == 33); // Windows ERROR_LOCK_VIOLATION
+
+        if (!isTransient || attempt + 1 >= kMaxAttempts)
+            break;
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(kRetryDelaysMs[attempt]));
     }
 
-    if (allowOverwrite && std::filesystem::exists(targetPath, ec))
-    {
-        std::filesystem::remove(targetPath, ec);
-    }
-
-    ec.clear();
-    std::filesystem::rename(tempPath, targetPath, ec);
-    if (ec)
-    {
-        std::error_code rmEc;
-        std::filesystem::remove(tempPath, rmEc);
-        result.error = "Could not commit WAV file atomically: " + ec.message();
-        return result;
-    }
-
-    result.ok = true;
+    std::error_code rmEc;
+    std::filesystem::remove(tempPath, rmEc);
+    result.error = "Could not commit WAV file atomically: " + ec.message();
     return result;
 }
 
