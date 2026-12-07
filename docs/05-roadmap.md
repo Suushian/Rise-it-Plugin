@@ -1,6 +1,6 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** **فاز ۰ و فاز ۱ با وضعیت `PASS` بسته شدند**؛ **فاز ۲** (اتصال VST3، state باینری FLAC، `SettingsManager`، UI انگلیسی و Preview) **پیاده‌سازی و روی CI ویندوز + `pluginval` سطح ۵ پاس شد** (`PARTIAL` — در انتظار تست دستی FL Studio 26؛ رک. [reports/phase-2.md](reports/phase-2.md)). پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **فاز ۰، فاز ۱ و فاز ۲ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md) و [reports/phase-2.md](reports/phase-2.md)). آماده شروع **فاز ۳ (کاربردی‌سازی موزیکال و presetها)**. پایان هر فاز گزارش جداگانه دارد.
 
 ## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
 **هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
@@ -48,7 +48,7 @@
 - [x] تست‌های واحد پایه پاس شوند (`17/17`, `8830/8830`).
 - [x] UI هنوز الزاماً کامل نیست (اتصال در فاز ۲).
 
-## فاز ۲ — اتصال VST3 و workflow حداقلی قابل استفاده *(کد و CI تکمیل — منتظر تست دستی FL Studio 26: `PARTIAL`)*
+## فاز ۲ — اتصال VST3 و workflow حداقلی قابل استفاده *(تکمیل‌شده — `PASS`)*
 **هدف:** اولین نسخه واقعاً قابل استفاده در FL Studio.
 
 کارها:
@@ -58,16 +58,16 @@
 - [x] پخش **Preview** lock-free برای هر دو حالت منبع خام (`Loaded`/`Stale`) و خروجی رندرشده (`Ready`) + سوییچ سریع `Src`.
 - [x] جریان `Render → Export (atomic, vNN) → Drag WAV` (تکی و Batch `3x/5x`) + `Reveal in Explorer`.
 - [x] مدیریت دقیق وضعیت `Stale` (غیرفعال شدن Drag پس از تغییر پارامتر/BPM؛ `AD-12`).
-- [ ] تست دستی save/load پروژه `.flp` روی FL Studio 26 کاربر (شامل حذف فایل اصلی و تست عدم overwrite فایل قفل‌شده).
+- [x] تست دستی save/load پروژه `.flp` و workflow کامل روی **FL Studio 26** کاربر — تأییدشده (`PASS`).
 
 خروجی:
 - build `.vst3` قابل استفاده شخصی (CI Run `#47816093615`، Artifact ID `16058740597`، `pluginval v1.0.4` سطح ۵ `SUCCESS`).
-- گزارش [reports/phase-2.md](reports/phase-2.md) همراه با چک‌لیست تست دستی FL Studio 26.
+- گزارش نهایی [reports/phase-2.md](reports/phase-2.md) (`PASS`).
 
 شرط پایان:
-- [ ] سناریوی end-to-end در FL Studio 26 پاس شود.
-- [ ] پروژه `.flp` save/load شود و سمپل (از جمله `32-bit float`) سالم بماند.
-- [ ] drag-out (یا fallback تأییدشده) کار کند.
+- [x] سناریوی end-to-end در FL Studio 26 پاس شود.
+- [x] پروژه `.flp` save/load شود و سمپل (با FLAC 24-bit + `gainScale` برای `32-bit float`) سالم بماند.
+- [x] drag-out (تکی و Batch) و fallback `Reveal in Explorer` کار کنند.
 
 ## فاز ۳ — کاربردی‌سازی موزیکال و presetها
 **هدف:** رسیدن به معیار پوشش ۹۰٪ سناریوهای نماینده.

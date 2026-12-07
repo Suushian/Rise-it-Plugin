@@ -3,7 +3,7 @@
 > **نام محصول:** **RiseIt** (ریپو: `Rise-it-Plugin` — نهایی‌شده، رک. `AD-16`)  
 > **ریپو:** `https://github.com/Suushian/Rise-it-Plugin`  
 > **سیستم و میزبان هدف:** **Windows 11 x64** + **FL Studio 26**  
-> **وضعیت:** **فاز ۰ و فاز ۱ تکمیل‌شده (`PASS`) — فاز ۲ پیاده‌سازی و در CI ویندوز + `pluginval` پاس شد (`PARTIAL`، منتظر تست دستی کاربر در FL Studio 26)**. تست‌های واحد (`22/22`, `8897/8897` assertion) و بنچمارک (`185.2 ms`، `115.2 MB` peak RSS) سبز هستند.
+> **وضعیت:** **فاز ۰، فاز ۱ و فاز ۲ تکمیل‌شده (`PASS`) — آماده شروع فاز ۳ (کاربردی‌سازی موزیکال و presetها)**. VST3 کامل با `riseit_dsp`، state باینری FLAC، `SettingsManager`، Preview، تست‌های واحد (`22/22`, `8897/8897` assertion)، `pluginval v1.0.4` سطح ۵ و تست واقعی در FL Studio 26 پاس شده‌اند.
 
 ## هدف محصول
 یک پلاگین **VST3** برای **FL Studio 26** (Windows x64) که از یک لوپ یا سمپل ورودی، Riser آماده‌ی استفاده (تکی یا **Batch Variation** با ۳/۵ واریاسیون) بسازد و خروجی WAV 24-bit را بتوان مستقیم به Playlist درگ کرد.
@@ -36,8 +36,8 @@
 | [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی فاز ۰ |
 | [docs/reports/phase-0.md](docs/reports/phase-0.md) | گزارش نهایی فاز ۰ (`PASS`) |
 | [docs/reports/phase-1.md](docs/reports/phase-1.md) | گزارش نهایی فاز ۱ (`PASS` — موتور DSP آفلاین و benchmark) |
-| [docs/reports/phase-2.md](docs/reports/phase-2.md) | گزارش فاز ۲ (`PARTIAL` — اتصال VST3، FLAC state، Preview و چک‌لیست FL Studio 26) |
+| [docs/reports/phase-2.md](docs/reports/phase-2.md) | گزارش نهایی فاز ۲ (`PASS` — اتصال VST3، FLAC state، Preview و تأیید FL Studio 26) |
 
 ## اقدام بعدی
-1. اجرای **چک‌لیست تست دستی فاز ۲** در **FL Studio 26** با Artifact `RiseIt-Windows-x64-VST3` (CI Run `#47816093615`) طبق [docs/reports/phase-2.md](docs/reports/phase-2.md).
-2. پس از تأیید، بستن فاز ۲ با وضعیت `PASS`، merge به `main` و شروع **فاز ۳** (`Stutter`, `Space`, `Width`, `Noise`, ۱۰+ preset و ماتریس ۳۰ سناریو).
+1. شروع **فاز ۳** طبق [docs/05-roadmap.md](docs/05-roadmap.md): پیاده‌سازی `Stutter`، `Space` (reverb/delay)، `Width` (M/S + Side HPF `<120 Hz`)، `Noise layer`، حداقل **۱۰ preset** موزیکال و اجرای ماتریس ۳۰ سناریو (`≥ 27/30`).
+2. ثبت گزارش پایان فاز ۳ در `docs/reports/phase-3.md` طبق [docs/08-report-template.md](docs/08-report-template.md).

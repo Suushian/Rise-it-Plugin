@@ -6,8 +6,8 @@
 - **branch:** `arena/3608123c-rise-it-plugin`
 - **commitهای اصلی:**
   - `ca96ea5` — اتصال کامل `riseit_dsp` به `PluginProcessor` و `PluginEditor`، پیاده‌سازی state باینری `RSIT` v1 با انکودینگ **FLAC 24-bit** (+ fallback WAV و `gainScale` برای `32-bit float`)، `SettingsManager` (`%APPDATA%/RiseIt/settings.json`)، پخش‌کننده lock-free `PreviewPlayer`، رابط کاربری مینیمال انگلیسی (`src/ui/`) و تست‌های `tests/test_phase2.cpp`.
-- **Pull Request:** *(هنوز باز نشده — پس از تأیید تست دستی FL Studio 26 باز و merge خواهد شد)*
-- **وضعیت کلی:** **`PARTIAL`** *(تمام buildها، تست‌های واحد روی Linux/Windows، بنچمارک و `pluginval v1.0.4` سطح ۵ با موفقیت کامل **PASS** شده‌اند؛ تنها **تست دستی end-to-end در FL Studio 26** روی سیستم کاربر باقی مانده است).*
+- **Pull Request:** PR #4 (`arena/3608123c-rise-it-plugin` → `main`)
+- **وضعیت کلی:** **`PASS`** *(تمام buildها، تست‌های واحد روی Linux/Windows، بنچمارک، `pluginval v1.0.4` سطح ۵ و **تست دستی end-to-end در FL Studio 26 روی Windows 11 x64 توسط کاربر** با موفقیت کامل **PASS** شدند).*
 
 > یادداشت: دو اجرای CI پس از merge PR #3 فاز ۱ (`#47813227021` روی `main` و `#47813157065` روی PR) نیز هر دو با وضعیت **`success`** تکمیل شدند.
 
@@ -15,7 +15,7 @@
 - **محیط توسعه / تست واحد (Linux):** Debian 12 x86_64، `g++ 12.2.0` (`-std=c++20 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wsign-conversion -Werror -pthread`).
 - **CI Build (Windows):** GitHub Actions `windows-latest`، Visual Studio x64 / MSVC (`/W4 /permissive- /utf-8 /MT`)، Run **`#47816093615`** (Job `146618529061`، زمان کل `4m26s`).
 - **وابستگی‌های پین‌شده:** `JUCE 9.0.6` (`FlacAudioFormat` و `MP3AudioFormat` فعال)، `signalsmith-stretch 1.4.0`، `signalsmith-linear 0.6.4`، `doctest v2.5.3` (`AD-18`).
-- **سیستم هدف کاربر:** Windows 11 x64 + FL Studio 26 *(منتظر اجرای چک‌لیست دستی زیر)*.
+- **سیستم هدف کاربر:** **Windows 11 x64 + FL Studio 26** — تأییدشده توسط کاربر (`2026-12-07`: «همه چیز کار کرد و درست بود»).
 
 ## کارهای انجام‌شده
 - **کانتینر باینری `RSIT` v1 بدون Base64 (`src/common/StateContainer.{h,cpp}` — `AD-05`):**
@@ -69,7 +69,7 @@
 | `RiseIt_VST3` build (`/MT` Release) | Windows MSVC CI (`#47816093615`) | **PASS** | کامپایل و لینک کامل با اولین تلاش |
 | `pluginval v1.0.4` (سطح سخت‌گیری ۵) | Windows MSVC CI (`#47816093615`) | **PASS** | پاس کامل: `Audio processing`, `Plugin state`, `Automation`, `Editor Automation`, `Automatable Parameters`, `vst3 validator`, bus layout |
 | Pure ASCII check (`src/plugin/`, `src/ui/`) | Linux Python script | **PASS** | صفر بایت غیر-ASCII (ایمن در برابر font/encoding ویندوز) |
-| تست دستی end-to-end در **FL Studio 26** | Windows 11 x64 کاربر | **PENDING** | طبق چک‌لیست زیر |
+| تست دستی end-to-end در **FL Studio 26** | Windows 11 x64 کاربر | **PASS** | تأییدشده توسط کاربر («همه چیز کار کرد و درست بود») با Artifact ID `16058740597` |
 
 ## اعداد و اندازه‌گیری‌ها
 - **زمان رندر مرجع (`4 bar @ 128 BPM @ 48 kHz`، Windows CI `#47816093615`):**
@@ -110,10 +110,12 @@
 - [x] پخش **Preview** lock-free برای منبع خام (`Loaded`/`Stale`) و خروجی رندرشده (`Ready`).
 - [x] مدیریت دقیق وضعیت `Stale` و غیرفعال‌سازی Drag (`AD-12`) + `Reveal in Explorer`.
 - [x] Build موفق `.vst3` روی CI ویندوز + `22/22` تست واحد (`8897/8897` assertion) + `pluginval v1.0.4` سطح ۵.
-- [ ] **تست دستی end-to-end در FL Studio 26** (شامل save/load پروژه `.flp` پس از حذف/انتقال فایل اصلی و عدم overwrite فایل قفل‌شده).
+- [x] **تست دستی end-to-end در FL Studio 26** (شامل save/load پروژه `.flp`، پخش Preview، حالت `Stale`/غیرفعال شدن Drag، تنظیمات سراسری Export و Batch `3x`) — **تأییدشده توسط کاربر (`PASS`)**.
 
 ## فاز بعدی
-- پس از تأیید کاربر روی چک‌لیست دستی FL Studio 26:
-  1. ثبت نتیجه نهایی `PASS` در `docs/reports/phase-2.md` و merge به `main` (با PR).
-  2. شروع **فاز ۳ — کاربردی‌سازی موزیکال و presetها** (`Stutter`, `Space` reverb/delay, `Width` M/S + Side HPF `<120 Hz`, `Noise layer`, حداقل ۱۰ preset، و ماتریس ۳۰ سناریو).
-- **آیا اجازه شروع فاز بعد داده شده است؟** خیر — منتظر تست دستی کاربر در FL Studio 26.
+- **فاز ۳ — کاربردی‌سازی موزیکال و presetها:**
+  - `Stutter` (شتاب‌گیری پله‌ای روی grid با سقف crossfade ایمن در نرخ‌های سریع مثل `1/64` @ `174 BPM`).
+  - `Space` (reverb/delay)، `Width` (M/S + Side HPF زیر `120 Hz`)، `Noise layer` با فیلتر اختصاصی و تفکیک کامل `Cut` / `Ring` نسبت به `Space` (`AD-10`).
+  - حداقل **۱۰ preset** موزیکال (`Vocal Lift`, `Lead Rise`, `Drum Roll`, `Tape Up`, `Air Wash`, `Dark Tension`, `Wide Bloom`, `Snare Build`, `Noise Climb`, `Subtle Transition`).
+  - ارتقای **Batch Variation (`1 / 3 / 5`)** با واریاسیون‌های موزیکال‌تر و اجرای **ماتریس ۳۰ سناریو** (`≥ 27/30`).
+- **آیا اجازه شروع فاز بعد داده شده است؟** خیر — منتظر فرمان کاربر برای شروع فاز ۳.
