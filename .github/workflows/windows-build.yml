@@ -105,6 +105,22 @@ jobs:
           }
           Write-Host "::notice title=riseit_bench PASS::$summary"
 
+      - name: Run 30-Scenario Representative Matrix (Release)
+        shell: pwsh
+        run: |
+          $matOut = & build/Release/riseit_bench.exe --matrix 2>&1
+          $code = $LASTEXITCODE
+          $matOut | ForEach-Object { Write-Host $_ }
+          $summary = ($matOut | Where-Object { $_ -match "Matrix Result:|FAIL" }) -join " | "
+          if ($summary.Length -gt 1200) {
+            $summary = $summary.Substring(0, 1200)
+          }
+          if ($code -ne 0) {
+            Write-Host "::error title=matrix FAIL (exit $code)::$summary"
+            exit $code
+          }
+          Write-Host "::notice title=matrix PASS::$summary"
+
       - name: Validate RiseIt.vst3 with pluginval (incl. Editor & State tests)
         shell: pwsh
         run: |

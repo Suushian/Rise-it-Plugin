@@ -1,6 +1,6 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** **فاز ۰، فاز ۱ و فاز ۲ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md) و [reports/phase-2.md](reports/phase-2.md)). آماده شروع **فاز ۳ (کاربردی‌سازی موزیکال و presetها)**. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **فاز ۰، فاز ۱، فاز ۲ و فاز ۳ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md)، [reports/phase-2.md](reports/phase-2.md) و [reports/phase-3.md](reports/phase-3.md)). آماده شروع **فاز ۴ (صیقل UI/UX مینیمال و حرفه‌ای)**. پایان هر فاز گزارش جداگانه دارد.
 
 ## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
 **هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
@@ -69,27 +69,27 @@
 - [x] پروژه `.flp` save/load شود و سمپل (با FLAC 24-bit + `gainScale` برای `32-bit float`) سالم بماند.
 - [x] drag-out (تکی و Batch) و fallback `Reveal in Explorer` کار کنند.
 
-## فاز ۳ — کاربردی‌سازی موزیکال و presetها
+## فاز ۳ — کاربردی‌سازی موزیکال و presetها *(تکمیل‌شده — `PASS`)*
 **هدف:** رسیدن به معیار پوشش ۹۰٪ سناریوهای نماینده.
 
 کارها:
-- `Stutter` (شتاب‌گیری پله‌ای روی grid + سقف crossfade ایمن در نرخ‌های سریع مثل `1/64` در `174 BPM`).
-- `Space` (reverb/delay)، `Width` (M/S + **Side HPF زیر 120 Hz**)، `Noise` (فیلتر اختصاصی)، و تفکیک کامل `Cut` / `Ring` نسبت به `Space` (`AD-10`).
-- `Intensity`، نگاشت ماکروی `Filter` به HP/LP/Resonance، و curveهای پیشرفته.
-- حداقل **۱۰ preset**: `Vocal Lift`, `Lead Rise`, `Drum Roll`, `Tape Up`, `Air Wash`, `Dark Tension`, `Wide Bloom`, `Snare Build`, `Noise Climb`, `Subtle Transition`.
-- **Batch variation (`1 / 3 / 5` واریاسیون deterministic) + Batch drag** (قطعی در v1؛ `AD-17`).
-- اجرای تست ماتریس ۳۰ سناریو (تست عددی خودکار + تست شنیداری کاربر).
-- اصلاح presetها بر اساس نتیجه تست.
+- [x] `Stutter` (`StutterLane`: شتاب‌گیری پله‌ای روی grid + حالت `Moving`/`Frozen` + محافظ transient lookback + سقف crossfade `≤ 25%` در `1/64 @ 174 BPM` و `400 BPM`).
+- [x] `Space` (`SpaceLane`: Hadamard FDN reverb + tempo-synced ping-pong delay)، `Width` (`WidthLane`: M/S + **Side HPF `24 dB/oct` در `120 Hz`** + گارد تطبیقی سازگاری مونو)، `Noise` (`NoiseLane`: White/Pink قطعی با فیلتر sweep اختصاصی)، و تفکیک کامل `Cut` / `Ring` نسبت به `Space` (`AD-10`).
+- [x] `Intensity`، نگاشت ماکروی `Filter` به HP/LP/Resonance، و curveهای پیشرفته در کشوی ۳ردیفه `Advanced`.
+- [x] **۱۲ preset کارخانه‌ای** (۱۰ مورد الزامی: `Vocal Lift`, `Lead Rise`, `Drum Roll`, `Tape Up`, `Air Wash`, `Dark Tension`, `Wide Bloom`, `Snare Build`, `Noise Climb`, `Subtle Transition` + `Hyper Tape`, `Trap Chopper`) + ذخیره/بارگذاری JSON کاربر (`%APPDATA%/RiseIt/Presets`، مهاجرت `v1 → v2`).
+- [x] **Batch variation (`1 / 3 / 5` واریاسیون deterministic با `SplitMix64`) + Batch drag** (`AD-15`, `AD-17`).
+- [x] اجرای تست ماتریس ۳۰ سناریو (`tests/test_phase3.cpp` + `tools/riseit_bench.cpp --matrix` — **`30/30 PASS`** روی Linux GCC و Windows MSVC CI `#47824160243`) + تست دستی کاربر در **FL Studio 26**.
+- [x] اصلاح DSP و presetها پس از اجرای اول ماتریس (`24/30 → 30/30`: محافظ transient در `Drum Roll` و گارد سازگاری مونو در `WidthLane`).
 
 خروجی:
-- preset library.
-- گزارش `docs/reports/phase-3.md` با جدول پاس/رد ۳۰ سناریو.
-- known limitations.
+- `PresetLibrary` با ۱۲ preset کارخانه‌ای و JSON کاربر (`schemaVersion = 2`).
+- گزارش نهایی [reports/phase-3.md](reports/phase-3.md) با جدول کامل ۳۰ سناریو (`PASS` — CI Run `#47824160243`، Artifact ID `16062960035`).
+- known limitations ثبت‌شده.
 
 شرط پایان:
-- حداقل **۲۷ از ۳۰** سناریو پاس شوند.
-- خروجی‌ها از نظر level (`≤ -1.0 dBTP`)، timing، mono compatibility و tail قابل استفاده باشند.
-- artifactهای شدید مستند یا اصلاح شوند.
+- [x] حداقل **۲۷ از ۳۰** سناریو پاس شوند (**`30/30 PASS`** در تست خودکار + تأیید عملی کاربر در FL Studio 26).
+- [x] خروجی‌ها از نظر level (`≤ -1.0 dBTP`)، timing، mono compatibility (`corr ≥ +0.22`) و tail قابل استفاده باشند.
+- [x] artifactهای کشف‌شده اصلاح و مستند شوند.
 
 ## فاز ۴ — صیقل UI/UX مینیمال و حرفه‌ای
 **هدف:** محصول از نظر ظاهر و تجربه استفاده به استاندارد شخصی کاربر برسد.

@@ -5,11 +5,16 @@
 #include "dsp/AmpLane.h"
 #include "dsp/FilterLane.h"
 #include "dsp/LoopExtender.h"
+#include "dsp/NoiseLane.h"
 #include "dsp/SourceManager.h"
+#include "dsp/SpaceLane.h"
+#include "dsp/StutterLane.h"
+#include "dsp/WidthLane.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <system_error>
 
 namespace riseit::dsp
@@ -87,10 +92,10 @@ RenderOutput renderOffline(const StereoAudioBuffer& source,
                          params.tailSec,
                          params.beatsPerBar));
 
-    // 4. Stretch (Signalsmith spectral) or Tape (coupled speed/pitch) — 10%..70% of progress.
+    // 4. Stretch (Signalsmith spectral) or Tape (coupled speed/pitch) — 10%..58% of progress.
     auto stretchProgress = [&onProgress](double p)
     {
-        reportProgress(onProgress, 0.10 + 0.60 * std::clamp(p, 0.0, 1.0));
+        reportProgress(onProgress, 0.10 + 0.48 * std::clamp(p, 0.0, 1.0));
     };
 
     StereoAudioBuffer work;
@@ -106,18 +111,36 @@ RenderOutput renderOffline(const StereoAudioBuffer& source,
         return out;
     }
 
-    reportProgress(onProgress, 0.72);
+    reportProgress(onProgress, 0.60);
 
-    // 5. Filter automation (Cytomic ZDF SVF HP + LP).
+    // 5. Stutter / retrigger (quantized grid-locked stepped acceleration, safe crossfade — FR-14).
+    if (!applyStutterLane(work, params, cancelFlag) || isCanceled(cancelFlag))
+    {
+        out.canceled = true;
+        return out;
+    }
+
+    reportProgress(onProgress, 0.66);
+
+    // 6. Filter automation (Cytomic ZDF SVF HP + LP — FR-15).
     if (!applyFilterLane(work, params, cancelFlag) || isCanceled(cancelFlag))
     {
         out.canceled = true;
         return out;
     }
 
-    reportProgress(onProgress, 0.84);
+    reportProgress(onProgress, 0.72);
 
-    // 6. Dry amplitude fade-in + bar-line Dry Gate (Cut vs Ring tail padding — AD-10).
+    // 7. Noise layer injection (post-source-filter with dedicated HP/LP sweep — FR-19).
+    if (!applyNoiseLane(work, params, cancelFlag) || isCanceled(cancelFlag))
+    {
+        out.canceled = true;
+        return out;
+    }
+
+    reportProgress(onProgress, 0.77);
+
+    // 8. Dry amplitude fade-in + bar-line Dry Gate (Cut vs Ring tail padding — AD-10).
     applyAmpAndDryGate(work, params, buildFrames, totalFrames);
 
     if (isCanceled(cancelFlag))
@@ -126,9 +149,60 @@ RenderOutput renderOffline(const StereoAudioBuffer& source,
         return out;
     }
 
-    reportProgress(onProgress, 0.90);
+    reportProgress(onProgress, 0.81);
 
-    // 7. Downward-only safety (DC remove, edge micro-fades, lookahead + 4x true-peak ceiling).
+    // 9. Space: increasing stereo FDN Reverb + tempo-synced ping-pong Delay (FR-16, AD-10).
+    if (!applySpaceLane(work, params, buildFrames, cancelFlag) || isCanceled(cancelFlag))
+    {
+        out.canceled = true;
+        return out;
+    }
+
+    reportProgress(onProgress, 0.88);
+
+    // 10. Width: M/S sweep + 24 dB/oct low-end Side HPF mono safety (FR-17).
+    if (!applyWidthLane(work, params, buildFrames, cancelFlag) || isCanceled(cancelFlag))
+    {
+        out.canceled = true;
+        return out;
+    }
+
+    // 11. Final End Behavior shaping (03-dsp-spec.md, AD-10):
+    //  - Ring: apply smooth raised-cosine tail fade-out over the last min(240 ms, 22% of tail)
+    //          when Space generated tail energy so long reverb decays exit smoothly.
+    //  - Cut : exact buildFrames length; Safety micro-fade cuts both dry + wet right on bar line.
+    if (params.endBehavior == EndBehavior::Ring && totalFrames > buildFrames)
+    {
+        const std::size_t tailFrames = totalFrames - buildFrames;
+        const auto desiredTailFade = static_cast<std::size_t>(
+            std::llround(0.240 * params.outputSampleRate));
+        const std::size_t fadeLen = std::min(desiredTailFade,
+                                             static_cast<std::size_t>(static_cast<double>(tailFrames) * 0.22));
+        if (fadeLen > 1U)
+        {
+            const std::size_t startIdx = totalFrames - fadeLen;
+            const double pi = std::numbers::pi_v<double>;
+            for (std::size_t k = 0; k < fadeLen; ++k)
+            {
+                const double u = static_cast<double>(k) / static_cast<double>(fadeLen - 1U);
+                const double w = 0.5 * (1.0 + std::cos(pi * u));
+                work.left[startIdx + k] = static_cast<float>(work.left[startIdx + k] * w);
+                work.right[startIdx + k] = static_cast<float>(work.right[startIdx + k] * w);
+            }
+            work.left[totalFrames - 1U] = 0.0f;
+            work.right[totalFrames - 1U] = 0.0f;
+        }
+    }
+
+    if (isCanceled(cancelFlag))
+    {
+        out.canceled = true;
+        return out;
+    }
+
+    reportProgress(onProgress, 0.93);
+
+    // 12. Downward-only safety (DC remove, edge micro-fades, lookahead + 4x true-peak ceiling).
     const SafetyStats safety = applySafety(work, params);
 
     if (isCanceled(cancelFlag))

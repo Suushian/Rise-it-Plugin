@@ -70,10 +70,20 @@ if(RISEIT_FETCH_SIGNALSMITH)
         src/dsp/LoopExtender.cpp
         src/dsp/StretchPitch.h
         src/dsp/StretchPitch.cpp
+        src/dsp/StutterLane.h
+        src/dsp/StutterLane.cpp
         src/dsp/FilterLane.h
         src/dsp/FilterLane.cpp
+        src/dsp/NoiseLane.h
+        src/dsp/NoiseLane.cpp
         src/dsp/AmpLane.h
         src/dsp/AmpLane.cpp
+        src/dsp/SpaceLane.h
+        src/dsp/SpaceLane.cpp
+        src/dsp/WidthLane.h
+        src/dsp/WidthLane.cpp
+        src/dsp/PresetLibrary.h
+        src/dsp/PresetLibrary.cpp
         src/dsp/Safety.h
         src/dsp/Safety.cpp
         src/dsp/PreviewPlayer.h
@@ -181,7 +191,7 @@ if(RISEIT_BUILD_TESTS)
     )
 
     if(RISEIT_FETCH_SIGNALSMITH)
-        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp)
+        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp tests/test_phase3.cpp)
         target_link_libraries(riseit_tests PRIVATE riseit_dsp)
         target_compile_definitions(riseit_tests PRIVATE RISEIT_HAS_SIGNALSMITH=1)
     endif()

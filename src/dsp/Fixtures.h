@@ -154,4 +154,134 @@ inline StereoAudioBuffer makeOutOfPhaseStereo(double durationSec, double sampleR
     return buf;
 }
 
+// Synthetic license-free vocal-like formant phrase (vibrato glottal harmonics + vowel morph + breath).
+inline StereoAudioBuffer makeVocalPhrase(double durationSec,
+                                         double sampleRate = 48000.0,
+                                         std::uint64_t seed = 2026ULL)
+{
+    const auto frames = static_cast<std::size_t>(std::llround(durationSec * sampleRate));
+    StereoAudioBuffer buf(frames, sampleRate);
+    SplitMix64 rng(seed);
+    const double twoPi = 2.0 * std::numbers::pi_v<double>;
+    double phase = 0.0;
+
+    for (std::size_t i = 0; i < frames; ++i)
+    {
+        const double t = static_cast<double>(i) / sampleRate;
+        const double norm = (frames > 1U) ? (static_cast<double>(i) / static_cast<double>(frames - 1U)) : 0.0;
+        // Subtle 5.4 Hz vocal vibrato + gentle two-note phrase lift
+        const double baseF0 = (norm < 0.5) ? 261.63 : 293.66;
+        const double f0 = baseF0 * (1.0 + 0.012 * std::sin(twoPi * 5.4 * t));
+        phase += twoPi * f0 / sampleRate;
+
+        // Formant centers morphing softly from "ah" (700/1200 Hz) to "eh" (520/1850 Hz)
+        const double f1 = 700.0 - 180.0 * norm;
+        const double f2 = 1200.0 + 650.0 * norm;
+        double voice = 0.0;
+        for (int h = 1; h <= 10; ++h)
+        {
+            const double fh = f0 * static_cast<double>(h);
+            const double w1 = std::exp(-std::pow((fh - f1) / 220.0, 2.0));
+            const double w2 = 0.65 * std::exp(-std::pow((fh - f2) / 340.0, 2.0));
+            const double tilt = 1.0 / (0.6 + 0.35 * static_cast<double>(h));
+            voice += tilt * (0.25 + w1 + w2) * std::sin(phase * static_cast<double>(h));
+        }
+
+        // Gentle syllable envelope + breathiness
+        const double env = std::sin(std::numbers::pi_v<double> * std::clamp(norm, 0.0, 1.0));
+        const double breath = 0.035 * rng.nextDoubleSigned();
+        const double s = 0.34 * (0.35 + 0.65 * env) * (voice + breath);
+        buf.left[i] = static_cast<float>(s);
+        buf.right[i] = static_cast<float>(s * 0.98 + 0.015 * breath);
+    }
+    return buf;
+}
+
+// Synthetic stereo detuned supersaw synth lead / stab fixture.
+inline StereoAudioBuffer makeSynthStab(double durationSec,
+                                       double sampleRate = 48000.0)
+{
+    const auto frames = static_cast<std::size_t>(std::llround(durationSec * sampleRate));
+    StereoAudioBuffer buf(frames, sampleRate);
+    const double twoPi = 2.0 * std::numbers::pi_v<double>;
+    const double roots[] { 220.0, 261.63, 329.63, 392.0 }; // Am7 chord
+    const double detune[] { -0.008, -0.003, 0.003, 0.009 };
+
+    for (std::size_t i = 0; i < frames; ++i)
+    {
+        const double t = static_cast<double>(i) / sampleRate;
+        const double hitT = std::fmod(t, 0.5);
+        const double env = (1.0 - std::exp(-hitT * 240.0)) * (0.35 + 0.65 * std::exp(-hitT * 3.8));
+        double sl = 0.0;
+        double sr = 0.0;
+        for (int n = 0; n < 4; ++n)
+        {
+            const double fl = roots[n] * (1.0 + detune[n]);
+            const double fr = roots[n] * (1.0 - detune[n]);
+            for (int h = 1; h <= 6; ++h)
+            {
+                const double w = 1.0 / static_cast<double>(h);
+                sl += w * std::sin(twoPi * fl * static_cast<double>(h) * t);
+                sr += w * std::sin(twoPi * fr * static_cast<double>(h) * t + 0.25 * n);
+            }
+        }
+        buf.left[i] = static_cast<float>(0.095 * env * sl);
+        buf.right[i] = static_cast<float>(0.095 * env * sr);
+    }
+    return buf;
+}
+
+// Synthetic ambient texture / field-recording-style modulated noise + air pad.
+inline StereoAudioBuffer makeTextureField(double durationSec,
+                                          double sampleRate = 48000.0,
+                                          std::uint64_t seed = 4242ULL)
+{
+    const auto frames = static_cast<std::size_t>(std::llround(durationSec * sampleRate));
+    StereoAudioBuffer buf(frames, sampleRate);
+    SplitMix64 rng(seed);
+    const double twoPi = 2.0 * std::numbers::pi_v<double>;
+    double lpL = 0.0, lpR = 0.0;
+
+    for (std::size_t i = 0; i < frames; ++i)
+    {
+        const double t = static_cast<double>(i) / sampleRate;
+        const double mod = 0.5 + 0.5 * std::sin(twoPi * 0.7 * t);
+        const double alpha = 0.04 + 0.14 * mod;
+        const double common = rng.nextDoubleSigned();
+        const double inL = 0.6 * common + 0.4 * rng.nextDoubleSigned();
+        const double inR = 0.6 * common + 0.4 * rng.nextDoubleSigned();
+        lpL += alpha * (inL - lpL);
+        lpR += alpha * (inR - lpR);
+        const double drone = 0.12 * std::sin(twoPi * 110.0 * t) + 0.08 * std::sin(twoPi * 330.0 * t);
+        buf.left[i] = static_cast<float>(0.55 * lpL + drone);
+        buf.right[i] = static_cast<float>(0.55 * lpR + drone);
+    }
+    return buf;
+}
+
+// Synthetic short full-mix excerpt (sub bass + stereo chord + arp + percussive groove).
+inline StereoAudioBuffer makeFullMixExcerpt(double durationSec,
+                                            double sampleRate = 48000.0,
+                                            std::uint64_t seed = 7777ULL)
+{
+    auto drums = makePercussiveLoop(durationSec, sampleRate, 4.0, seed);
+    auto stab = makeSynthStab(durationSec, sampleRate);
+    auto pad = makeHarmonicPad(durationSec, sampleRate, 0.35f);
+    const std::size_t frames = drums.numFrames();
+    StereoAudioBuffer mix(frames, sampleRate);
+    const double twoPi = 2.0 * std::numbers::pi_v<double>;
+
+    for (std::size_t i = 0; i < frames; ++i)
+    {
+        const double t = static_cast<double>(i) / sampleRate;
+        // Mono sub bass at 55 Hz + subtle offbeat sidechain pulse
+        const double beatPos = std::fmod(t * 2.0, 1.0);
+        const double duck = 0.35 + 0.65 * std::min(1.0, beatPos * 2.5);
+        const double sub = 0.24 * duck * std::sin(twoPi * 55.0 * t);
+        mix.left[i] = static_cast<float>(0.42 * drums.left[i] + 0.34 * duck * stab.left[i] + 0.28 * pad.left[i] + sub);
+        mix.right[i] = static_cast<float>(0.42 * drums.right[i] + 0.34 * duck * stab.right[i] + 0.28 * pad.right[i] + sub);
+    }
+    return mix;
+}
+
 } // namespace riseit::dsp::fixtures
