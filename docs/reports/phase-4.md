@@ -1,122 +1,128 @@
-# Phase 4 Report — RiseIt
+# Phase 4 Report — RiseIt (v2 Redesign)
 
 ## خلاصه
-- **فاز:** فاز ۴ — صیقل UI/UX مینیمال و حرفه‌ای (`docs/05-roadmap.md` و `docs/04-ux-spec.md`)
+- **فاز:** فاز ۴ — بازطراحی کامل و صیقل UI/UX پرچم‌دار (`docs/05-roadmap.md` و `docs/04-ux-spec.md`)
 - **تاریخ:** `2026-12-07`
 - **branch:** `arena/3608123c-rise-it-plugin`
-- **commit اصلی کد:** `95b334e` (`95b334efd3e2ad1dc2bedc503ce1a0e10c04a6d5`) — پالت WCAG 2.1 AA تست‌شده (`PaletteTokens.h`)، صیقل کامل `RiseItLookAndFeel` و آیکون‌های برداری، waveform دولایه Peak + RMS با پیش‌نمایش منحنی rise و دستگیره‌های pill/timestamp، منوی راست‌کلیک (Context Menu) روی همه کنترل‌ها، میانبرها و ناوبری کامل کیبورد، پشتیبانی مقیاس DPI (`100% / 125% / 150% / 200%`)، دکمه بازیابی خطای درون‌خطی و تست‌های `tests/test_phase4.cpp`.
-- **CI (Windows MSVC x64):** Run **`#47841533105`** (`success` در `5m32s`، Job `146706189839`)، آرتیفکت **`RiseIt-Windows-x64-VST3`** (ID: **`16070071369`**، `4,542,354` بایت ≈ `4.33 MiB`، `/MT`).
-- **دانلود مستقیم آرتیفکت:** `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47841533105/artifacts/16070071369`
-- **وضعیت کلی:** **`PARTIAL`** *(تمامی بررسی‌های خودکار — کامپایل strict روی Linux GCC و Windows MSVC، **`33/33`** test case / **`11,119/11,119`** assertion در `doctest`، بنچمارک **`16/16`** بدون برش لاگ، ماتریس **`30/30 PASS`** و **`pluginval v1.0.4` سطح ۵** — با موفقیت کامل **`PASS`** شدند؛ **بررسی بصری، تست مقیاس DPI (`100%–200%`) و تست usability (< 30 s) در FL Studio 26 روی Windows 11 x64** توسط کاربر باقی مانده است).*
+- **سوابق Pass 1 (تأیید عملکردی توسط کاربر، درخواست بازطراحی بصری):**
+  - کد: `95b334e` | گزارش: `59232b4` | CI `#47841533105` (`success` در `5m32s`، آرتیفکت `16070071369`).
+  - کاربر در FL Studio 26 تأیید کرد همه قابلیت‌ها عالی کار می‌کنند، اما ظاهر مسطح Pass 1 را نپسندید و خواستار **بازطراحی اساسی بصری، تغییر چیدمان (layout) و انیمیشن‌های روان** بر اساس ۳ تصویر مرجع سخت‌افزاری/VST شد.
+- **کامیت‌های Pass 2 (v2 Redesign):**
+  - `d9ea812` — بازطراحی کامل رابط کاربری (پالت obsidian-navy + electric cyan، ناب‌های سه‌بعدی با رینگ LED نقطه‌ای و سایه، کپسول عمودی قهرمان `INTENSITY` با نمایشگر ۷-سگمنت LED، نوارهای سگمنت شیشه‌ای backlit با لغزش روان، اسیلوسکوپ شیشه‌ای با دو منحنی درخشان `Pitch` و `Filter`، **VU Meter آنالوگ زنده استریو** متصل به peak اتمیک `PreviewPlayer`، **مرورگر ۳-ستونه Preset** با جستجو و علاقه‌مندی‌ها، انیمیشن‌های `60 Hz`).
+  - `0e3ac30` — هم‌ترازی نام فیلد و sanitize با `SettingsManager`.
+  - `15b5166` (`15b516628d8658bbf0d29ac6a032a3beff3b523a`) — اصلاح ترتیب مقداردهی اولیه (`setResizable` / `setResizeLimits` / `setSize` در انتهای constructor پس از ساخت `unique_ptr`ها)، گارد ابعاد در `resized()`/`paint()`، و تنظیم دقیق هندسه نمایشگر LED و گرادیان‌ها.
+- **CI نهایی (Windows MSVC x64):** Run **[`#47856821793`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47856821793)** (`success` در `5m44s`، Job `146759923988`).
+- **آرتیفکت VST3:** **`RiseIt-Windows-x64-VST3`** — ID: **`16075483300`** (`4,591,156` بایت ≈ `4.38 MiB`، `/MT`).
+- **دانلود مستقیم آرتیفکت v2:** `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47856821793/artifacts/16075483300`
+- **وضعیت کلی:** **`PARTIAL`** *(تمامی بررسی‌های خودکار — کامپایل strict روی Linux GCC و Windows MSVC، **`34/34`** test case / **`11,151/11,151`** assertion در Windows `doctest`، بنچمارک **`16/16`**، ماتریس **`30/30 PASS`** و **`pluginval v1.0.4` سطح ۵** — **`PASS`** شدند؛ در انتظار **بررسی بصری v2، تست انیمیشن‌ها/Preset Browser/VU Meter و مقیاس DPI (`100%–200%`) در FL Studio 26 روی Windows 11 x64** توسط کاربر).*
 
-> یادداشت: PR #5 فاز ۳ با وضعیت **`PASS`** به `main` مرج شد (merge commit `67d94fe74a5ad2490bb64d3f111f23b8f6e9959a`، CI روی `main` با شناسه **`#47838672244`** `success`).
+> **تغییرناپذیری State:** فرمت `RSIT` v1 (FLAC + JSON `schemaVersion = 2`) و DSP آفلاین دست‌نخورده باقی ماندند؛ تنها دو شمارنده اتمیک lock-free (`peakLeft_`, `peakRight_`) در `PreviewPlayer` برای نمایش زنده عقربه VU اضافه شده است.
 
 ## محیط تست
-- **محیط توسعه / تست واحد (Linux):** Debian 12 x86_64، `g++ 12.2.0` (`-std=c++20 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wsign-conversion -Werror -pthread`).
-- **CI Build (Windows):** GitHub Actions `windows-latest`، Visual Studio x64 / MSVC (`/W4 /permissive- /utf-8 /MT`، Release)، Run **`#47841533105`** (`https://github.com/Suushian/Rise-it-Plugin/actions/runs/47841533105`).
+- **Linux (Unit Tests / Static Audit):** Debian 12 x86_64، `g++ 12.2.0` (`-std=c++20 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wsign-conversion -Werror -pthread`).
+- **Windows CI Build:** GitHub Actions `windows-latest`، Visual Studio x64 / MSVC (`/W4 /permissive- /utf-8 /MT`، Release)، Run [`#47856821793`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47856821793).
 - **وابستگی‌های پین‌شده:** `JUCE 9.0.6` (`654bdbc7`)، `signalsmith-stretch 1.4.0` (`a670068d`)، `signalsmith-linear 0.6.4` (`de55e6a5`)، `doctest v2.5.3` (`2d0a9359`).
-- **سیستم هدف کاربر (در انتظار تأیید بصری/DPI):** Windows 11 x64 + FL Studio 26.
+- **سیستم هدف کاربر (در انتظار تأیید نهایی):** Windows 11 x64 + FL Studio 26.
 
-## کارهای انجام‌شده
+## تغییرات کلیدی در Phase 4 v2
 
-### ۱. پالت رنگی مینیمال و تضمین کنتراست WCAG 2.1 AA (`src/common/PaletteTokens.h`, `src/ui/Theme.h`)
-در ممیزی فاز ۳ مشخص شد رنگ `textDim` قبلی (`#64748b`) روی `surface`/`surfaceAlt` کنتراست حدود `2.9–3.1:1` داشت و زیر معیار **WCAG AA (`4.5:1`)** بود. تمام رنگ‌ها در هدر مستقل `PaletteTokens.h` متمرکز و در `tests/test_phase4.cpp` به‌صورت خودکار تست شدند:
+### ۱. پالت Obsidian-Navy + Electric Cyan با تضمین WCAG 2.1 AA+/AAA (`src/common/PaletteTokens.h`)
+همه ۴ لایه سطحی (`kWell #090c14`، `kBg #0f121c`، `kSurface #151926`، `kSurfaceAlt #1c2233`) و ۱۰ رنگ پیش‌زمینه به‌همراه متن تیره روی کلیدهای نورانی (`kTextOnAccent #05111d`) در `tests/test_phase4.cpp` به‌صورت خودکار تأیید می‌شوند:
 
-| توکن | کد Hex | کنتراست روی `kBg` (`#13151a`) | کنتراست روی `kSurface` (`#1b1e25`) | کنتراست روی `kSurfaceAlt` (`#22262f`) | وضعیت |
-|------|--------|-------------------------------|------------------------------------|---------------------------------------|-------|
-| `kTextPrimary` | `#f1f5f9` | `16.67:1` | `15.23:1` | `13.83:1` | **AAA** |
-| `kTextMuted` | `#a3b1c6` | `8.40:1` | `7.67:1` | `6.97:1` | **AA+** |
-| `kTextLabel` | `#8c9cb3` | `6.54:1` | `5.97:1` | `5.43:1` | **AA** |
-| `kTextDim` | `#7e8ea5` | `5.48:1` | `5.00:1` | `4.54:1` | **AA** |
-| `kAccent` | `#38bdf8` | `8.52:1` | `7.79:1` | `7.07:1` | **AAA** |
-| `kAccentText` | `#7dd3fc` | `10.95:1` | `10.00:1` | `9.09:1` | **AAA** |
-| `kOk` | `#34d399` | `9.50:1` | `8.68:1` | `7.88:1` | **AAA** |
-| `kWarn` | `#fbbf24` | `10.94:1` | `9.99:1` | `9.07:1` | **AAA** |
-| `kDanger` | `#f87171` | `6.60:1` | `6.03:1` | `5.48:1` | **AA** |
+| توکن | کد Hex | `kWell` (`#090c14`) | `kBg` (`#0f121c`) | `kSurface` (`#151926`) | `kSurfaceAlt` (`#1c2233`) | وضعیت |
+|------|--------|---------------------|-------------------|------------------------|---------------------------|-------|
+| `kTextPrimary` | `#f0f6fc` | `17.96:1` | `17.17:1` | `16.09:1` | `14.55:1` | **AAA** |
+| `kTextMuted` | `#a5b6cf` | `9.49:1` | `9.07:1` | `8.50:1` | `7.69:1` | **AAA** |
+| `kTextLabel` | `#8ea2bf` | `7.51:1` | `7.18:1` | `6.73:1` | `6.09:1` | **AA+** |
+| `kTextDim` | `#7f93b0` | `6.24:1` | `5.97:1` | `5.59:1` | `5.05:1` | **AA** |
+| `kAccent` | `#22c8ff` | `10.03:1` | `9.59:1` | `8.99:1` | `8.13:1` | **AAA** |
+| `kAccentText` | `#7de2ff` | `13.21:1` | `12.63:1` | `11.84:1` | `10.70:1` | **AAA** |
+| `kCurveAlt` | `#ff8c66` | `8.56:1` | `8.18:1` | `7.67:1` | `6.93:1` | **AA+** |
+| `kOk` | `#34d399` | `10.17:1` | `9.72:1` | `9.11:1` | `8.24:1` | **AAA** |
+| `kWarn` | `#fbbf24` | `11.71:1` | `11.20:1` | `10.49:1` | `9.49:1` | **AAA** |
+| `kDanger` | `#f87171` | `7.07:1` | `6.76:1` | `6.33:1` | `5.73:1` | **AA** |
 
-### ۲. صیقل بصری، تایپوگرافی و `RiseItLookAndFeel` (`src/ui/Theme.h`, `src/plugin/PluginEditor.{h,cpp}`)
-- **نشان برداری برند (`drawBrandMark`)** کنار `RiseIt` در هدر و **آیکون‌های برداری pure-ASCII** جدید (`drawUploadWaveIcon`, `drawArrowRightIcon`, `drawLockIcon`, `drawChevronIcon`) — بدون هیچ emoji یا کاراکتر غیر-ASCII (`AD-11`).
-- **رفع ایراد بصری اسلایدر `BPM` (`LinearBar`):** قبلاً `drawLinearSlider` برای `LinearBar` هم دایره thumb را روی متن BPM می‌کشید؛ اکنون `LinearBar` به‌عنوان یک pill عددی تمیز با نوار پیشرفت باریک در لبه پایین و حلقه focus رندر می‌شود.
-- **بازطراحی `ComboBox` و `PopupMenu`:** `drawComboBox`، `drawPopupMenuItem` و `drawPopupMenuSectionHeader` هم‌سبک با بدنه تیره/گرافیتی همراه با chevron برداری و تیترهای tracked.
-- **ارتقای `MacroKnob` و اسلایدر `Intensity`:**
-  - گرادیان ظریف دیسک داخلی، هاله نرم هنگام hover/drag، pill تیره پشت عدد خوانا و حساسیت یکنواخت (`setMouseDragSensitivity(145)`).
-  - **نقطه مرجع Preset (`riseit_preset_norm`):** روی قوس خارجی ۶ ناب اصلی و نوار `Intensity`، موقعیت مقدار preset کارخانه‌ای فعال را با یک تیک ظریف نشان می‌دهد تا پس از تغییر، فاصله از preset بلافاصله دیده شود.
-- **گروه‌بندی بصری کشوی `Advanced`:** افزودن جداکننده‌های ظریف افقی و عمودی بین گروه‌های منطقی (`Curve/Shape | Seed`، `Filter Sweep | Stutter`، `Noise | Space | Mono Safety`)، دکمه `ChevronToggleButton` (به‌جای `[+]`/`[-]`) و تنظیم پویا `setResizeLimits` هنگام باز/بسته شدن تا در هیچ ابعادی هم‌پوشانی یا برش رخ ندهد (`836x556` بسته / `836x716` باز؛ حداقل `768x516` / `768x676`).
-- **تأیید خلوت بودن سطح اول (`docs/04-ux-spec.md`):** دقیقاً **۷ ماکروی صدا** (`Intensity`, `Pitch`, `Stutter`, `Filter`, `Space`, `Width`, `Level`) + **۴ سوئیچ compact** (`Bars`, `Mode`, `End`, `Noise`) + نوار اکشن اصلی (`Preview`, `Render`, `Drag WAV to Playlist`, `Reveal`).
+- **متن تیره روی دکمه‌های Backlit LED (`kTextOnAccent #05111d`):** روی `kAccent` (`#22c8ff`) برابر **`9.76:1`**، روی `kAccentText` (`#7de2ff`) برابر **`12.85:1`** و روی `kOk` (`#34d399`) برابر **`9.89:1`** — همگی **WCAG AAA**.
 
-### ۳. ارتقای Waveform و پیش‌نمایش منحنی (`src/dsp/SourceManager.{h,cpp}`, `src/ui/WaveformView.{h,cpp}`)
-- افزودن فیلد **`rms`** به `dsp::WaveformBucket` و رندر **دولایه Peak + RMS core** برای تشخیص سریع ترنزینت‌ها در برابر بافت‌های پیوسته.
-- **پیش‌نمایش ظریف منحنی Riser (`setCurvePreview`):** نمایش خط‌چین منحنی `Linear / Exponential / S-Curve` (متأثر از `Bend` و `Intensity`) روی بازه انتخابی.
-- **دستگیره‌های pill قابل درگ + برچسب زمان شناور (`0.00s` / `1.85s`):** هنگام hover، drag یا وقتی سمپل trim شده است نمایش داده می‌شوند.
-- **حالت `Empty` بهبودیافته:** آیکون برداری موج، راهنمای دقیق و اشاره به میانبر `Ctrl+O`.
+### ۲. چیدمان نامتقارن جدید پرچم‌دار (`src/plugin/PluginEditor.{h,cpp}`)
+ابعاد جدید: **`940 × 624`** (بسته) / **`940 × 788`** (کشوی Advanced باز)؛ حداقل **`840 × 568`** / **`840 × 732`**. بودجه سطح اول (`7` ماکروی صدا + `4` سوئیچ فشرده) کاملاً حفظ شده است:
+- **Header (`52 px`):** نشان نورانی برند `RiseIt v0.1.0` | دکمه‌های گام سریع `[<]` `[>]` + قرص تعاملی `PresetPillButton` (بازکننده مرورگر ۳-ستونه با کلیک یا کلید `P`) | نمایشگر کسر میزان و نرخ نمونه‌برداری | pill شیشه‌ای `BPM` | کلید `SYNC` | آیکون چرخ‌دنده `Settings`.
+- **نوار Oscilloscope بالایی (`142 px` — `WaveformView`):** قاب شیشه‌ای تیره با شبکه مختصات ظریف سینتی‌سایزر، نمایش دولایه **Peak + RMS** درخشان، **دو منحنی نورانی زنده هم‌زمان** (`Pitch` فیروزه‌ای `#22c8ff` + `Filter` مرجانی `#ff8c66` با گره درخشان پایانی)، دستگیره‌های لیزری Start/End با هاله hover، خط playhead لیزری با دنباله محوشونده و افکت **shimmer** حین `Rendering`.
+- **نوارهای Backlit لغزان (`BARS 1|2|4|8|16` و `BATCH 1x|3x|5x`):** ریل شیشه‌ای فرورفته با بلوک فیروزه‌ای مات نورانی که هنگام تغییر گزینه به‌نرمی می‌لغزد + نمایشگر ساعت خروجی (`OUT 00:07.50`).
+- **عرشه کنترل ۳-ستونه:**
+  - **چپ (`IntensityCapsule` — الهام از مرجع `BIG KNOB`):** کپسول عمودی فرورفته (stadium pill) شامل **نمایشگر ۷-سگمنت LED برداری درخشان (`000–100`)** با سگمنت‌های خاموش محو (ghost segments) در بالا + **ناب قهرمان بزرگ** با بافت فلزی مخروطی brushed، رینگ LED ضخیم فیروزه‌ای و نقطه مرجع preset.
+  - **مرکز (شبکه `2 × 3` ناب‌های سخت‌افزاری):** `PITCH`، `STUTTER`، `FILTER` / `SPACE`، `WIDTH`، `LEVEL` — هر ناب دارای سایه سه‌بعدی نرم، **رینگ ۲۷-نقطه‌ای LED درخشان**، انعکاس نور فیروزه‌ای روی لبه بالا-چپ، نقطه نشانگر LED درخشان، و نقطه مرجع preset به رنگ مرجانی.
+  - **راست (ستون سوئیچ‌ها + متر زنده):** نوارهای backlit برای `MODE (Stretch|Tape)`، `END (Cut|Ring)` (+ اسلایدر `TAIL` هنگام `Ring`)، `NOISE (Off|White|Pink)` و در پایین **`MiniVuMeter` شیشه‌ای آنالوگ**.
 
-### ۴. منوهای راست‌کلیک (Context Menus — کاملاً ناهمزمان / غیر-modal)
-- **تمام ناب‌ها و اسلایدرها (`SliderContextMenu` — ۱۶ اسلایدر و ۶ ناب):**
-  - `Reset to Preset (<val>)` *(وقتی preset کارخانه‌ای فعال است و مقدارش با پیش‌فرض فرق دارد)*
-  - `Reset to Default (<val>)`
-  - `Copy Value (<val>)` → کپی در کلیپ‌بورد سیستم
-  - نکته راهنما: `Shift + drag for fine adjust`
-  - *(ترتیب تخریب ایمن: `sliderMenus_` و `contextMenu_` پس از تمام `juce::Slider`ها تعریف شده‌اند تا `MouseListener` همیشه پیش از نابودی اسلایدر جدا شود.)*
-- **`WaveformView`:** `Reset Region (Full Sample)`، `Preview Source Region`، `Load Different Sample...`، `Clear Sample`.
-- **`ExternalDragButton` (در حالت `Ready`):** `Reveal in Windows Explorer`، `Copy File Path` / `Copy All File Paths`.
+### ۳. ماژول‌های جدید UI و تلِمتری Lock-Free (`src/ui/HardwareWidgets.{h,cpp}`, `src/ui/PresetBrowserOverlay.{h,cpp}`, `src/dsp/PreviewPlayer.{h,cpp}`)
+- **`MiniVuMeter` + `PreviewPlayer` اتمیک:** افزودن `peakLeft_` و `peakRight_` (`std::atomic<float>` با `memory_order_relaxed`، صفر lock و صفر allocation روی audio thread). عقربه آنالوگ و باریکه‌های استریو `L/R` در طول `Preview` با بالستیک واقعی (حمله سریع / افت نرم) و `peak hold` حرکت می‌کنند؛ در حالت `Rendering` پیشرفت رندر و در حالت `Ready` مقدار **True-Peak (`-X.X dBTP`)** را نمایش می‌دهند.
+- **`PresetBrowserOverlay` (مرورگر ۳-ستونه تاریک VST):**
+  - نوار بالا: فیلتر علاقه‌مندی‌ها (`★`)، جستجوی آنی زنده، دکمه‌های `+ Save`، `Load...`، `Folder` و `×` (آیکون‌های برداری pure-ASCII در `paintOverChildren`).
+  - **ستون ۱ (`CATEGORY`):** دسته‌بندی خودکار `12` preset کارخانه‌ای + `User` با بنر گرادیانی فیروزه‌ای-نیلی روی ردیف فعال و شمارنده دو‌رقمی.
+  - **ستون ۲ (`ATTRIBUTE`):** فیلتر سریع ویژگی‌ها (`All Styles`, `Stretch Mode`, `Tape Mode`, `Cut Drop`, `Ring Tail`, `Stutter Roll`, `Space / Wash`, `Noise Layer`, `Pitch Climb`) با شمارنده زنده و نوار عمودی فیروزه‌ای.
+  - **ستون ۳ (`PRESET`):** ستاره علاقه‌مندی قابل کلیک (ذخیره‌سازی اتمیک در `%APPDATA%/RiseIt/favorites.txt`)، شماره ۳-رقمی (`001..`)، اعمال فوری با تک‌کلیک، اعمال و بستن با دابل‌کلیک یا `Enter`، ناوبری `Up`/`Down`/`Esc` و اسکرول ماوس.
+  - **فوتر اطلاعات:** نمایش توضیح موسیقایی و تگ‌های کلیدی preset انتخابی یا زیر ماوس (`Stretch | +12 st | Ring 1.8s | ...`).
+- **`ExternalDragButton` و `SettingsOverlay` ارتقایافته:**
+  - دکمه `Drag WAV to Playlist` در حالت `Ready` به‌شکل کارت فیروزه‌ای مات نورانی (متن `#05111d` با کنتراست AAA)، در `Dragging` زمردی، و در `Stale` قفل‌شده با آیکون قفل کهربایی (`AD-12`).
+  - پنجره `Settings` با پنل شیشه‌ای تیره، انیمیشن باز/بسته شدن نرم و نوار backlit برای `UI Scale (100% | 125% | 150% | 200%)`.
 
-### ۵. ناوبری و میانبرهای کیبورد (بدون تداخل با `TextEditor`)
+### ۴. سیستم انیمیشن `60 Hz` با مصرف CPU نزدیک به صفر در حالت بیکار
+- تابع دمپینگ مستقل از نرخ فریم (`dampTowards` = `1 - exp(-k * dt)`):
+  - حرکت موتورایز نرم تمام ناب‌ها و `IntensityCapsule` هنگام تغییر Preset یا Reset.
+  - لغزش نرم بلوک LED داخل `BacklitSegmentBar`ها.
+  - هاله نرم `hover` روی ناب‌ها، دستگیره‌های Waveform و دکمه `Drag`.
+  - باز/بسته شدن fade + slide برای `PresetBrowserOverlay` و `SettingsOverlay`.
+  - fade نرم کنترل‌های کشوی `Advanced` پس از یک `setSize()` واحد (بدون flicker پنجره HWND در FL Studio 26).
+  - حرکت زنده عقربه `MiniVuMeter` و نوار shimmer هنگام رندر.
+- **بازرسم انتخابی:** هر ویجت تنها زمانی `repaint()` می‌شود که مقدار انیمیشن آن واقعاً تغییر کرده باشد.
+
+### ۵. میانبرهای کیبورد (بدون تداخل با `TextEditor`)
 | میانبر | عملکرد |
 |--------|--------|
-| `Space` | شروع / توقف `Preview` (`Shift+Space`: پخش منبع خام در حالت `Ready`) |
-| `Enter` | اجرای `Render` / `Re-Render` |
-| `Esc` | بستن `Settings`، یا لغو `Render` فعال، یا توقف `Preview` |
+| `P` | باز / بسته کردن مرورگر ۳-ستونه `Preset Browser` |
+| `Space` | شروع / توقف `Preview` |
+| `Enter` یا `Ctrl+R` | اجرای `Render` / `Re-Render` |
+| `Esc` | بستن `Preset Browser` / `Settings` یا لغو `Render` فعال |
 | `Ctrl+O` | باز کردن پنجره `Browse` برای انتخاب سمپل |
-| `Ctrl+S` | ذخیره `User Preset` (`.json`) |
 | `A` | باز / بسته کردن کشوی `Advanced` |
-| `1` – `5` | انتخاب سریع واریاسیون Batch (`#1..#5`) در حالت `Ready` |
-| `Left` / `Right` *(روی Waveform)* | جابه‌جایی marker شروع (`Alt` = marker پایان، `Shift` = گام ۵×) |
+| `1` – `5` | تغییر سریع طول رایز (`1 / 2 / 4 / 8 / 16` بار) |
+| `Left` / `Right` *(روی Waveform)* | جابه‌جایی marker شروع (`Alt` = پایان، `Shift` = گام ۵×) |
 | `R` / `Home` *(روی Waveform)* | ریست بازه به کل سمپل |
-| `Enter` / `Space` *(روی Drag آماده)* | فراخوانی `Reveal in Explorer` به‌عنوان fallback کیبوردی |
+| `Up` / `Down` / `Enter` *(در Preset Browser)* | حرکت بین presetها و تأیید |
 
-*(حلقه focus واضح با رنگ accent برای تمام دکمه‌ها، `ComboBox`ها، ناب‌های چرخان، اسلایدرهای افقی/BPM، `VectorIconButton`، `WaveformView` و `ExternalDragButton` پیاده‌سازی شده است.)*
-
-### ۶. مقیاس DPI (`100% / 125% / 150% / 200%`) (`src/ui/SettingsOverlay.{h,cpp}`, `PluginEditor.{h,cpp}`)
-- اتصال فیلد ذخیره‌شده `GlobalSettings::uiScalePercent` در `%APPDATA%/RiseIt/settings.json` به دکمه‌های segmented (`100%`, `125%`, `150%`, `200%`) داخل `SettingsOverlay`.
-- override امن `setScaleFactor(float newScale)` با جداسازی `hostScale_` از `userScale_` و گارد re-entrancy (`applyingScale_`): در حالت پیش‌فرض `100%`، مقیاس DPI میزبان (FL Studio / Windows) عیناً حفظ می‌شود و در صورت نیاز کاربر می‌تواند ضریب اضافی انتخاب کند.
-- افزودن نوار راهنمای فشرده میانبرهای کیبورد و بستن با `Esc` در `SettingsOverlay`.
-
-### ۷. بازبینی کامل هر ۷ State رابط کاربری
-| State | Badge | `Preview` | `Render` | `Drag WAV to Playlist` | نکته UX |
-|-------|-------|-----------|----------|------------------------|---------|
-| **Empty** | `EMPTY` | غیرفعال | غیرفعال | غیرفعال (`Load a sample first`) | drop zone با آیکون برداری + `Ctrl+O` |
-| **Loaded** | `LOADED` | `Preview Source` | **Hero آبی (`Render`)** | غیرفعال (`Click Render first`) | نمایش حجم state فشرده (FLAC) |
-| **Rendering** | `RENDERING` | غیرفعال | **قرمز (`Cancel`)** | غیرفعال (`Rendering...`) | progress bar زنده + درصد + `Esc` |
-| **Ready** | `READY` | `Preview Riser` + `[Src]` | ثانویه آرام (`Re-Render`) | **Hero آبی با گرادیان، grip و فلش** | تمرکز کامل روی drag؛ نمایش metrics در status و batch strip |
-| **Stale** | `STALE` | `Preview Source` | **Hero کهربایی (`Re-Render`)** | **قفل با آیکون قفل (`AD-12`)** | پیام دقیق تغییر BPM یا پارامتر |
-| **Error** | `ERROR` | مطابق وجود منبع | فعال در صورت وجود منبع | غیرفعال (`Unavailable (Error)`) | دکمه درون‌خطی **`Retry` / `Browse...`** در status bar |
-| **Dragging** | `DRAGGING` | — | — | **سبز فعال (`Dragging to FL Studio...`)** | پیام راهنمای رهاسازی روی Playlist |
+## خطاهای کشف و رفع‌شده حین CI
+1. **Run `#47854682022` (کامیت `d9ea812`):** ۳ خطای نام‌گذاری با `SettingsManager.h` (`exportDirectory` به‌جای `exportDirectoryUtf8` و `SettingsManager::sanitize(...)` به‌جای `sanitizeUiScalePercent`) — تمام ماژول‌های جدید JUCE (`Theme.h`, `HardwareWidgets`, `PresetBrowserOverlay`, `WaveformView`, `ExternalDragButton`) از همان بار اول بدون خطا کامپایل شدند. در `0e3ac30` رفع شد و لیست نرخ نمونه‌برداری نیز با `SettingsManager::sanitize` (`Follow DAW`, `44,100 Hz`, `48,000 Hz`) هم‌تراز شد.
+2. **Run `#47855291266` (کامیت `0e3ac30`):** `Build`، `doctest` (`34/34`)، `riseit_bench` و `--matrix` (`30/30`) همگی `PASS` شدند، اما `pluginval / Editor` کرش کرد. علت ریشه‌ای: فراخوانی `setResizeLimits(...)` در ابتدای constructor `RiseItAudioProcessorEditor` (پیش از ساخت `intensityCapsule_` و `MacroKnob`ها) به‌صورت خودکار `resized()` را صدا می‌زد و به `unique_ptr`های `nullptr` دسترسی پیدا می‌کرد. در `15b5166` هر سه فراخوانی `setResizable`/`setResizeLimits`/`setSize` به آخرین خطوط constructor منتقل و گاردهای دفاعی ابعاد/null اضافه شد → **`pluginval L5 SUCCESS`**.
 
 ## نتایج تست‌ها و Windows CI
-- **ممیزی استاتیک:** `53` فایل `src/` و `5` فایل `tests/` همگی در `CMakeLists.txt` ثبت شده‌اند؛ `0` بایت غیر-ASCII در `src/plugin/` و `src/ui/`؛ فراخوانی `setSize()` در انتهای constructor حفظ شده است.
-- **Linux GCC 12.2.0 (`-Wall -Wextra -Wpedantic -Wshadow -Wsign-conversion -Werror`):** `0` warning، **`33/33`** test case، **`11,119/11,119`** assertion — **`PASS`**.
-- **Windows MSVC x64 CI — Run [`#47841533105`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47841533105) (`success` در `5m32s`):**
-  - `doctest`: **`33/33`** test case، **`11,119/11,119`** assertion — **`PASS`**
-  - `riseit_bench` (هر ۱۶ سناریو کامل و بدون برش در annotation): **`PASS`**
-    - `4 bar @ 128 Stretch`: `210.4 ms` (`35.7x RT`) | `Tape`: `114.1 ms` (`65.7x RT`)
-    - `Preset: Vocal Lift` (`9.30 s`): **`319.5 ms` (`29.1x RT`)**
-    - `Preset: Drum Roll 1/64` (`5.52 s`): **`258.2 ms` (`21.4x RT`)**
-    - `Preset: Air Wash Ring` (`17.98 s`): **`756.8 ms` (`23.8x RT`)**
-    - `Preset: Hyper Tape +24` (`6.40 s`): **`285.6 ms` (`22.4x RT`)**
+- **ممیزی استاتیک:** `57` فایل `src/` و `5` فایل `tests/` همگی در `CMakeLists.txt` ثبت شده‌اند؛ **`0` بایت غیر-ASCII** در `src/plugin/` و `src/ui/` (`AD-11`)؛ توازن کامل `{ } ( ) [ ]`؛ بدون نشت نام کاربری ویندوز؛ `sliderMenus_` پس از تمام `juce::Slider`ها تعریف شده و `setSize()` آخرین دستور constructor است.
+- **Linux GCC 12.2.0 (`-Wall -Wextra -Wpedantic -Wshadow -Wsign-conversion -Werror`):** `0` warning، **`33/33`** test case، **`11,149/11,149`** assertion — **`PASS`** *(شامل هر ۵ تست `test_phase4.cpp`: کنتراست ۴ سطح + `kTextOnAccent` + `kCurveAlt`، `WaveformBucket`، `SettingsManager` UI scale، یکنواختی منحنی‌ها، و `PreviewPlayer` atomic peak readouts).*
+- **Windows MSVC x64 CI — Run [`#47856821793`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47856821793) (`success` در `5m44s`، Job `146759923988`):**
+  - `doctest`: **`34/34`** test case، **`11,151/11,151`** assertion — **`PASS`**
+  - `riseit_bench` (`16/16` کامل و بدون برش): **`PASS`**
+    - `1s | 4 bar @ 128 Stretch`: `208.8 ms` (`35.9x RT`) | `Tape`: `114.4 ms` (`65.6x RT`)
+    - `60s | 16 bar @ 70 Stretch`: `1577.0 ms` (`34.8x RT`) | `Tape`: `850.0 ms` (`64.5x RT`)
+    - `4s hot | limit`: `225.1 ms` (`33.3x RT`, `-1.06 dBTP`)
+    - `Preset: Vocal Lift` (`9.30 s`): **`314.3 ms` (`29.6x RT`)**
+    - `Preset: Drum Roll 1/64` (`5.52 s`): **`252.9 ms` (`21.8x RT`)**
+    - `Preset: Air Wash Ring` (`17.98 s`): **`745.6 ms` (`24.1x RT`)**
+    - `Preset: Hyper Tape +24` (`6.40 s`): **`287.2 ms` (`22.3x RT`)**
     - `Peak process RSS`: **`115.3 MB`** (`NFR-07 < 300 MB`)
   - `riseit_bench.exe --matrix`: **`30/30 PASS`** (`Peak RSS: 26.6 MB`)
-  - `pluginval v1.0.4` سطح ۵ (شامل Editor open/close، Editor Automation و State): **`SUCCESS`**
-  - آرتیفکت **`RiseIt-Windows-x64-VST3`**: ID **`16070071369`** (`4,542,354` بایت ≈ `4.33 MiB`، `/MT`)
+  - `pluginval v1.0.4` سطح ۵ (شامل `Editor`، `Audio processing`، `Plugin state`، `Automation`، `Editor Automation`، `vst3 validator` و Bus layout): **`SUCCESS`**
+  - آرتیفکت **`RiseIt-Windows-x64-VST3`**: ID **`16075483300`** (`4,591,156` بایت ≈ `4.38 MiB`، `/MT`).
 
 ## چک‌لیست تست دستی کاربر در FL Studio 26 (Windows 11 x64)
-1. **نصب:** دانلود و استخراج آرتیفکت `16070071369` و نصب با `tools/install-vst3.ps1`.
-2. **ظاهر و خوانایی:** بررسی نشان `RiseIt`، فیلد `BPM` (بدون دایره thumb روی عدد)، منوی `Preset`، waveform دولایه Peak/RMS + منحنی پیش‌نمایش خط‌چین + برچسب‌های زمان هنگام trim، نقطه مرجع preset روی ناب‌ها، و جداکننده‌های کشوی `Advanced`.
-3. **Context Menu و Double-Click:** راست‌کلیک روی یک ناب (`Reset to Preset` / `Reset to Default` / `Copy Value`)، روی `WaveformView`، و روی دکمه `Drag WAV to Playlist` (در حالت `Ready`).
-4. **کیبورد:** تست `Space` (`Shift+Space`)، `Enter`، `Esc`، `A` (کشوی Advanced)، `Ctrl+O`، `1–5` در حالت Batch و کلیدهای `Tab` (حلقه focus). *(توجه: در FL Studio 26 برای ارسال کلیدها به پلاگین، مطمئن شوید گزینه «Keep focus» / فوکوس پنجره VST فعال است.)*
-5. **مقیاس DPI (`100% / 125% / 150% / 200%`):** باز کردن چرخ‌دنده `Settings` و تست ضرایب مختلف `UI Scale` (و بازگشت به `100%` پس از تست) برای اطمینان از عدم شکستن layout یا ناخوانایی متن.
-6. **تست سریع ۷ State و معیار `< 30 s`:** رها کردن یک سمپل → `Render` → `Drag` به Playlist (زیر ۳۰ ثانیه بدون راهنما)، تغییر یک پارامتر برای دیدن حالت `Stale` (آیکون قفل روی Drag + دکمه کهربایی `Re-Render`).
+1. **نصب:** دانلود و استخراج آرتیفکت **`16075483300`** و جایگزینی `RiseIt.vst3` (یا اجرا با `tools/install-vst3.ps1`).
+2. **ظاهر و چیدمان جدید:** بررسی بدنه obsidian-navy، کپسول قهرمان `INTENSITY` با عدد ۷-سگمنت LED درخشان و ناب بزرگ، شبکه `2×3` ناب‌های با رینگ ۲۷-نقطه‌ای LED، اسیلوسکوپ شیشه‌ای با دو منحنی `Pitch` (فیروزه‌ای) و `Filter` (مرجانی)، و نوارهای backlit (`BARS`, `BATCH`, `MODE`, `END`, `NOISE`).
+3. **انیمیشن‌های روان (`60 Hz`):**
+   - جابه‌جایی سریع بین presetها با `[<]` / `[>]` و مشاهده حرکت موتورایز ناب‌ها و نمایشگر LED.
+   - کلیک روی `BARS` / `MODE` / `END` / `NOISE` و مشاهده لغزش بلوک فیروزه‌ای backlit.
+   - باز کردن کشوی `Advanced` (`A`) و بررسی fade نرم بدون flicker پنجره.
+4. **مرورگر ۳-ستونه Preset (`P` یا کلیک روی pill هدر):** تست جستجو، فیلتر `Category` و `Attribute`، ستاره‌دار کردن یک preset (و بستن/باز کردن دوباره برای بررسی ذخیره در `favorites.txt`)، تک‌کلیک برای اعمال فوری و دابل‌کلیک/`Esc` برای بستن.
+5. **VU Meter زنده:** پخش `Preview Riser` / `Preview Source` (`Space`) و بررسی حرکت روان عقربه آنالوگ و باریکه‌های استریو `L/R` به‌همراه نمایش `dBTP` در حالت `Ready`.
+6. **مقیاس DPI و `AD-12`:** تست `100% / 125% / 150% / 200%` در `Settings`، تست قفل بودن `Drag` در حالت `Stale` و راست‌کلیک روی ناب‌ها/Waveform/Drag.
 
-## محدودیت‌های شناخته‌شده و فاز بعدی
-- **در انتظار تأیید بصری/DPI کاربر روی Windows 11 + FL Studio 26** (دلیل وضعیت `PARTIAL`).
-- **اسکرین‌شات خودکار:** به دلیل headless بودن محیط Linux و Windows CI، اسکرین‌شات واقعی پنجره FL Studio 26 فقط روی سیستم کاربر قابل ثبت است.
-- **فاز بعدی — فاز ۵ (پایداری، بسته‌بندی شخصی و تحویل نهایی):** تست‌های استرس (`60 s / 50 MB`، فایل‌های خراب/truncate، تغییر سریع پارامتر، cancel/render مکرر)، save/load چندباره `.flp`، بهبود اسکریپت build/install، changelog، راهنمای کوتاه استفاده و گزارش نهایی `docs/reports/phase-5.md`.
+## محدودیت‌های شناخته‌شده و مرحله بعد
+- وضعیت فاز ۴ تا زمان دریافت **تأیید بصری، انیمیشن و DPI شما در FL Studio 26** به‌صورت **`PARTIAL`** باقی می‌ماند و مرج PR یا شروع **فاز ۵** تنها پس از تأیید شما انجام می‌شود.
+- به دلیل headless بودن محیط Linux و Windows CI، امکان ثبت اسکرین‌شات واقعی از FL Studio 26 تنها روی سیستم شما وجود دارد.
