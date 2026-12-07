@@ -1,0 +1,168 @@
+name: Windows x64 VST3 Build
+
+# Path-filtered triggers + manual dispatch to conserve Windows runner minutes
+# on a Private repository (Windows runners use a 2x minute multiplier — AD-13).
+on:
+  push:
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "src/**"
+      - "tests/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "src/**"
+      - "tests/**"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+    inputs:
+      build_standalone:
+        description: "Also build Standalone .exe alongside VST3"
+        type: boolean
+        default: false
+
+concurrency:
+  group: windows-vst3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build RiseIt VST3 (MSVC x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache FetchContent downloaded sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/_deps
+            !build/_deps/*-build
+          key: riseit-${{ runner.os }}-deps-v1-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      - name: Configure CMake (Visual Studio x64)
+        shell: pwsh
+        run: |
+          $standalone = if ("${{ inputs.build_standalone }}" -eq "true") { "ON" } else { "OFF" }
+          cmake -S . -B build -A x64 `
+            -DRISEIT_BUILD_PLUGIN=ON `
+            -DRISEIT_BUILD_STANDALONE=$standalone `
+            -DRISEIT_BUILD_TESTS=ON `
+            -DRISEIT_FETCH_SIGNALSMITH=ON `
+            -DRISEIT_COPY_PLUGIN_AFTER_BUILD=OFF
+
+      - name: Build VST3 and Unit Tests (Release)
+        shell: pwsh
+        run: |
+          $targets = @("RiseIt_VST3", "riseit_tests")
+          if ("${{ inputs.build_standalone }}" -eq "true") {
+            $targets += "RiseIt_Standalone"
+          }
+          cmake --build build --config Release --target $targets --parallel
+
+      - name: Run Unit Tests (doctest)
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Validate RiseIt.vst3 with pluginval (incl. Editor & State tests)
+        shell: pwsh
+        run: |
+          $pvDir = "build/pluginval"
+          New-Item -ItemType Directory -Force -Path $pvDir | Out-Null
+          $pvExeItem = Get-ChildItem -Path $pvDir -Recurse -Filter "pluginval.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $pvExeItem) {
+            Invoke-WebRequest `
+              -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" `
+              -OutFile "$pvDir/pluginval.zip"
+            Expand-Archive -Force -Path "$pvDir/pluginval.zip" -DestinationPath $pvDir
+            $pvExeItem = Get-ChildItem -Path $pvDir -Recurse -Filter "pluginval.exe" | Select-Object -First 1
+          }
+          if (-not $pvExeItem) {
+            Write-Host "::error title=pluginval missing::pluginval.exe not found after unzip"
+            exit 1
+          }
+
+          $pvOut = "dist/pluginval"
+          New-Item -ItemType Directory -Force -Path $pvOut | Out-Null
+          $pvOutAbs = (Resolve-Path $pvOut).Path
+          $vst3 = (Resolve-Path "build/RiseIt_artefacts/Release/VST3/RiseIt.vst3").Path
+          $reportFile = Join-Path $pvOutAbs "pluginval-report.txt"
+          $stdoutFile = Join-Path $pvOutAbs "pluginval-stdout.txt"
+          $stderrFile = Join-Path $pvOutAbs "pluginval-stderr.txt"
+
+          $proc = Start-Process -FilePath $pvExeItem.FullName `
+            -ArgumentList @("--strictness-level", "5", "--timeout-ms", "60000", "--output-dir", $pvOutAbs, "--output-filename", "pluginval-report.txt", "--validate", $vst3) `
+            -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdoutFile `
+            -RedirectStandardError $stderrFile
+
+          $code = $proc.ExitCode
+          $allReports = @()
+          foreach ($f in @($reportFile, $stdoutFile, $stderrFile)) {
+            if (Test-Path $f) {
+              $txt = (Get-Content -Raw $f)
+              if (-not [string]::IsNullOrWhiteSpace($txt)) {
+                Write-Host "=== $(Split-Path -Leaf $f) ==="
+                Write-Host $txt
+                $allReports += $txt
+              }
+            }
+          }
+          Get-ChildItem $pvOutAbs -Filter "*.txt" | ForEach-Object {
+            if ($_.FullName -notin @($reportFile, $stdoutFile, $stderrFile)) {
+              $txt = (Get-Content -Raw $_.FullName)
+              Write-Host "=== $($_.Name) ==="
+              Write-Host $txt
+              $allReports += $txt
+            }
+          }
+
+          $joined = ($allReports -join "`n")
+          $keyLines = ($joined -split "`r?`n" | Where-Object { $_ -match "Starting test|FAILED|SUCCESS|ALL TESTS|crash|Error|Exception|Completed|Validating|strictness" } | Select-Object -Last 25) -join " | "
+          if ([string]::IsNullOrWhiteSpace($keyLines)) {
+            $keyLines = "exit=$code, files=" + ((Get-ChildItem $pvOutAbs | Select-Object -ExpandProperty Name) -join ",")
+          }
+          if ($keyLines.Length -gt 1200) {
+            $keyLines = $keyLines.Substring($keyLines.Length - 1200)
+          }
+
+          if ($code -ne 0) {
+            Write-Host "::error title=pluginval exit $code::$keyLines"
+            exit $code
+          }
+          Write-Host "::notice title=pluginval PASS::$keyLines"
+
+      - name: Stage VST3 artifact package
+        shell: pwsh
+        run: |
+          $stage = "dist/RiseIt-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $vst3 = "build/RiseIt_artefacts/Release/VST3/RiseIt.vst3"
+          if (-not (Test-Path $vst3)) {
+            throw "Expected VST3 bundle not found at: $vst3"
+          }
+          Copy-Item -Recurse -Force $vst3 "$stage/RiseIt.vst3"
+          Copy-Item -Force "tools/install-vst3.ps1" "$stage/install-vst3.ps1"
+          if (Test-Path "dist/pluginval/pluginval-report.txt") {
+            Copy-Item -Force "dist/pluginval/pluginval-report.txt" "$stage/pluginval-report.txt"
+          }
+          if ("${{ inputs.build_standalone }}" -eq "true") {
+            $exe = "build/RiseIt_artefacts/Release/Standalone/RiseIt.exe"
+            if (Test-Path $exe) {
+              Copy-Item -Force $exe "$stage/RiseIt.exe"
+            }
+          }
+          Get-ChildItem -Recurse $stage | Select-Object FullName, Length
+
+      - name: Upload RiseIt VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiseIt-Windows-x64-VST3
+          path: dist/RiseIt-Windows-x64
+          retention-days: 30

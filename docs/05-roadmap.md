@@ -1,21 +1,19 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** ریپوی `Suushian/Rise-it-Plugin` متصل و مستندات بازبینی/ثبت شده‌اند. تصمیم‌های کلیدی نهایی شده: نام **`RiseIt`**، میزبان **FL Studio 26**، حضور **Batch Variation** در v1، و مسیر **Private / استفاده شخصی**. پیش از commit کد JUCE، تغییر وضعیت ریپو در GitHub از `Public` به `Private` الزامی است. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **فاز ۰ تکمیل و با وضعیت `PASS` بسته شد** (رک. [reports/phase-0.md](reports/phase-0.md)). آماده شروع **فاز ۱ (موتور DSP آفلاین)**. پایان هر فاز گزارش جداگانه دارد.
 
-## فاز ۰ — bootstrap، Private کردن ریپو، CI و spike حیاتی
-**هدف:** Private کردن ریپو برای استفاده شخصی JUCE، راه‌اندازی build خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
+## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
+**هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
 
 کارها:
 - [x] بررسی ریپو و ثبت/بازبینی مستندات پایه در `README.md` و `docs/`.
-- [x] ثبت تصمیم‌های کلیدی کاربر: نام `RiseIt`، لایسنس/استفاده `Private`، میزبان `FL Studio 26`، و حضور `Batch Variation` در v1.
-- [ ] **تغییر وضعیت ریپو در GitHub از `Public` به `Private`** پیش از commit کد وابسته به JUCE (`AD-09`).
-- [ ] نهایی کردن نوع پلاگین در FL Studio 26 (`Effect` با pass-through یا `Instrument`؛ `AD-14`).
-- [ ] انتخاب و pin کردن نسخه JUCE، `Signalsmith Stretch` و فریم‌ورک تست (`Catch2` یا `doctest`).
-- [ ] ساخت اسکلت حداقلی CMake + JUCE VST3 (با audio pass-through و نام محصول `RiseIt`).
-- [ ] راه‌اندازی **GitHub Actions workflow (`windows-latest` + MSVC)** با trigger هدفمند/دستی (برای مدیریت سهمیه دقیقه‌های ریپوی Private) جهت تولید artifact `.vst3` ویندوز (`AD-13`).
-- [ ] spike **drag-out** روی سیستم ویندوز و **FL Studio 26** کاربر: درگ **یک WAV ثابت** و **درگ هم‌زمان چند WAV (batch drag)** به Playlist (`AD-17`).
-- [ ] spike **drag-in** از Windows Explorer.
-- [ ] ثبت نتیجه spike و تصمیم fallback (`Reveal in Explorer` و drag تکی از batch) در صورت نیاز.
+- [x] ثبت تصمیم‌های کلیدی کاربر: نام `RiseIt`، میزبان `FL Studio 26`، سیستم `Windows 11 x64`، و حضور `Batch Variation` در v1.
+- [x] انتخاب و pin کردن نسخه JUCE (`9.0.6`)، `Signalsmith Stretch` (`1.4.0`)، `Signalsmith Linear` (`0.6.4`) و فریم‌ورک تست (`doctest v2.5.3`) (`AD-18`).
+- [x] ساخت اسکلت حداقلی CMake + JUCE VST3 (Effect با audio pass-through و نام محصول `RiseIt`؛ `AD-14`).
+- [x] راه‌اندازی **GitHub Actions workflow (`windows-latest` + MSVC `/MT` + `pluginval v1.0.4` سطح ۵)** و build موفق artifact `.vst3` (Run `#47803432623`).
+- [x] spike **drag-out** روی **Windows 11 + FL Studio 26** کاربر (تکی و batch) — تأییدشده توسط کاربر.
+- [x] spike **drag-in** از Windows Explorer و `Browse...` — تأییدشده توسط کاربر.
+- [x] ثبت گزارش نهایی و تصمیم‌ها در [reports/phase-0.md](reports/phase-0.md).
 
 خروجی:
 - ریپوی `Private` با docs، اسکلت CMake/VST3 و workflow ساخت ویندوز.
