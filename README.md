@@ -3,7 +3,7 @@
 > **نام محصول:** **RiseIt** (ریپو: `Rise-it-Plugin` — نهایی‌شده، رک. `AD-16`)  
 > **ریپو:** `https://github.com/Suushian/Rise-it-Plugin`  
 > **سیستم و میزبان هدف:** **Windows 11 x64** + **FL Studio 26**  
-> **وضعیت:** **فاز ۰، فاز ۱ و فاز ۲ تکمیل‌شده (`PASS`) — آماده شروع فاز ۳ (کاربردی‌سازی موزیکال و presetها)**. VST3 کامل با `riseit_dsp`، state باینری FLAC، `SettingsManager`، Preview، تست‌های واحد (`22/22`, `8897/8897` assertion)، `pluginval v1.0.4` سطح ۵ و تست واقعی در FL Studio 26 پاس شده‌اند.
+> **وضعیت:** **فاز ۰، فاز ۱، فاز ۲ و فاز ۳ تکمیل‌شده (`PASS`) — در حال شروع فاز ۴ (صیقل UI/UX مینیمال و حرفه‌ای)**. تمام لاین‌های DSP (`Stretch/Tape`, `Stutter`, `Filter`, `Noise`, `Space`, `Width`, `Safety`)، ۱۲ preset کارخانه‌ای + preset کاربر، Batch `1x/3x/5x`، تست‌های واحد (`29/29`, `9495/9495` assertion)، ماتریس ۳۰ سناریویی (`30/30 PASS`)، `pluginval v1.0.4` سطح ۵ و تست واقعی در FL Studio 26 پاس شده‌اند.
 
 ## هدف محصول
 یک پلاگین **VST3** برای **FL Studio 26** (Windows x64) که از یک لوپ یا سمپل ورودی، Riser آماده‌ی استفاده (تکی یا **Batch Variation** با ۳/۵ واریاسیون) بسازد و خروجی WAV 24-bit را بتوان مستقیم به Playlist درگ کرد.
@@ -37,7 +37,8 @@
 | [docs/reports/phase-0.md](docs/reports/phase-0.md) | گزارش نهایی فاز ۰ (`PASS`) |
 | [docs/reports/phase-1.md](docs/reports/phase-1.md) | گزارش نهایی فاز ۱ (`PASS` — موتور DSP آفلاین و benchmark) |
 | [docs/reports/phase-2.md](docs/reports/phase-2.md) | گزارش نهایی فاز ۲ (`PASS` — اتصال VST3، FLAC state، Preview و تأیید FL Studio 26) |
+| [docs/reports/phase-3.md](docs/reports/phase-3.md) | گزارش نهایی فاز ۳ (`PASS` — Stutter/Noise/Space/Width، ۱۲ preset، ماتریس `30/30` و تأیید FL Studio 26) |
 
 ## اقدام بعدی
-1. شروع **فاز ۳** طبق [docs/05-roadmap.md](docs/05-roadmap.md): پیاده‌سازی `Stutter`، `Space` (reverb/delay)، `Width` (M/S + Side HPF `<120 Hz`)، `Noise layer`، حداقل **۱۰ preset** موزیکال و اجرای ماتریس ۳۰ سناریو (`≥ 27/30`).
-2. ثبت گزارش پایان فاز ۳ در `docs/reports/phase-3.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
+1. اجرای **فاز ۴** طبق [docs/05-roadmap.md](docs/05-roadmap.md) و [docs/04-ux-spec.md](docs/04-ux-spec.md): صیقل بصری، typography، waveform، drag affordance، keyboard navigation، tooltipهای انگلیسی، double-click reset، context menu، DPI scale (`100%–200%`) و بازبینی کامل همه ۷ state.
+2. ثبت گزارش پایان فاز ۴ در `docs/reports/phase-4.md` طبق [docs/08-report-template.md](docs/08-report-template.md).

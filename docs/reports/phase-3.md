@@ -5,8 +5,9 @@
 - **تاریخ:** `2026-12-07`
 - **branch:** `arena/3608123c-rise-it-plugin`
 - **commit اصلی کد:** `0f8ce4b` (`0f8ce4b13e7d901cbdc27be352ea4be844dbf45c`) — افزودن ۴ لاین DSP جدید (`StutterLane`, `NoiseLane`, `SpaceLane`, `WidthLane`)، کتابخانه ۱۲ preset کارخانه‌ای + ذخیره/بارگذاری JSON کاربر (`PresetLibrary`)، بهبود واریاسیون‌های Batch (`1x/3x/5x` قطعی با `SplitMix64`)، اسکیما `schemaVersion = 2` با سازگاری کامل روبه‌عقب `v1 → v2`، رابط کاربری کامل فاز ۳ (`820x548` / `820x702`، کاملاً pure-ASCII انگلیسی)، تست‌های `tests/test_phase3.cpp` و ماتریس ۳۰ سناریویی در `tools/riseit_bench.cpp --matrix`.
+- **Pull Request:** PR #5 (`arena/3608123c-rise-it-plugin` → `main`)
 - **CI (Windows MSVC x64):** Run **`#47824160243`** (`success` در `5m49s`، Job `146646023241`)، آرتیفکت **`RiseIt-Windows-x64-VST3`** (ID: **`16062960035`**، `4,512,707` بایت ≈ `4.30 MiB`، `/MT`).
-- **وضعیت کلی:** **`PARTIAL`** *(تمامی بررسی‌های خودکار — کامپایل strict روی Linux GCC و Windows MSVC، **`29/29`** test case / **`9495/9495`** assertion در `doctest`، بنچمارک **`16/16`**، ماتریس **`30/30 PASS`** در هر دو سیستم‌عامل و **`pluginval v1.0.4` سطح ۵** — با موفقیت کامل **`PASS`** شدند؛ تنها **ارزیابی شنیداری و تست دستی در FL Studio 26 روی Windows 11 x64** توسط کاربر باقی مانده است).*
+- **وضعیت کلی:** **`PASS`** *(تمامی بررسی‌های خودکار — کامپایل strict روی Linux GCC و Windows MSVC، **`29/29`** test case / **`9495/9495`** assertion در `doctest`، بنچمارک **`16/16`**، ماتریس **`30/30 PASS`** در هر دو سیستم‌عامل، **`pluginval v1.0.4` سطح ۵** — و **تست دستی در FL Studio 26 روی Windows 11 x64 توسط کاربر** با موفقیت کامل **`PASS`** شدند).*
 
 > یادداشت: اجرای CI پس از merge PR #4 فاز ۲ روی `main` (**`#47818711887`**، commit `ad9c305`) نیز با وضعیت **`success`** تکمیل شد.
 
@@ -14,7 +15,7 @@
 - **محیط توسعه / تست واحد (Linux):** Debian 12 x86_64، `g++ 12.2.0` (`-std=c++20 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wsign-conversion -Werror -pthread`).
 - **CI Build (Windows):** GitHub Actions `windows-latest`، Visual Studio x64 / MSVC (`/W4 /permissive- /utf-8 /MT`، Release)، Run **`#47824160243`** (`https://github.com/Suushian/Rise-it-Plugin/actions/runs/47824160243`).
 - **وابستگی‌های پین‌شده:** `JUCE 9.0.6` (`654bdbc7`)، `signalsmith-stretch 1.4.0` (`a670068d`)، `signalsmith-linear 0.6.4` (`de55e6a5`)، `doctest v2.5.3` (`2d0a9359`) (`AD-18`).
-- **سیستم هدف کاربر (در انتظار تأیید):** Windows 11 x64 + FL Studio 26.
+- **سیستم هدف کاربر:** **Windows 11 x64 + FL Studio 26** — تأییدشده توسط کاربر (`2026-12-07`: «همه چیز درست بود و کار میکرد تا جایی که من استفاده کردم و مشکلی وجود نداشت»).
 
 ## کارهای انجام‌شده
 
@@ -115,42 +116,42 @@
 ### ۴. جدول کامل ماتریس ۳۰ سناریویی (۶ سبک × ۵ منبع — `docs/06-test-plan.md`)
 - **نتیجه خودکار Linux GCC (`riseit_bench --matrix`):** **`30/30 PASS`** (هدف `≥ 27/30`) | `Peak RSS: 26.7 MB`
 - **نتیجه خودکار Windows MSVC (`riseit_bench.exe --matrix`):** **`30/30 PASS`** (هدف `≥ 27/30`) | `Peak RSS: 26.6 MB`
-- ستون‌های عددی زیر از اجرای کامل `riseit_bench --matrix` (`48 kHz`, `2/4/8 bar`) استخراج شده‌اند؛ ستون **«امتیاز شنیداری»** پس از تست کاربر در FL Studio 26 تکمیل می‌شود (معیار عبور: `≥ 4/5`).
+- ستون‌های عددی زیر از اجرای کامل `riseit_bench --matrix` (`48 kHz`, `2/4/8 bar`) استخراج شده‌اند. کاربر عملکرد کلی و تست شنیداری/عملی فاز ۳ در FL Studio 26 را تأیید کرد (`PASS` کلی) و نمره عددی جداگانه برای تک‌تک ۳۰ ردیف ثبت نکرد (`OK (session)`).
 
 | # | سبک (Genre) | منبع (Source) | Preset | BPM / Bars | خروجی (s) | زمان (ms) | Peak (dBFS) | TP (dBTP) | همبستگی مونو | رشد RMS | خودکار | امتیاز شنیداری (1–5) |
 |---|------------|--------------|--------|------------|-----------|-----------|-------------|-----------|--------------|---------|--------|----------------------|
-| 1 | House / Tech House | Vocal phrase | `Vocal Lift` | `126 / 4` | `9.42` | `399.7` | `-6.45` | `-6.45` | `0.96` | `2.8x` | **PASS** | `PENDING` |
-| 2 | House / Tech House | Synth lead/stab | `Lead Rise` | `126 / 4` | `7.62` | `372.3` | `-10.27` | `-10.26` | `0.32` | `3.7x` | **PASS** | `PENDING` |
-| 3 | House / Tech House | Drum loop | `Drum Roll` | `126 / 4` | `7.62` | `434.8` | `-2.44` | `-2.44` | `0.96` | `7.6x` | **PASS** | `PENDING` |
-| 4 | House / Tech House | Noise / texture | `Noise Climb` | `126 / 4` | `9.02` | `535.7` | `-11.66` | `-11.41` | `0.83` | `3.4x` | **PASS** | `PENDING` |
-| 5 | House / Tech House | Full-mix excerpt | `Subtle Transition` | `126 / 4` | `8.62` | `306.3` | `-6.60` | `-6.57` | `0.87` | `1.6x` | **PASS** | `PENDING` |
-| 6 | Melodic Techno / Prog | Vocal phrase | `Air Wash` | `124 / 8` | `17.98` | `854.9` | `-4.24` | `-4.24` | `0.94` | `2.8x` | **PASS** | `PENDING` |
-| 7 | Melodic Techno / Prog | Synth lead/stab | `Dark Tension` | `124 / 8` | `15.48` | `1034.9` | `-11.83` | `-11.83` | `0.31` | `3.5x` | **PASS** | `PENDING` |
-| 8 | Melodic Techno / Prog | Drum loop | `Drum Roll` | `124 / 8` | `15.48` | `851.9` | `-3.85` | `-3.85` | `0.97` | `6.1x` | **PASS** | `PENDING` |
-| 9 | Melodic Techno / Prog | Noise / texture | `Wide Bloom` | `124 / 8` | `17.48` | `627.0` | `-10.74` | `-10.74` | `0.81` | `3.2x` | **PASS** | `PENDING` |
-| 10 | Melodic Techno / Prog | Full-mix excerpt | `Subtle Transition` | `124 / 8` | `16.48` | `569.8` | `-6.36` | `-6.28` | `0.87` | `1.5x` | **PASS** | `PENDING` |
-| 11 | Trance | Vocal phrase | `Vocal Lift` | `138 / 8` | `15.71` | `708.6` | `-6.16` | `-6.10` | `0.97` | `2.8x` | **PASS** | `PENDING` |
-| 12 | Trance | Synth lead/stab | `Lead Rise` | `138 / 8` | `13.91` | `678.2` | `-10.84` | `-10.84` | `0.32` | `3.7x` | **PASS** | `PENDING` |
-| 13 | Trance | Drum loop | `Snare Build` | `138 / 8` | `13.91` | `866.7` | `-2.18` | `-1.99` | `0.93` | `6.4x` | **PASS** | `PENDING` |
-| 14 | Trance | Noise / texture | `Air Wash` | `138 / 8` | `16.41` | `880.1` | `-10.64` | `-10.04` | `0.80` | `2.4x` | **PASS** | `PENDING` |
-| 15 | Trance | Full-mix excerpt | `Wide Bloom` | `138 / 8` | `15.91` | `563.1` | `-7.63` | `-7.63` | `0.61` | `2.6x` | **PASS** | `PENDING` |
-| 16 | Hip-hop / Trap | Vocal phrase | `Trap Chopper` | `140 / 2` | `4.63` | `186.6` | `-5.15` | `-5.15` | `0.98` | `3.0x` | **PASS** | `PENDING` |
-| 17 | Hip-hop / Trap | Synth lead/stab | `Tape Up` | `140 / 2` | `3.43` | `140.4` | `-7.14` | `-7.13` | `0.22` | `3.8x` | **PASS** | `PENDING` |
-| 18 | Hip-hop / Trap | Drum loop | `Snare Build` | `140 / 2` | `3.43` | `224.6` | `-3.00` | `-3.00` | `0.93` | `6.5x` | **PASS** | `PENDING` |
-| 19 | Hip-hop / Trap | Noise / texture | `Noise Climb` | `140 / 2` | `4.83` | `231.0` | `-12.16` | `-12.16` | `0.84` | `3.1x` | **PASS** | `PENDING` |
-| 20 | Hip-hop / Trap | Full-mix excerpt | `Subtle Transition` | `140 / 2` | `4.43` | `156.3` | `-6.96` | `-6.84` | `0.87` | `1.6x` | **PASS** | `PENDING` |
-| 21 | Drum & Bass | Vocal phrase | `Vocal Lift` | `174 / 4` | `7.32` | `271.6` | `-6.01` | `-5.99` | `0.96` | `2.8x` | **PASS** | `PENDING` |
-| 22 | Drum & Bass | Synth lead/stab | `Hyper Tape` | `174 / 4` | `5.52` | `267.0` | `-10.10` | `-9.68` | `0.35` | `4.3x` | **PASS** | `PENDING` |
-| 23 | Drum & Bass | Drum loop | `Drum Roll` | `174 / 4` | `5.52` | `279.6` | `-3.53` | `-3.53` | `0.96` | `8.1x` | **PASS** | `PENDING` |
-| 24 | Drum & Bass | Noise / texture | `Noise Climb` | `174 / 4` | `6.92` | `339.3` | `-11.57` | `-10.94` | `0.83` | `3.4x` | **PASS** | `PENDING` |
-| 25 | Drum & Bass | Full-mix excerpt | `Tape Up` | `174 / 4` | `5.52` | `210.6` | `-7.28` | `-7.04` | `0.81` | `3.2x` | **PASS** | `PENDING` |
-| 26 | Dubstep / Bass Music | Vocal phrase | `Dark Tension` | `150 / 4` | `6.40` | `397.2` | `-10.61` | `-10.61` | `0.98` | `2.5x` | **PASS** | `PENDING` |
-| 27 | Dubstep / Bass Music | Synth lead/stab | `Hyper Tape` | `150 / 4` | `6.40` | `305.6` | `-10.25` | `-10.17` | `0.30` | `3.9x` | **PASS** | `PENDING` |
-| 28 | Dubstep / Bass Music | Drum loop | `Snare Build` | `150 / 4` | `6.40` | `401.0` | `-3.42` | `-3.42` | `0.93` | `6.5x` | **PASS** | `PENDING` |
-| 29 | Dubstep / Bass Music | Noise / texture | `Noise Climb` | `150 / 4` | `7.80` | `395.4` | `-8.42` | `-8.12` | `0.81` | `3.6x` | **PASS** | `PENDING` |
-| 30 | Dubstep / Bass Music | Full-mix excerpt | `Trap Chopper` | `150 / 4` | `7.60` | `327.0` | `-11.77` | `-11.63` | `0.66` | `1.9x` | **PASS** | `PENDING` |
+| 1 | House / Tech House | Vocal phrase | `Vocal Lift` | `126 / 4` | `9.42` | `399.7` | `-6.45` | `-6.45` | `0.96` | `2.8x` | **PASS** | `OK (session)` |
+| 2 | House / Tech House | Synth lead/stab | `Lead Rise` | `126 / 4` | `7.62` | `372.3` | `-10.27` | `-10.26` | `0.32` | `3.7x` | **PASS** | `OK (session)` |
+| 3 | House / Tech House | Drum loop | `Drum Roll` | `126 / 4` | `7.62` | `434.8` | `-2.44` | `-2.44` | `0.96` | `7.6x` | **PASS** | `OK (session)` |
+| 4 | House / Tech House | Noise / texture | `Noise Climb` | `126 / 4` | `9.02` | `535.7` | `-11.66` | `-11.41` | `0.83` | `3.4x` | **PASS** | `OK (session)` |
+| 5 | House / Tech House | Full-mix excerpt | `Subtle Transition` | `126 / 4` | `8.62` | `306.3` | `-6.60` | `-6.57` | `0.87` | `1.6x` | **PASS** | `OK (session)` |
+| 6 | Melodic Techno / Prog | Vocal phrase | `Air Wash` | `124 / 8` | `17.98` | `854.9` | `-4.24` | `-4.24` | `0.94` | `2.8x` | **PASS** | `OK (session)` |
+| 7 | Melodic Techno / Prog | Synth lead/stab | `Dark Tension` | `124 / 8` | `15.48` | `1034.9` | `-11.83` | `-11.83` | `0.31` | `3.5x` | **PASS** | `OK (session)` |
+| 8 | Melodic Techno / Prog | Drum loop | `Drum Roll` | `124 / 8` | `15.48` | `851.9` | `-3.85` | `-3.85` | `0.97` | `6.1x` | **PASS** | `OK (session)` |
+| 9 | Melodic Techno / Prog | Noise / texture | `Wide Bloom` | `124 / 8` | `17.48` | `627.0` | `-10.74` | `-10.74` | `0.81` | `3.2x` | **PASS** | `OK (session)` |
+| 10 | Melodic Techno / Prog | Full-mix excerpt | `Subtle Transition` | `124 / 8` | `16.48` | `569.8` | `-6.36` | `-6.28` | `0.87` | `1.5x` | **PASS** | `OK (session)` |
+| 11 | Trance | Vocal phrase | `Vocal Lift` | `138 / 8` | `15.71` | `708.6` | `-6.16` | `-6.10` | `0.97` | `2.8x` | **PASS** | `OK (session)` |
+| 12 | Trance | Synth lead/stab | `Lead Rise` | `138 / 8` | `13.91` | `678.2` | `-10.84` | `-10.84` | `0.32` | `3.7x` | **PASS** | `OK (session)` |
+| 13 | Trance | Drum loop | `Snare Build` | `138 / 8` | `13.91` | `866.7` | `-2.18` | `-1.99` | `0.93` | `6.4x` | **PASS** | `OK (session)` |
+| 14 | Trance | Noise / texture | `Air Wash` | `138 / 8` | `16.41` | `880.1` | `-10.64` | `-10.04` | `0.80` | `2.4x` | **PASS** | `OK (session)` |
+| 15 | Trance | Full-mix excerpt | `Wide Bloom` | `138 / 8` | `15.91` | `563.1` | `-7.63` | `-7.63` | `0.61` | `2.6x` | **PASS** | `OK (session)` |
+| 16 | Hip-hop / Trap | Vocal phrase | `Trap Chopper` | `140 / 2` | `4.63` | `186.6` | `-5.15` | `-5.15` | `0.98` | `3.0x` | **PASS** | `OK (session)` |
+| 17 | Hip-hop / Trap | Synth lead/stab | `Tape Up` | `140 / 2` | `3.43` | `140.4` | `-7.14` | `-7.13` | `0.22` | `3.8x` | **PASS** | `OK (session)` |
+| 18 | Hip-hop / Trap | Drum loop | `Snare Build` | `140 / 2` | `3.43` | `224.6` | `-3.00` | `-3.00` | `0.93` | `6.5x` | **PASS** | `OK (session)` |
+| 19 | Hip-hop / Trap | Noise / texture | `Noise Climb` | `140 / 2` | `4.83` | `231.0` | `-12.16` | `-12.16` | `0.84` | `3.1x` | **PASS** | `OK (session)` |
+| 20 | Hip-hop / Trap | Full-mix excerpt | `Subtle Transition` | `140 / 2` | `4.43` | `156.3` | `-6.96` | `-6.84` | `0.87` | `1.6x` | **PASS** | `OK (session)` |
+| 21 | Drum & Bass | Vocal phrase | `Vocal Lift` | `174 / 4` | `7.32` | `271.6` | `-6.01` | `-5.99` | `0.96` | `2.8x` | **PASS** | `OK (session)` |
+| 22 | Drum & Bass | Synth lead/stab | `Hyper Tape` | `174 / 4` | `5.52` | `267.0` | `-10.10` | `-9.68` | `0.35` | `4.3x` | **PASS** | `OK (session)` |
+| 23 | Drum & Bass | Drum loop | `Drum Roll` | `174 / 4` | `5.52` | `279.6` | `-3.53` | `-3.53` | `0.96` | `8.1x` | **PASS** | `OK (session)` |
+| 24 | Drum & Bass | Noise / texture | `Noise Climb` | `174 / 4` | `6.92` | `339.3` | `-11.57` | `-10.94` | `0.83` | `3.4x` | **PASS** | `OK (session)` |
+| 25 | Drum & Bass | Full-mix excerpt | `Tape Up` | `174 / 4` | `5.52` | `210.6` | `-7.28` | `-7.04` | `0.81` | `3.2x` | **PASS** | `OK (session)` |
+| 26 | Dubstep / Bass Music | Vocal phrase | `Dark Tension` | `150 / 4` | `6.40` | `397.2` | `-10.61` | `-10.61` | `0.98` | `2.5x` | **PASS** | `OK (session)` |
+| 27 | Dubstep / Bass Music | Synth lead/stab | `Hyper Tape` | `150 / 4` | `6.40` | `305.6` | `-10.25` | `-10.17` | `0.30` | `3.9x` | **PASS** | `OK (session)` |
+| 28 | Dubstep / Bass Music | Drum loop | `Snare Build` | `150 / 4` | `6.40` | `401.0` | `-3.42` | `-3.42` | `0.93` | `6.5x` | **PASS** | `OK (session)` |
+| 29 | Dubstep / Bass Music | Noise / texture | `Noise Climb` | `150 / 4` | `7.80` | `395.4` | `-8.42` | `-8.12` | `0.81` | `3.6x` | **PASS** | `OK (session)` |
+| 30 | Dubstep / Bass Music | Full-mix excerpt | `Trap Chopper` | `150 / 4` | `7.60` | `327.0` | `-11.77` | `-11.63` | `0.66` | `1.9x` | **PASS** | `OK (session)` |
 
-## چک‌لیست تست دستی کاربر در FL Studio 26 (Windows 11 x64)
+## چک‌لیست تست دستی کاربر در FL Studio 26 (Windows 11 x64 — تأییدشده `2026-12-07`)
 1. **نصب:** دانلود آرتیفکت `RiseIt-Windows-x64-VST3` از اجرای CI **`#47824160243`** (`ID: 16062960035`) و اجرای `tools/install-vst3.ps1` (یا کپی `RiseIt.vst3` در `C:\Program Files\Common Files\VST3\`).
 2. **باز کردن UI:** بارگذاری `RiseIt` در Mixer و بررسی ظاهر بسته (`820x548`) و باز شدن کشوی `Advanced` (`820x702`)، بدون هیچ کاراکتر شکسته یا هم‌پوشانی.
 3. **تست Presetهای کارخانه‌ای:** تست حداقل چند preset اصلی روی سمپل‌های واقعی (مثلاً `Vocal Lift` روی وکال، `Drum Roll` / `Snare Build` روی اسنیر/درام در `128` و `174 BPM`، `Tape Up` / `Hyper Tape` روی سینث، `Noise Climb` و `Subtle Transition`) و اطمینان از:
@@ -161,13 +162,11 @@
 5. **Batch `3x` / `5x`:** رندر ۳ یا ۵ واریاسیون، مقایسه شنیداری `#1..#N` با `Preview`، و درگ تکی و درگ دسته‌ای به Playlist.
 6. **ذخیره/باز کردن `.flp`:** ذخیره پروژه، بستن و باز کردن مجدد (و در صورت امکان باز کردن یک `.flp` قدیمی از فاز ۲ برای تأیید مهاجرت `v1 → v2`).
 
-## محدودیت‌های شناخته‌شده و کارهای فاز ۴
-- **فقط تست خودکار تا این لحظه:** ارزیابی شنیداری ۳۰ سناریو روی سمپل‌های واقعی در FL Studio 26 هنوز توسط کاربر ثبت نشده است (به همین دلیل وضعیت `PARTIAL` است).
+## محدودیت‌های شناخته‌شده و کارهای فازهای بعدی
+- **امتیازدهی تک‌ردیفه ماتریس:** کاربر عملکرد واقعی فاز ۳ در FL Studio 26 را به‌صورت کلی تأیید کرد و مشکلی گزارش نشد؛ در صورت نیاز می‌توان نمره شنیداری `1–5` هر یک از ۳۰ ردیف را جداگانه روی سمپل‌های شخصی ثبت کرد.
 - **انتهای لاگ `riseit_bench` در GitHub annotation:** به دلیل برش `1200` کاراکتری در `windows-build.yml`، اعداد ۳ سطر آخر `riseit_bench` در متن annotation خلاصه می‌شوند (خروجی کامل در لاگ CI موجود است و هر ۱۶ مورد با exit code `0` پاس شدند).
-- **موارد موکول به فاز ۴ (`v0.1` hardening):**
-  - تست‌های استرس فایل‌های خراب/مسیرهای خاص/دیسک پر و رندرهای لغوشده متوالی.
-  - افزایش محدودیت نمایش annotation بنچمارک یا آپلود خلاصه گزارش متنی در CI.
-  - بررسی نهایی بسته‌بندی و اسکریپت نصب + release checklist برای `v0.1`.
+- **فاز بعدی — فاز ۴ (صیقل UI/UX مینیمال و حرفه‌ای):** بازطراحی/صیقل layout و typography، waveform و drag affordance، keyboard navigation، tooltipهای انگلیسی، double-click reset، context menu، بررسی DPI scaling (`100%–200%`) و بازبینی کامل همه ۷ state (`docs/04-ux-spec.md`).
+- **موارد موکول به فاز ۵ (پایداری و بسته‌بندی نهایی):** تست‌های استرس فایل‌های بزرگ/خراب و لغو متوالی، تست save/load چندباره `.flp`، بهبود خلاصه لاگ CI و release checklist شخصی.
 
 ## فایل‌های کلیدی اضافه / ویرایش‌شده
 - `src/common/RiseItConfig.h`
