@@ -1,0 +1,97 @@
+name: Windows x64 VST3 Build
+
+# Path-filtered triggers + manual dispatch to conserve Windows runner minutes
+# on a Private repository (Windows runners use a 2x minute multiplier — AD-13).
+on:
+  push:
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "src/**"
+      - "tests/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "src/**"
+      - "tests/**"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+    inputs:
+      build_standalone:
+        description: "Also build Standalone .exe alongside VST3"
+        type: boolean
+        default: false
+
+concurrency:
+  group: windows-vst3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build RiseIt VST3 (MSVC x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache FetchContent downloaded sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/_deps
+            !build/_deps/*-build
+          key: riseit-${{ runner.os }}-deps-v1-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      - name: Configure CMake (Visual Studio x64)
+        shell: pwsh
+        run: |
+          $standalone = if ("${{ inputs.build_standalone }}" -eq "true") { "ON" } else { "OFF" }
+          cmake -S . -B build -A x64 `
+            -DRISEIT_BUILD_PLUGIN=ON `
+            -DRISEIT_BUILD_STANDALONE=$standalone `
+            -DRISEIT_BUILD_TESTS=ON `
+            -DRISEIT_FETCH_SIGNALSMITH=ON `
+            -DRISEIT_COPY_PLUGIN_AFTER_BUILD=OFF
+
+      - name: Build VST3 and Unit Tests (Release)
+        shell: pwsh
+        run: |
+          $targets = @("RiseIt_VST3", "riseit_tests")
+          if ("${{ inputs.build_standalone }}" -eq "true") {
+            $targets += "RiseIt_Standalone"
+          }
+          cmake --build build --config Release --target $targets --parallel
+
+      - name: Run Unit Tests (doctest)
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Stage VST3 artifact package
+        shell: pwsh
+        run: |
+          $stage = "dist/RiseIt-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $vst3 = "build/RiseIt_artefacts/Release/VST3/RiseIt.vst3"
+          if (-not (Test-Path $vst3)) {
+            throw "Expected VST3 bundle not found at: $vst3"
+          }
+          Copy-Item -Recurse -Force $vst3 "$stage/RiseIt.vst3"
+          Copy-Item -Force "tools/install-vst3.ps1" "$stage/install-vst3.ps1"
+          if ("${{ inputs.build_standalone }}" -eq "true") {
+            $exe = "build/RiseIt_artefacts/Release/Standalone/RiseIt.exe"
+            if (Test-Path $exe) {
+              Copy-Item -Force $exe "$stage/RiseIt.exe"
+            }
+          }
+          Get-ChildItem -Recurse $stage | Select-Object FullName, Length
+
+      - name: Upload RiseIt VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiseIt-Windows-x64-VST3
+          path: dist/RiseIt-Windows-x64
+          retention-days: 30

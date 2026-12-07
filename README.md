@@ -32,7 +32,8 @@
 | [docs/07-repo-workflow.md](docs/07-repo-workflow.md) | وضعیت ریپو، استراتژی branch، قرارداد commit، CI و گزارش‌ها |
 | [docs/08-report-template.md](docs/08-report-template.md) | قالب گزارش پایان هر فاز (`docs/reports/phase-X.md`) |
 | [docs/09-open-questions.md](docs/09-open-questions.md) | سؤال‌های باز، موارد مشخص‌شده و فرض‌های موقت |
-| [docs/decisions.md](docs/decisions.md) | تصمیم‌های معماری ثبت‌شده (`AD-01` تا `AD-17`) |
+| [docs/decisions.md](docs/decisions.md) | تصمیم‌های معماری ثبت‌شده (`AD-01` تا `AD-18`) |
+| [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی فاز ۰ |
 
 ## اقدام بعدی
 1. تغییر وضعیت ریپو در GitHub از `Public` به `Private` پیش از commit کد JUCE (و بررسی چند فرض باقی‌مانده در [docs/09-open-questions.md](docs/09-open-questions.md)).

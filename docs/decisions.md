@@ -67,3 +67,11 @@
 ## AD-17: حضور Batch Variation و Batch Drag در نسخه اول (v1)
 - **تصمیم:** قابلیت تولید `3` یا `5` واریاسیون deterministic (`FR-22`) و درگ هم‌زمان آن‌ها به Playlist (`FR-36`) در دامنه قطعی v1 (فاز ۳) قرار گرفت و تست multi-file drag به spike فاز ۰ روی **FL Studio 26** اضافه شد.
 - **دلیل:** درخواست صریح کاربر؛ با fallback رسمی انتخاب/درگ تکی از لیست واریاسیون‌ها + `Reveal in Explorer` در صورتی که FL Studio 26 درگ هم‌زمان چند WAV را نپذیرد.
+
+## AD-18: انتخاب `doctest` و پین کردن نسخه‌های Dependency فاز ۰
+- **تصمیم:** برای تست واحد، **`doctest v2.5.3`** (MIT) به‌جای `Catch2` انتخاب شد، و تمام وابستگی‌ها در `cmake/Dependencies.cmake` با URL آرشیو **commit SHA تغییرناپذیر** پین شدند:
+  - `JUCE 9.0.6` (`654bdbc7a9db0dae90849b44abe91f339e9f0768`)
+  - `signalsmith-stretch 1.4.0` (`a670068d9aeb64913331d5cc29337b19a457a7df`)
+  - `signalsmith-linear 0.6.4` (`de55e6a50ffcf6f8f43f649692d94691c7025151`)
+  - `doctest v2.5.3` (`2d0a9359a60c51affe2a9bebb1be1dca47868151`)
+- **دلیل:** `doctest` تک‌هدر (single-header)، سبک و بسیار سریع در کامپایل روی MSVC و GCC است (کاهش مصرف دقیقه‌های CI ویندوز در ریپوی Private). دانلود آرشیو commit SHA نیز سریع‌تر و تکرارپذیرتر از `git clone` روی تگ‌های قابل‌جابه‌جایی است.

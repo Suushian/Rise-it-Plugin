@@ -1,0 +1,42 @@
+# Build directories & artifacts
+build/
+out/
+dist/
+cmake-build-*/
+CMakeUserPresets.json
+*.vst3/
+*.vst3
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.obj
+*.o
+*.a
+*.so
+*.dylib
+
+# CMake FetchContent local overrides
+_deps/
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+.cache/
+*.sln
+*.vcxproj*
+*.user
+*.suo
+compile_commands.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local test exports / private user samples (never commit copyrighted audio)
+*.tmp.*
+local_samples/
+exports/
