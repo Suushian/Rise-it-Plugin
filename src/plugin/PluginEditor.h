@@ -341,8 +341,11 @@ private:
     // phase-locked directly before Direct2D presentation). Reset first in dtor.
     std::unique_ptr<juce::VBlankAttachment> vblankAttachment_;
 
-    // Tooltip window kept last in z-order
+    // Tooltip window kept last in z-order (transparent rounded obsidian glass + VBlank fade-in)
     std::unique_ptr<juce::TooltipWindow> tooltipWindow_;
+    bool wasTooltipVisible_ = false;
+    float tooltipFadeAnim_ = 0.0f;
+    juce::Rectangle<int> lastTooltipBounds_;
 
     // Cached layout rectangles for paint()
     juce::Rectangle<int> headerRect_;

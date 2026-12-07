@@ -451,9 +451,9 @@ void AnimatedActionButton::paintButton(juce::Graphics& g,
     const auto ink = enabled ? textColour_ : colours::textDim;
     const auto text = getButtonText();
     const auto font = heroFilled_ ? makeDisplayFont(13.2f, 0.02f) : makeMediumFont(12.0f);
-    const float textW = std::ceil(juce::TextLayout::getStringWidth(font, text));
+    const float textW = text.isNotEmpty() ? std::ceil(juce::TextLayout::getStringWidth(font, text)) : 0.0f;
     const float iconSize = iconFn_ ? (heroFilled_ ? 14.5f : 12.5f) : 0.0f;
-    const float gap = iconFn_ ? 7.5f : 0.0f;
+    const float gap = (iconFn_ && text.isNotEmpty()) ? 7.5f : 0.0f;
     const float totalW = iconSize + gap + textW;
 
     if (subtitle_.isNotEmpty() && bounds.getHeight() >= 38.0f)

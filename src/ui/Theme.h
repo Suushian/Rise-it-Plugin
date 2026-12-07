@@ -293,6 +293,17 @@ inline float drawTagChip(juce::Graphics& g,
     return w;
 }
 
+inline float measureKeycapBadgeWidth(const juce::String& keyText,
+                                     const juce::String& descText,
+                                     bool includeTrailingGap = true)
+{
+    const auto kFont = makeMonoFont(9.0f);
+    const auto dFont = makeFont(9.8f, false);
+    const float kw = std::max(18.0f, std::ceil(juce::TextLayout::getStringWidth(kFont, keyText)) + 10.0f);
+    const float dw = std::ceil(juce::TextLayout::getStringWidth(dFont, descText));
+    return kw + 5.0f + dw + 2.0f + (includeTrailingGap ? 12.0f : 0.0f);
+}
+
 inline float drawKeycapBadge(juce::Graphics& g,
                              float x,
                              float cy,
@@ -939,6 +950,229 @@ public:
     {
         label.setBounds(8, 1, juce::jmax(1, box.getWidth() - 24), juce::jmax(1, box.getHeight() - 2));
         label.setFont(getComboBoxFont(box));
+    }
+
+    // Rounded recessed obsidian glass TextEditor (matches capsules & cards across RiseIt).
+    void fillTextEditorBackground(juce::Graphics& g,
+                                  int width,
+                                  int height,
+                                  juce::TextEditor& textEditor) override
+    {
+        const auto r = juce::Rectangle<float>(0.0f, 0.0f,
+                                              static_cast<float>(width),
+                                              static_cast<float>(height)).reduced(0.75f);
+        const float rad = std::min(7.5f, r.getHeight() * 0.36f);
+        const auto base = textEditor.findColour(juce::TextEditor::backgroundColourId);
+        juce::ColourGradient bgGrad(base.darker(0.08f), r.getX(), r.getY(),
+                                    base.brighter(0.04f), r.getX(), r.getBottom(), false);
+        g.setGradientFill(bgGrad);
+        g.fillRoundedRectangle(r, rad);
+    }
+
+    void drawTextEditorOutline(juce::Graphics& g,
+                               int width,
+                               int height,
+                               juce::TextEditor& textEditor) override
+    {
+        if (!textEditor.isEnabled())
+            return;
+
+        const auto r = juce::Rectangle<float>(0.0f, 0.0f,
+                                              static_cast<float>(width),
+                                              static_cast<float>(height)).reduced(0.75f);
+        const float rad = std::min(7.5f, r.getHeight() * 0.36f);
+        const bool focused = textEditor.hasKeyboardFocus(true) && !textEditor.isReadOnly();
+        const bool hovered = textEditor.isMouseOver();
+
+        if (focused)
+        {
+            g.setColour(colours::accent.withAlpha(0.16f));
+            g.drawRoundedRectangle(r.expanded(0.6f), rad + 0.6f, 2.2f);
+            g.setColour(textEditor.findColour(juce::TextEditor::focusedOutlineColourId));
+            g.drawRoundedRectangle(r, rad, 1.15f);
+        }
+        else
+        {
+            const auto rim = hovered
+                                 ? colours::borderLight.withAlpha(0.78f)
+                                 : textEditor.findColour(juce::TextEditor::outlineColourId);
+            g.setColour(rim);
+            g.drawRoundedRectangle(r, rad, 0.85f);
+        }
+    }
+
+    // Harmonized midnight obsidian-sapphire PopupMenu panel (replaces JUCE V3 bright square outline).
+    void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override
+    {
+        const auto full = juce::Rectangle<float>(0.0f, 0.0f,
+                                                 static_cast<float>(width),
+                                                 static_cast<float>(height));
+        juce::ColourGradient grad(juce::Colour(0xff13192a), full.getX(), full.getY(),
+                                  juce::Colour(0xff090d17), full.getX(), full.getBottom(), false);
+        grad.addColour(0.45, juce::Colour(0xff0e1321));
+        g.setGradientFill(grad);
+        g.fillRect(full);
+
+        drawSpecularTopEdge(g, full.reduced(0.5f), 10.0f, 0.16f,
+                            colours::accentText.interpolatedWith(juce::Colours::white, 0.45f));
+
+        g.setColour(colours::borderLight.interpolatedWith(colours::accent, 0.20f).withAlpha(0.74f));
+        g.drawRect(full.reduced(0.5f), 1.0f);
+    }
+
+    // Luminous smoked-obsidian hover tooltip card (paired with TooltipWindow::setOpaque(false)
+    // and VBlank fade-in in PluginEditor so rounded glass & soft drop shadow blend cleanly).
+    static constexpr int kTipMarginX   = 10;
+    static constexpr int kTipMarginTop = 8;
+    static constexpr int kTipMarginBot = 14;
+
+    static juce::TextLayout buildTooltipLayout(const juce::String& rawText)
+    {
+        const auto trimmed = rawText.trim();
+        juce::String body = trimmed;
+        juce::String hint;
+
+        // Style trailing parenthesized shortcuts/hints in soft luminous cyan for crisp hierarchy.
+        const bool endsParen = trimmed.endsWithChar(')') || trimmed.endsWith(").");
+        if (endsParen)
+        {
+            const int openIdx = trimmed.lastIndexOfChar('(');
+            const int closeIdx = trimmed.lastIndexOfChar(')');
+            if (openIdx > 4 && closeIdx > openIdx + 2)
+            {
+                const auto candidateBody = trimmed.substring(0, openIdx).trimEnd();
+                const auto candidateHint = trimmed.substring(openIdx + 1, closeIdx).trim();
+                const bool looksLikeHint = candidateHint.containsIgnoreCase("shortcut")
+                                           || candidateHint.containsIgnoreCase("double-click")
+                                           || candidateHint.containsIgnoreCase("right-click")
+                                           || candidateHint.containsIgnoreCase("shift")
+                                           || candidateHint.containsIgnoreCase("ctrl+")
+                                           || candidateHint.containsIgnoreCase("esc")
+                                           || candidateHint.containsIgnoreCase("space")
+                                           || candidateHint.containsIgnoreCase("enter")
+                                           || candidateHint.containsIgnoreCase("keys ");
+                if (looksLikeHint && candidateBody.isNotEmpty())
+                {
+                    body = candidateBody;
+                    hint = candidateHint;
+                }
+            }
+        }
+
+        juce::AttributedString as;
+        as.setJustification(juce::Justification::centredLeft);
+        as.setWordWrap(juce::AttributedString::byWord);
+        as.setLineSpacing(2.6f);
+
+        as.append(body, makeMediumFont(11.15f), colours::textPrimary);
+        if (hint.isNotEmpty())
+        {
+            const bool separateLine = (body.length() + hint.length() > 46);
+            as.append(separateLine ? ("\n" + hint) : ("  " + hint),
+                      makeFont(10.05f, false),
+                      colours::accentText.withAlpha(0.86f));
+        }
+
+        juce::TextLayout tl;
+        tl.createLayoutWithBalancedLineLengths(as, 266.0f);
+        return tl;
+    }
+
+    juce::Rectangle<int> getTooltipBounds(const juce::String& tipText,
+                                          juce::Point<int> screenPos,
+                                          juce::Rectangle<int> parentArea) override
+    {
+        const auto tl = buildTooltipLayout(tipText);
+        const int cardW = std::max(56, static_cast<int>(std::ceil(tl.getWidth())) + 29);
+        const int cardH = std::max(28, static_cast<int>(std::ceil(tl.getHeight())) + 16);
+        const int totalW = cardW + kTipMarginX * 2;
+        const int totalH = cardH + kTipMarginTop + kTipMarginBot;
+
+        const bool placeLeft = (screenPos.x > parentArea.getX() + (parentArea.getWidth() * 62) / 100);
+        const bool placeAbove = (screenPos.y > parentArea.getY() + (parentArea.getHeight() * 62) / 100);
+
+        const int x = placeLeft ? (screenPos.x - cardW - 10 - kTipMarginX)
+                                : (screenPos.x + 14 - kTipMarginX);
+        const int y = placeAbove ? (screenPos.y - cardH - 12 - kTipMarginTop)
+                                 : (screenPos.y + 18 - kTipMarginTop);
+
+        const auto safeArea = parentArea.getWidth() > 40 ? parentArea.reduced(2) : parentArea;
+        return juce::Rectangle<int>(x, y, totalW, totalH).constrainedWithin(safeArea);
+    }
+
+    void drawTooltip(juce::Graphics& g, const juce::String& text, int width, int height) override
+    {
+        const bool hasMargins = (width > kTipMarginX * 2 + 28 && height > kTipMarginTop + kTipMarginBot + 18);
+        const juce::Rectangle<float> card = hasMargins
+            ? juce::Rectangle<float>(static_cast<float>(kTipMarginX),
+                                     static_cast<float>(kTipMarginTop),
+                                     static_cast<float>(width - kTipMarginX * 2),
+                                     static_cast<float>(height - kTipMarginTop - kTipMarginBot))
+            : juce::Rectangle<float>(0.5f, 0.5f,
+                                     static_cast<float>(width) - 1.0f,
+                                     static_cast<float>(height) - 1.0f);
+
+        const float rad = 8.5f;
+
+        if (hasMargins)
+        {
+            // Whisper-soft ambient cyan aura matching the Hero Orb & overlays
+            drawSoftGlowRect(g, card, rad, colours::accent, 0.22f, 5.5f);
+
+            // Multi-layer deep obsidian elevation shadow (no harsh square edges)
+            for (int s = 3; s >= 1; --s)
+            {
+                const float sf = static_cast<float>(s);
+                const float expand = sf * 1.15f;
+                const float offY = 1.6f + sf * 1.6f;
+                g.setColour(juce::Colours::black.withAlpha(0.32f / sf));
+                g.fillRoundedRectangle(card.expanded(expand).translated(0.0f, offY), rad + expand * 0.5f);
+            }
+        }
+
+        // Smoked obsidian-sapphire vertical glass gradient matching main plugin chassis
+        juce::ColourGradient glassGrad(juce::Colour(0xf7141b2e), card.getX(), card.getY(),
+                                       juce::Colour(0xfc090d17), card.getX(), card.getBottom(), false);
+        glassGrad.addColour(0.48, juce::Colour(0xfa0f1422));
+        g.setGradientFill(glassGrad);
+        g.fillRoundedRectangle(card, rad);
+
+        // Subtle cyan ambient catchlight wash near the leading edge
+        {
+            juce::Graphics::ScopedSaveState ss(g);
+            juce::Path clip;
+            clip.addRoundedRectangle(card, rad);
+            g.reduceClipRegion(clip);
+            const float glowR = std::max(44.0f, card.getWidth() * 0.45f);
+            juce::ColourGradient wash(colours::accent.withAlpha(0.085f), card.getX() + 10.0f, card.getY() + 4.0f,
+                                      juce::Colours::transparentBlack, card.getX() + glowR, card.getY() + glowR * 0.6f, true);
+            g.setGradientFill(wash);
+            g.fillRect(card);
+        }
+
+        // Delicate specular top edge highlight
+        drawSpecularTopEdge(g, card, 10.0f, 0.20f,
+                            colours::accentText.interpolatedWith(juce::Colours::white, 0.50f));
+
+        // Signature luminous cyan-to-indigo left accent pill bar
+        const float barH = std::max(8.0f, card.getHeight() - 12.0f);
+        const juce::Rectangle<float> accentBar(card.getX() + 6.5f,
+                                               card.getCentreY() - barH * 0.5f,
+                                               2.3f, barH);
+        juce::ColourGradient barGrad(colours::accentText, accentBar.getX(), accentBar.getY(),
+                                     colours::indigoGlow.brighter(0.15f), accentBar.getX(), accentBar.getBottom(), false);
+        g.setGradientFill(barGrad);
+        g.fillRoundedRectangle(accentBar, 1.15f);
+
+        // Crisp beveled cyan-kissed hairline border
+        g.setColour(colours::borderLight.interpolatedWith(colours::accent, 0.25f).withAlpha(0.76f));
+        g.drawRoundedRectangle(card, rad, 0.95f);
+
+        // Embedded Space Grotesk text layout
+        const auto tl = buildTooltipLayout(text);
+        const auto textArea = card.withTrimmedLeft(16.0f).withTrimmedRight(12.0f);
+        const float textY = textArea.getCentreY() - tl.getHeight() * 0.5f;
+        tl.draw(g, { textArea.getX(), textY, textArea.getWidth(), tl.getHeight() + 2.0f });
     }
 
     void drawPopupMenuSectionHeader(juce::Graphics& g,

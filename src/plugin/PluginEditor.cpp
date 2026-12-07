@@ -1385,7 +1385,10 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addChildComponent(settingsOverlay_);
 
-    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 420);
+    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 480);
+    tooltipWindow_->setOpaque(false);
+    tooltipWindow_->setInterceptsMouseClicks(false, false);
+    tooltipWindow_->setAlpha(0.0f);
 
     userPresetFiles_ = RiseItAudioProcessor::listUserPresetFiles();
     syncUiFromProcessor(true);
@@ -1416,6 +1419,7 @@ RiseItAudioProcessorEditor::~RiseItAudioProcessorEditor()
 {
     vblankAttachment_.reset();
     stopTimer();
+    tooltipWindow_.reset();
     setLookAndFeel(nullptr);
 }
 
@@ -1786,6 +1790,39 @@ void RiseItAudioProcessorEditor::advanceAnimationFrame(double timestampSec, bool
         presetBrowser_.tickAnimation(dt);
     if (settingsOverlay_.isOpenOrAnimating() || settingsOverlay_.isVisible())
         settingsOverlay_.tickAnimation(dt);
+
+    // Smooth hardware VBlank fade-in for hover tooltip glass cards
+    if (tooltipWindow_ != nullptr)
+    {
+        const bool tipVisible = tooltipWindow_->isVisible();
+        if (tipVisible)
+        {
+            const auto curBounds = tooltipWindow_->getBounds();
+            if (!wasTooltipVisible_)
+            {
+                tooltipFadeAnim_ = 0.0f;
+                tooltipWindow_->setAlpha(0.0f);
+            }
+            else if (curBounds != lastTooltipBounds_)
+            {
+                tooltipFadeAnim_ = std::min(tooltipFadeAnim_, 0.35f);
+            }
+            lastTooltipBounds_ = curBounds;
+
+            if (tooltipFadeAnim_ < 1.0f)
+            {
+                tooltipFadeAnim_ = ui::dampTowards(tooltipFadeAnim_, 1.0f, 22.0f, dt);
+                tooltipWindow_->setAlpha(ui::easeOutCubic(tooltipFadeAnim_));
+            }
+        }
+        else if (wasTooltipVisible_)
+        {
+            tooltipFadeAnim_ = 0.0f;
+            tooltipWindow_->setAlpha(0.0f);
+            lastTooltipBounds_ = {};
+        }
+        wasTooltipVisible_ = tipVisible;
+    }
 }
 
 void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
