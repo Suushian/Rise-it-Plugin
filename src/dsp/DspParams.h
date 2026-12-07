@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/DeterministicRng.h"
 #include "common/RiseItConfig.h"
 #include "common/Timing.h"
 #include "dsp/Curves.h"
@@ -18,12 +19,88 @@ enum class RiserMode
     Tape     // Coupled speed and pitch resampling
 };
 
+enum class StutterSource
+{
+    Moving, // Capture slice from advancing grid groups (default, 03-dsp-spec.md)
+    Frozen  // Repeat a single transient-aligned slice across the build
+};
+
+enum class StutterRate : int
+{
+    Off = 0,
+    Quarter = 4,
+    Eighth = 8,
+    Sixteenth = 16,
+    ThirtySecond = 32,
+    SixtyFourth = 64
+};
+
+enum class NoiseType
+{
+    White,
+    Pink
+};
+
+enum class DelayDivision
+{
+    DottedEighth, // 3/16 of a bar (0.75 beats)
+    Quarter,      // 1/4 of a bar (1.0 beat)
+    Eighth        // 1/8 of a bar (0.5 beats)
+};
+
 inline const char* riserModeLabel(RiserMode mode) noexcept
 {
     return (mode == RiserMode::Tape) ? "Tape" : "Stretch";
 }
 
+inline StutterRate sanitizeStutterRate(int raw) noexcept
+{
+    switch (raw)
+    {
+        case 0:  return StutterRate::Off;
+        case 4:  return StutterRate::Quarter;
+        case 8:  return StutterRate::Eighth;
+        case 16: return StutterRate::Sixteenth;
+        case 32: return StutterRate::ThirtySecond;
+        case 64: return StutterRate::SixtyFourth;
+        default: break;
+    }
+    if (raw <= 0)  return StutterRate::Off;
+    if (raw <= 6)  return StutterRate::Quarter;
+    if (raw <= 12) return StutterRate::Eighth;
+    if (raw <= 24) return StutterRate::Sixteenth;
+    if (raw <= 48) return StutterRate::ThirtySecond;
+    return StutterRate::SixtyFourth;
+}
+
+inline const char* stutterRateLabel(StutterRate rate) noexcept
+{
+    switch (rate)
+    {
+        case StutterRate::Off:          return "Off";
+        case StutterRate::Quarter:      return "1/4";
+        case StutterRate::Eighth:       return "1/8";
+        case StutterRate::Sixteenth:    return "1/16";
+        case StutterRate::ThirtySecond: return "1/32";
+        case StutterRate::SixtyFourth:  return "1/64";
+    }
+    return "1/64";
+}
+
+inline const char* delayDivisionLabel(DelayDivision div) noexcept
+{
+    switch (div)
+    {
+        case DelayDivision::DottedEighth: return "1/8d";
+        case DelayDivision::Quarter:      return "1/4";
+        case DelayDivision::Eighth:       return "1/8";
+    }
+    return "1/8d";
+}
+
 // Immutable parameter snapshot handed to RenderEngine per job (02-architecture.md).
+// Phase 3 fields default to neutral bypass values so Phase 1/2 unit tests and
+// schemaVersion=1 saved states remain 100% backward compatible.
 struct RenderParams
 {
     // Timing & format
@@ -45,18 +122,27 @@ struct RenderParams
     std::uint32_t seed = 1;
     int batchCount = 1; // 1, 3, or 5
 
-    // Primary sound macros
-    double intensity = 1.0;       // [0..1] scales lane endpoints
+    // Primary sound macros (7 top-level controls per 04-ux-spec.md)
+    double intensity = 1.0;          // [0..1] scales lane endpoints
     double pitchStartSemitones = 0.0;
     double pitchEndSemitones = 12.0; // [-24..+24]
-    double filterAmount = 0.5;    // [0..1] top-level Filter macro depth
-    double level = 1.0;           // [0..2.0] linear output gain before Safety
+    double stutterAmount = 0.0;      // [0..1] 0 = bypass
+    double filterAmount = 0.5;       // [0..1] top-level Filter macro depth
+    double spaceAmount = 0.0;        // [0..1] 0 = bypass (reverb + delay send/wet)
+    double widthAmount = 0.0;        // [0..1] 0 = neutral stereo
+    double level = 1.0;              // [0..2.0] linear output gain before Safety
 
     // Automation curve
     CurveType curve = CurveType::Exponential;
     double curveBend = 0.0; // [-1..+1]
 
-    // Filter lane advanced controls (03-dsp-spec.md)
+    // Stutter advanced controls (FR-14, 03-dsp-spec.md)
+    StutterRate stutterMaxRate = StutterRate::SixtyFourth;
+    StutterSource stutterSource = StutterSource::Moving;
+    double stutterFrozenPos = 0.25;  // [0..0.9] normalized anchor for Frozen mode
+    double stutterCrossfadeMs = 3.0; // [1..5] ms, strictly capped <= 25% of slice length
+
+    // Filter lane advanced controls (FR-15, 03-dsp-spec.md)
     bool hpEnabled = true;
     double hpStartHz = 40.0;   // [20..2000]
     double hpEndHz = 600.0;    // [20..2000]
@@ -66,6 +152,23 @@ struct RenderParams
     double lpEndHz = 19000.0;   // [200..20000]
 
     double resonance = 0.15; // [0..0.88], gain-compensated, no self-oscillation
+
+    // Noise layer controls (FR-19, 03-dsp-spec.md)
+    bool noiseEnabled = false;
+    NoiseType noiseType = NoiseType::White;
+    double noiseAmount = 0.25; // [0..1] subtle filtered wash injected post-source-filter
+
+    // Space (Reverb + tempo-synced Delay) advanced controls (FR-16, AD-10)
+    double spaceMixBalance = 0.45; // [0..1] 0 = Reverb only, 0.5 = balanced, 1 = Delay only
+    double reverbDecay = 0.65;     // [0.1..1.0] maps to RT60 ~1.2..5.5 s
+    DelayDivision delayDivision = DelayDivision::DottedEighth;
+    double delayFeedback = 0.42;   // [0..0.78] strictly bounded below unity
+
+    // Width (M/S + Low-End Mono Safety) advanced controls (FR-17, 03-dsp-spec.md)
+    double widthStart = 0.35;      // [0..1.5] side gain at t=0 when widthAmount=1
+    double widthEnd = 1.75;        // [0..2.0] side gain at t=1 when widthAmount=1
+    bool lowEndMonoSafety = true;  // 24 dB/oct Butterworth HPF on Side channel
+    double lowEndMonoHz = 120.0;   // [40..300] Hz (default 120 Hz)
 
     // Amplitude envelope
     double ampStartGain = 0.02; // [0..1]
@@ -78,7 +181,7 @@ struct RenderParams
     bool enableDcRemoval = true;
     bool enableDither = true;
 
-    // Optional label for export naming / presets
+    // Optional label for preset tracking / metadata
     std::string presetName = "Default";
 
     // Returns a clamped, NaN-free copy safe for DSP consumption.
@@ -105,9 +208,16 @@ struct RenderParams
         p.intensity = clampFinite(p.intensity, 0.0, 1.0, 1.0);
         p.pitchStartSemitones = clampFinite(p.pitchStartSemitones, -24.0, 24.0, 0.0);
         p.pitchEndSemitones = clampFinite(p.pitchEndSemitones, -24.0, 24.0, 12.0);
+        p.stutterAmount = clampFinite(p.stutterAmount, 0.0, 1.0, 0.0);
         p.filterAmount = clampFinite(p.filterAmount, 0.0, 1.0, 0.5);
+        p.spaceAmount = clampFinite(p.spaceAmount, 0.0, 1.0, 0.0);
+        p.widthAmount = clampFinite(p.widthAmount, 0.0, 1.0, 0.0);
         p.level = clampFinite(p.level, 0.0, 2.0, 1.0);
         p.curveBend = clampFinite(p.curveBend, -1.0, 1.0, 0.0);
+
+        p.stutterMaxRate = sanitizeStutterRate(static_cast<int>(p.stutterMaxRate));
+        p.stutterFrozenPos = clampFinite(p.stutterFrozenPos, 0.0, 0.9, 0.25);
+        p.stutterCrossfadeMs = clampFinite(p.stutterCrossfadeMs, 0.5, 10.0, 3.0);
 
         const double nyquistSafe = p.outputSampleRate * 0.45;
         p.hpStartHz = clampFinite(p.hpStartHz, 20.0, std::min(2000.0, nyquistSafe), 40.0);
@@ -116,11 +226,23 @@ struct RenderParams
         p.lpEndHz = clampFinite(p.lpEndHz, 200.0, std::min(20000.0, nyquistSafe), std::min(19000.0, nyquistSafe));
         p.resonance = clampFinite(p.resonance, 0.0, 0.88, 0.15);
 
+        p.noiseAmount = clampFinite(p.noiseAmount, 0.0, 1.0, 0.25);
+
+        p.spaceMixBalance = clampFinite(p.spaceMixBalance, 0.0, 1.0, 0.45);
+        p.reverbDecay = clampFinite(p.reverbDecay, 0.1, 1.0, 0.65);
+        p.delayFeedback = clampFinite(p.delayFeedback, 0.0, 0.78, 0.42);
+
+        p.widthStart = clampFinite(p.widthStart, 0.0, 1.5, 0.35);
+        p.widthEnd = clampFinite(p.widthEnd, 0.0, 2.0, 1.75);
+        p.lowEndMonoHz = clampFinite(p.lowEndMonoHz, 40.0, std::min(300.0, nyquistSafe), 120.0);
+
         p.ampStartGain = clampFinite(p.ampStartGain, 0.0, 1.0, 0.02);
         p.ampEndGain = clampFinite(p.ampEndGain, 0.0, 1.0, 1.0);
         p.loopCrossfadeMs = clampFinite(p.loopCrossfadeMs, 0.0, 50.0, 6.0);
         p.edgeFadeMs = clampFinite(p.edgeFadeMs, 0.0, 25.0, 3.0);
         p.ceilingDbtp = clampFinite(p.ceilingDbtp, -24.0, -0.1, kTargetCeilingDbtp);
+        if (p.presetName.empty())
+            p.presetName = "Default";
         return p;
     }
 
@@ -131,21 +253,70 @@ struct RenderParams
     }
 };
 
-// Generates deterministic, subtle variation around baseParams for batch index [0..count-1].
-// Phase 1 keeps variation minimal and well-bounded; Phase 3 expands with stutter/space/width/noise.
+// Generates platform-independent deterministic musical variations around baseParams
+// for batch index [0..count-1] using SplitMix64 (AD-15, AD-17, FR-22).
 inline RenderParams makeBatchVariation(const RenderParams& base, int variationIndex)
 {
     RenderParams v = base.sanitized();
-    v.seed = base.seed + static_cast<std::uint32_t>(std::max(0, variationIndex));
-    if (variationIndex <= 0)
+    const int safeIdx = std::max(0, variationIndex);
+    v.seed = base.seed + static_cast<std::uint32_t>(safeIdx);
+    if (safeIdx == 0)
         return v;
 
-    // Gentle symmetric offsets in curveBend and filterAmount driven deterministically by index/seed.
-    const int sign = (variationIndex % 2 == 1) ? 1 : -1;
-    const double step = 0.14 * static_cast<double>((variationIndex + 1) / 2);
-    v.curveBend = std::clamp(v.curveBend + sign * step, -1.0, 1.0);
-    v.filterAmount = std::clamp(v.filterAmount + (-sign) * (step * 0.45), 0.0, 1.0);
-    return v;
+    const std::uint64_t rngSeed = (static_cast<std::uint64_t>(base.seed) << 32U)
+                                  ^ (static_cast<std::uint64_t>(safeIdx) * static_cast<std::uint64_t>(0x9e3779b97f4a7c15ULL))
+                                  ^ static_cast<std::uint64_t>(0xBA7C4D351A9F0E23ULL);
+    SplitMix64 rng(rngSeed);
+
+    const double sign = (safeIdx % 2 == 1) ? 1.0 : -1.0;
+    const double tier = (safeIdx <= 2) ? 1.0 : 1.45;
+
+    // 1. Curve bend & optional curve shape tweak for higher-index variations
+    const double bendJitter = sign * (0.14 * tier + 0.08 * rng.nextDouble01());
+    v.curveBend = std::clamp(v.curveBend + bendJitter, -1.0, 1.0);
+    if (safeIdx == 3)
+    {
+        v.curve = (v.curve == CurveType::Exponential) ? CurveType::SCurve : CurveType::Exponential;
+    }
+    else if (safeIdx == 4)
+    {
+        v.curve = (v.curve == CurveType::Linear) ? CurveType::Exponential : CurveType::SCurve;
+    }
+
+    // 2. Filter sweep depth & subtle resonance movement
+    const double filterDelta = (-sign) * (0.07 * tier + 0.06 * rng.nextDouble01());
+    v.filterAmount = std::clamp(v.filterAmount + filterDelta, 0.0, 1.0);
+    if (v.filterAmount > 0.05)
+        v.resonance = std::clamp(v.resonance + 0.07 * rng.nextDoubleSigned(), 0.0, 0.85);
+
+    // 3. Stutter density variation (only when stutter is active in the base preset)
+    if (v.stutterAmount > 0.02 && v.stutterMaxRate != StutterRate::Off)
+    {
+        v.stutterAmount = std::clamp(v.stutterAmount + 0.14 * tier * rng.nextDoubleSigned(), 0.08, 1.0);
+        if (v.stutterSource == StutterSource::Frozen)
+            v.stutterFrozenPos = std::clamp(v.stutterFrozenPos + 0.12 * rng.nextDoubleSigned(), 0.05, 0.80);
+    }
+
+    // 4. Space wet & Reverb/Delay balance variation (respects Space == 0 bypass)
+    if (v.spaceAmount > 0.02)
+    {
+        v.spaceAmount = std::clamp(v.spaceAmount + 0.12 * tier * rng.nextDoubleSigned(), 0.05, 1.0);
+        v.spaceMixBalance = std::clamp(v.spaceMixBalance + 0.16 * rng.nextDoubleSigned(), 0.05, 0.95);
+    }
+
+    // 5. Width excursion variation (respects Width == 0 neutral bypass)
+    if (v.widthAmount > 0.02)
+    {
+        v.widthAmount = std::clamp(v.widthAmount + 0.14 * rng.nextDoubleSigned(), 0.05, 1.0);
+    }
+
+    // 6. Noise level variation (respects Noise Off switch)
+    if (v.noiseEnabled)
+    {
+        v.noiseAmount = std::clamp(v.noiseAmount + 0.09 * rng.nextDoubleSigned(), 0.05, 0.90);
+    }
+
+    return v.sanitized();
 }
 
 } // namespace riseit::dsp

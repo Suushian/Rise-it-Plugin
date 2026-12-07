@@ -2,6 +2,7 @@
 
 #include "common/StateContainer.h"
 #include "common/Timing.h"
+#include "dsp/PresetLibrary.h"
 #include "dsp/Safety.h"
 #include "plugin/PluginEditor.h"
 
@@ -31,6 +32,25 @@ dsp::CurveType curveTypeFromString(const juce::String& s) noexcept
     if (lower == "linear") return dsp::CurveType::Linear;
     if (lower == "scurve" || lower == "s-curve") return dsp::CurveType::SCurve;
     return dsp::CurveType::Exponential;
+}
+
+const char* delayDivToString(dsp::DelayDivision d) noexcept
+{
+    switch (d)
+    {
+        case dsp::DelayDivision::Quarter:      return "quarter";
+        case dsp::DelayDivision::Eighth:       return "eighth";
+        case dsp::DelayDivision::DottedEighth:
+        default:                               return "dotted_eighth";
+    }
+}
+
+dsp::DelayDivision delayDivFromString(const juce::String& s) noexcept
+{
+    const auto lower = s.toLowerCase();
+    if (lower == "quarter" || lower == "1/4") return dsp::DelayDivision::Quarter;
+    if (lower == "eighth" || lower == "1/8")  return dsp::DelayDivision::Eighth;
+    return dsp::DelayDivision::DottedEighth;
 }
 
 bool readNumericProp(const juce::DynamicObject* obj, const juce::Identifier& key, double& out)
@@ -235,6 +255,29 @@ std::filesystem::path RiseItAudioProcessor::getDefaultExportDirectory()
     return juceFileToStdPath(f);
 }
 
+std::filesystem::path RiseItAudioProcessor::getDefaultPresetsDirectory()
+{
+    const juce::File f = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                             .getChildFile(juce::String(std::string(kPluginName)))
+                             .getChildFile(juce::String(std::string(kPresetsFolderName)));
+    return juceFileToStdPath(f);
+}
+
+std::vector<juce::File> RiseItAudioProcessor::listUserPresetFiles()
+{
+    std::vector<juce::File> out;
+    const juce::File dir = stdPathToJuceFile(getDefaultPresetsDirectory());
+    if (!dir.isDirectory())
+        return out;
+
+    juce::Array<juce::File> found = dir.findChildFiles(juce::File::findFiles, false, "*.json");
+    found.sort();
+    out.reserve(static_cast<std::size_t>(found.size()));
+    for (const auto& f : found)
+        out.push_back(f);
+    return out;
+}
+
 // ==============================================================================
 // Lifecycle
 // ==============================================================================
@@ -246,18 +289,14 @@ RiseItAudioProcessor::RiseItAudioProcessor()
 {
     settings_ = settingsManager_.load();
     exportSampleRateAtomic_.store(settings_.exportSampleRate, std::memory_order_relaxed);
-    params_.intensity = 0.75;
-    params_.pitchStartSemitones = 0.0;
-    params_.pitchEndSemitones = 12.0;
-    params_.filterAmount = 0.50;
-    params_.resonance = 0.20;
-    params_.level = 0.90;
     params_.bars = 4;
-    params_.mode = dsp::RiserMode::Stretch;
-    params_.endBehavior = EndBehavior::Cut;
-    params_.tailSec = 1.5;
+    params_.bpm = kDefaultBpm;
     params_.batchCount = 1;
     params_.seed = 1;
+    const auto& presets = dsp::getFactoryPresets();
+    if (!presets.empty())
+        dsp::applyPresetToParams(presets[0], params_);
+    presetModified_ = false;
 }
 
 RiseItAudioProcessor::~RiseItAudioProcessor()
@@ -380,6 +419,7 @@ UiStateSnapshot RiseItAudioProcessor::getUiSnapshot() const
     UiStateSnapshot snap;
     snap.state = workflowState_;
     snap.params = params_;
+    snap.presetModified = presetModified_;
     snap.syncToHostBpm = syncToHostBpm_;
     snap.manualBpm = manualBpm_;
     snap.hasSource = (sourceAudio_ != nullptr && !sourceAudio_->empty());
@@ -584,7 +624,8 @@ void RiseItAudioProcessor::markStaleLocked(const std::string& reason)
 }
 
 void RiseItAudioProcessor::mutateParams(const std::function<void(dsp::RenderParams&)>& fn,
-                                        const std::string& staleReason)
+                                        const std::string& staleReason,
+                                        bool markPresetModified)
 {
     if (!fn)
         return;
@@ -593,6 +634,8 @@ void RiseItAudioProcessor::mutateParams(const std::function<void(dsp::RenderPara
         std::lock_guard<std::mutex> lock(stateMutex_);
         fn(params_);
         params_ = params_.sanitized();
+        if (markPresetModified)
+            presetModified_ = true;
         if (sourceAudio_ != nullptr)
         {
             const double dur = sourceAudio_->durationSec();
@@ -606,6 +649,90 @@ void RiseItAudioProcessor::mutateParams(const std::function<void(dsp::RenderPara
     }
 
     stateRevision_.fetch_add(1U, std::memory_order_release);
+}
+
+bool RiseItAudioProcessor::applyFactoryPreset(int index)
+{
+    const auto& presets = dsp::getFactoryPresets();
+    if (index < 0 || static_cast<std::size_t>(index) >= presets.size())
+        return false;
+
+    const auto& chosen = presets[static_cast<std::size_t>(index)];
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        dsp::applyPresetToParams(chosen, params_);
+        presetModified_ = false;
+        markStaleLocked("Preset '" + chosen.name + "' loaded. Re-render required.");
+    }
+
+    stateRevision_.fetch_add(1U, std::memory_order_release);
+    updateHostDisplay();
+    return true;
+}
+
+bool RiseItAudioProcessor::saveUserPreset(const juce::File& file, std::string& errorOut)
+{
+    const juce::File target = file.hasFileExtension(".json") ? file : file.withFileExtension(".json");
+    const std::string presetName = target.getFileNameWithoutExtension().toStdString();
+
+    dsp::RenderParams snapshot;
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        snapshot = params_.sanitized();
+    }
+
+    const auto res = dsp::saveUserPresetFile(juceFileToStdPath(target), snapshot, presetName);
+    if (!res.ok)
+    {
+        errorOut = res.error;
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        if (!presetName.empty())
+            params_.presetName = presetName;
+        presetModified_ = false;
+        statusDetail_ = "Saved preset '" + params_.presetName + "'.";
+    }
+
+    stateRevision_.fetch_add(1U, std::memory_order_release);
+    return true;
+}
+
+bool RiseItAudioProcessor::loadUserPreset(const juce::File& file, std::string& errorOut)
+{
+    dsp::RenderParams working;
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        working = params_;
+    }
+
+    std::string loadedName;
+    const auto res = dsp::loadUserPresetFile(juceFileToStdPath(file), working, &loadedName);
+    if (!res.ok)
+    {
+        errorOut = res.error;
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        statusDetail_ = errorOut;
+        stateRevision_.fetch_add(1U, std::memory_order_release);
+        return false;
+    }
+
+    if (loadedName.empty())
+        loadedName = file.getFileNameWithoutExtension().toStdString();
+    working.presetName = loadedName.empty() ? "User Preset" : loadedName;
+
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        params_ = working.sanitized();
+        presetModified_ = false;
+        markStaleLocked("Preset '" + params_.presetName + "' loaded. Re-render required.");
+    }
+
+    stateRevision_.fetch_add(1U, std::memory_order_release);
+    updateHostDisplay();
+    return true;
 }
 
 void RiseItAudioProcessor::setRegion(double startSec, double endSec)
@@ -1041,6 +1168,10 @@ void RiseItAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     auto advObj = std::make_unique<juce::DynamicObject>();
     advObj->setProperty("curve", curveTypeToString(params_.curve));
     advObj->setProperty("curveBend", params_.curveBend);
+    advObj->setProperty("stutterMaxRate", static_cast<int>(params_.stutterMaxRate));
+    advObj->setProperty("stutterSource", params_.stutterSource == dsp::StutterSource::Frozen ? "frozen" : "moving");
+    advObj->setProperty("stutterFrozenPos", params_.stutterFrozenPos);
+    advObj->setProperty("stutterCrossfadeMs", params_.stutterCrossfadeMs);
     advObj->setProperty("hpEnabled", params_.hpEnabled);
     advObj->setProperty("hpStartHz", params_.hpStartHz);
     advObj->setProperty("hpEndHz", params_.hpEndHz);
@@ -1048,6 +1179,16 @@ void RiseItAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     advObj->setProperty("lpStartHz", params_.lpStartHz);
     advObj->setProperty("lpEndHz", params_.lpEndHz);
     advObj->setProperty("resonance", params_.resonance);
+    advObj->setProperty("noiseType", params_.noiseType == dsp::NoiseType::Pink ? "pink" : "white");
+    advObj->setProperty("noiseAmount", params_.noiseAmount);
+    advObj->setProperty("spaceMixBalance", params_.spaceMixBalance);
+    advObj->setProperty("reverbDecay", params_.reverbDecay);
+    advObj->setProperty("delayDivision", delayDivToString(params_.delayDivision));
+    advObj->setProperty("delayFeedback", params_.delayFeedback);
+    advObj->setProperty("widthStart", params_.widthStart);
+    advObj->setProperty("widthEnd", params_.widthEnd);
+    advObj->setProperty("lowEndMonoSafety", params_.lowEndMonoSafety);
+    advObj->setProperty("lowEndMonoHz", params_.lowEndMonoHz);
     advObj->setProperty("ampStartGain", params_.ampStartGain);
     advObj->setProperty("ampEndGain", params_.ampEndGain);
     advObj->setProperty("loopCrossfadeMs", params_.loopCrossfadeMs);
@@ -1059,8 +1200,13 @@ void RiseItAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     paramsObj->setProperty("intensity", params_.intensity);
     paramsObj->setProperty("pitchStart", params_.pitchStartSemitones);
     paramsObj->setProperty("pitch", params_.pitchEndSemitones);
+    paramsObj->setProperty("stutter", params_.stutterAmount);
     paramsObj->setProperty("filter", params_.filterAmount);
+    paramsObj->setProperty("space", params_.spaceAmount);
+    paramsObj->setProperty("width", params_.widthAmount);
+    paramsObj->setProperty("noiseEnabled", params_.noiseEnabled);
     paramsObj->setProperty("level", params_.level);
+    paramsObj->setProperty("presetModified", presetModified_);
     paramsObj->setProperty("advanced", juce::var(advObj.release()));
     root->setProperty("params", juce::var(paramsObj.release()));
 
@@ -1150,31 +1296,51 @@ void RiseItAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (readNumericProp(root, "batchCount", num))
         restored.batchCount = static_cast<int>(std::llround(num));
 
+    bool restoredPresetModified = false;
     if (auto* pObj = root->getProperty("params").getDynamicObject())
     {
-        if (readNumericProp(pObj, "intensity", num))   restored.intensity = num;
-        if (readNumericProp(pObj, "pitchStart", num))  restored.pitchStartSemitones = num;
-        if (readNumericProp(pObj, "pitch", num))       restored.pitchEndSemitones = num;
-        if (readNumericProp(pObj, "filter", num))      restored.filterAmount = num;
-        if (readNumericProp(pObj, "level", num))       restored.level = num;
+        if (readNumericProp(pObj, "intensity", num))        restored.intensity = num;
+        if (readNumericProp(pObj, "pitchStart", num))       restored.pitchStartSemitones = num;
+        if (readNumericProp(pObj, "pitch", num))            restored.pitchEndSemitones = num;
+        if (readNumericProp(pObj, "stutter", num))          restored.stutterAmount = num;
+        if (readNumericProp(pObj, "filter", num))           restored.filterAmount = num;
+        if (readNumericProp(pObj, "space", num))            restored.spaceAmount = num;
+        if (readNumericProp(pObj, "width", num))            restored.widthAmount = num;
+        if (readBoolProp(pObj, "noiseEnabled", flag))       restored.noiseEnabled = flag;
+        if (readNumericProp(pObj, "level", num))            restored.level = num;
+        if (readBoolProp(pObj, "presetModified", flag))     restoredPresetModified = flag;
 
         if (auto* aObj = pObj->getProperty("advanced").getDynamicObject())
         {
-            if (readStringProp(aObj, "curve", str))            restored.curve = curveTypeFromString(str);
-            if (readNumericProp(aObj, "curveBend", num))       restored.curveBend = num;
-            if (readBoolProp(aObj, "hpEnabled", flag))         restored.hpEnabled = flag;
-            if (readNumericProp(aObj, "hpStartHz", num))       restored.hpStartHz = num;
-            if (readNumericProp(aObj, "hpEndHz", num))         restored.hpEndHz = num;
-            if (readBoolProp(aObj, "lpEnabled", flag))         restored.lpEnabled = flag;
-            if (readNumericProp(aObj, "lpStartHz", num))       restored.lpStartHz = num;
-            if (readNumericProp(aObj, "lpEndHz", num))         restored.lpEndHz = num;
-            if (readNumericProp(aObj, "resonance", num))       restored.resonance = num;
-            if (readNumericProp(aObj, "ampStartGain", num))    restored.ampStartGain = num;
-            if (readNumericProp(aObj, "ampEndGain", num))      restored.ampEndGain = num;
-            if (readNumericProp(aObj, "loopCrossfadeMs", num)) restored.loopCrossfadeMs = num;
-            if (readNumericProp(aObj, "edgeFadeMs", num))      restored.edgeFadeMs = num;
-            if (readBoolProp(aObj, "enableDcRemoval", flag))   restored.enableDcRemoval = flag;
-            if (readBoolProp(aObj, "enableDither", flag))      restored.enableDither = flag;
+            if (readStringProp(aObj, "curve", str))             restored.curve = curveTypeFromString(str);
+            if (readNumericProp(aObj, "curveBend", num))        restored.curveBend = num;
+            if (readNumericProp(aObj, "stutterMaxRate", num))   restored.stutterMaxRate = dsp::sanitizeStutterRate(static_cast<int>(std::llround(num)));
+            if (readStringProp(aObj, "stutterSource", str))     restored.stutterSource = (str.toLowerCase() == "frozen") ? dsp::StutterSource::Frozen : dsp::StutterSource::Moving;
+            if (readNumericProp(aObj, "stutterFrozenPos", num)) restored.stutterFrozenPos = num;
+            if (readNumericProp(aObj, "stutterCrossfadeMs", num)) restored.stutterCrossfadeMs = num;
+            if (readBoolProp(aObj, "hpEnabled", flag))          restored.hpEnabled = flag;
+            if (readNumericProp(aObj, "hpStartHz", num))        restored.hpStartHz = num;
+            if (readNumericProp(aObj, "hpEndHz", num))          restored.hpEndHz = num;
+            if (readBoolProp(aObj, "lpEnabled", flag))          restored.lpEnabled = flag;
+            if (readNumericProp(aObj, "lpStartHz", num))        restored.lpStartHz = num;
+            if (readNumericProp(aObj, "lpEndHz", num))          restored.lpEndHz = num;
+            if (readNumericProp(aObj, "resonance", num))        restored.resonance = num;
+            if (readStringProp(aObj, "noiseType", str))         restored.noiseType = (str.toLowerCase() == "pink") ? dsp::NoiseType::Pink : dsp::NoiseType::White;
+            if (readNumericProp(aObj, "noiseAmount", num))      restored.noiseAmount = num;
+            if (readNumericProp(aObj, "spaceMixBalance", num))  restored.spaceMixBalance = num;
+            if (readNumericProp(aObj, "reverbDecay", num))      restored.reverbDecay = num;
+            if (readStringProp(aObj, "delayDivision", str))     restored.delayDivision = delayDivFromString(str);
+            if (readNumericProp(aObj, "delayFeedback", num))    restored.delayFeedback = num;
+            if (readNumericProp(aObj, "widthStart", num))       restored.widthStart = num;
+            if (readNumericProp(aObj, "widthEnd", num))         restored.widthEnd = num;
+            if (readBoolProp(aObj, "lowEndMonoSafety", flag))   restored.lowEndMonoSafety = flag;
+            if (readNumericProp(aObj, "lowEndMonoHz", num))     restored.lowEndMonoHz = num;
+            if (readNumericProp(aObj, "ampStartGain", num))     restored.ampStartGain = num;
+            if (readNumericProp(aObj, "ampEndGain", num))       restored.ampEndGain = num;
+            if (readNumericProp(aObj, "loopCrossfadeMs", num))  restored.loopCrossfadeMs = num;
+            if (readNumericProp(aObj, "edgeFadeMs", num))       restored.edgeFadeMs = num;
+            if (readBoolProp(aObj, "enableDcRemoval", flag))    restored.enableDcRemoval = flag;
+            if (readBoolProp(aObj, "enableDither", flag))       restored.enableDither = flag;
         }
     }
 
@@ -1274,6 +1440,7 @@ void RiseItAudioProcessor::setStateInformation(const void* data, int sizeInBytes
         std::lock_guard<std::mutex> lock(stateMutex_);
         activeSubmitSeq_ = 0;
         params_ = restored;
+        presetModified_ = restoredPresetModified;
         syncToHostBpm_ = restoredSync;
         manualBpm_ = restoredBpm;
         sourceAudio_ = std::move(restoredAudio);

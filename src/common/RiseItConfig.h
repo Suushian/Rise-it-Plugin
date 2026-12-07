@@ -14,10 +14,11 @@ inline constexpr std::string_view kPluginVersion = "0.1.0";
 // Binary state container header ("RSIT", version 1 — AD-05, AD-16).
 inline constexpr std::array<char, 4> kStateMagic { 'R', 'S', 'I', 'T' };
 inline constexpr std::uint32_t kStateContainerVersion = 1;
-inline constexpr std::uint32_t kStateSchemaVersion = 1;
+inline constexpr std::uint32_t kStateSchemaVersion = 2;
 
 // Persistent user paths (AD-03, AD-16).
 inline constexpr std::string_view kExportFolderName = "Exports";
+inline constexpr std::string_view kPresetsFolderName = "Presets";
 inline constexpr std::string_view kPhase0SpikeSubfolder = "Phase0Spike";
 inline constexpr std::string_view kSettingsFilename = "settings.json";
 

@@ -39,6 +39,7 @@ struct UiStateSnapshot
 {
     WorkflowState state = WorkflowState::Empty;
     dsp::RenderParams params;
+    bool presetModified = false;
     bool syncToHostBpm = true;
     double manualBpm = kDefaultBpm;
 
@@ -117,7 +118,13 @@ public:
     void clearSource();
 
     void mutateParams(const std::function<void(dsp::RenderParams&)>& fn,
-                      const std::string& staleReason = "Parameters changed. Re-render required.");
+                      const std::string& staleReason = "Parameters changed. Re-render required.",
+                      bool markPresetModified = true);
+    bool applyFactoryPreset(int index);
+    bool saveUserPreset(const juce::File& file, std::string& errorOut);
+    bool loadUserPreset(const juce::File& file, std::string& errorOut);
+    static std::vector<juce::File> listUserPresetFiles();
+    static std::filesystem::path getDefaultPresetsDirectory();
     void setRegion(double startSec, double endSec);
     void setSyncToHostBpm(bool sync);
     void setManualBpm(double bpm);
@@ -174,6 +181,7 @@ private:
     mutable std::mutex stateMutex_;
     WorkflowState workflowState_ = WorkflowState::Empty;
     dsp::RenderParams params_;
+    bool presetModified_ = false;
     bool syncToHostBpm_ = true;
     double manualBpm_ = kDefaultBpm;
 
