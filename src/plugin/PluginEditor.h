@@ -21,7 +21,8 @@ namespace riseit
 {
 
 // Minimal pure-vector icon button with smooth 60 FPS hover bloom, press depth,
-// and optional rotation animation (used for prev/next chevrons, rotating Settings gear, folder).
+// and optional rotation animation (prev/next chevrons, rotating Settings gear,
+// re-render refresh arrow, reveal folder, clear close).
 class VectorIconButton final : public juce::Button
 {
 public:
@@ -29,8 +30,8 @@ public:
 
     VectorIconButton(const juce::String& name, DrawFn drawFn);
 
-    // Optional rotation range (radians) on hover / toggle state (e.g. Settings gear).
     void setRotationAngles(float hoverRad, float toggledRad) noexcept;
+    void setSubtleFrameless(bool frameless) noexcept { frameless_ = frameless; repaint(); }
     bool tickAnimation(float dtSec);
 
     void paintButton(juce::Graphics& g,
@@ -39,6 +40,7 @@ public:
 
 private:
     DrawFn drawFn_;
+    bool frameless_ = false;
     float hoverAnim_ = 0.0f;
     float pressAnim_ = 0.0f;
     float angleAnim_ = 0.0f;
@@ -48,8 +50,8 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VectorIconButton)
 };
 
-// Header clickable Preset selector pill opening the 3-column PresetBrowserOverlay,
-// featuring smooth directional text slide-fade transitions when stepping presets.
+// Header floating Preset selector pill opening the 3-column PresetBrowserOverlay,
+// featuring smooth directional text slide-fade transitions on [<] / [>].
 class PresetPillButton final : public juce::Button
 {
 public:
@@ -88,6 +90,7 @@ public:
     explicit ChevronToggleButton(const juce::String& label);
 
     void setExpanded(bool expanded);
+    void setBadgeText(const juce::String& badge);
     bool isExpanded() const noexcept { return expanded_; }
     bool tickAnimation(float dtSec);
 
@@ -97,6 +100,7 @@ public:
 
 private:
     juce::String label_;
+    juce::String badge_;
     bool expanded_ = false;
     float hoverAnim_ = 0.0f;
     float expandAnim_ = 0.0f;
@@ -104,9 +108,9 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChevronToggleButton)
 };
 
-// Sculpted 3D hardware rotary knob with 29-dot luminous LED ring, concave brushed top dish,
-// soft cast shadow, elevated value readout pill while dragging (zero blue focus stroke!),
-// reset/preset ripple halo, smooth 60 FPS motorized morphing, and right-click context menu.
+// Sculpted minimalist orbital rotary knob with smooth luminous value arc,
+// concave matte-obsidian cap, elevated tabular value pill while hovering/dragging
+// (zero blue focus stroke!), reset ripple halo, motorized 60 Hz morphing, and context menu.
 class MacroKnob final : public juce::Component
 {
 public:
@@ -120,13 +124,19 @@ public:
               double defaultVal,
               FormatFn formatter,
               const juce::String& tooltipText,
-              PresetValueFn presetValueGetter = {});
+              PresetValueFn presetValueGetter = {},
+              std::optional<juce::Colour> accentOverride = std::nullopt);
 
     void setValueSilently(double value, bool animate = true);
     void setKnobEnabled(bool enabled);
     void setPresetReferenceValue(std::optional<double> presetValue);
     void triggerResetRipple();
     bool tickAnimation(float dtSec);
+
+    float getAnimNorm() const noexcept { return animNorm_; }
+    float getHoverAmount() const noexcept { return hoverAnim_; }
+    float getDragAmount() const noexcept { return dragAnim_; }
+    juce::Point<float> getDialCentreInParent() const noexcept;
 
     std::function<void(double)> onValueChanged;
 
@@ -137,6 +147,7 @@ private:
     juce::String labelText_;
     double defaultVal_ = 0.0;
     FormatFn formatter_;
+    juce::Colour accentCol_ { ui::colours::accent };
     juce::Slider slider_;
     juce::Label valueLabel_;
     // Declared AFTER slider_ so destructor detaches MouseListener safely first.
@@ -153,20 +164,24 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroKnob)
 };
 
-// Flagship ultra-minimal obsidian-navy English-only VST3 Editor (v3; AD-11, AD-12, 04-ux-spec.md).
-// Layout:
-//   - Header: brand mark, prev/next + animated Preset pill, BPM pill, Sync, rotating Settings gear
-//   - Top glass oscilloscope WaveformView (Peak+RMS + smoothly morphed dual Pitch/Filter curves)
-//   - Backlit gliding BARS (1|2|4|8|16) & BATCH (1x|3x|5x) LED strips + frameless floating clock
-//   - Asymmetric 3-column Control Deck (clean negative space, zero interior crosshair clutter):
-//       * Left: Hero INTENSITY stadium-pill capsule (dynamic 7-seg LED + sculpted Big Knob)
-//       * Center: 2x3 sculpted hardware rotary knobs (PITCH, STUTTER, FILTER / SPACE, WIDTH, LEVEL)
-//       * Right: Backlit MODE, END (+TAIL), NOISE strips + recessed live analog VU Meter
-//   - Minimal utility strip (Advanced toggle + live Preset DNA tag chips)
-//   - Smoothly revealed 3-row Advanced drawer + optional Batch variation strip (#1..#5)
-//   - Action Bar (AnimatedActionButton Preview/Render with icons & sheen, Drag WAV card, Reveal)
-//   - Frosted bottom Status Bar with breathing LED dot, state pill, inline Error recovery button
-//   - Non-modal animated 3-column PresetBrowserOverlay & SettingsOverlay (with keycap shortcuts)
+// ==============================================================================
+// RiseItAudioProcessorEditor (v4 - Iconic Orbital Center-Stage Single-Flow UI)
+// ==============================================================================
+// Ultra-clean, distraction-free boutique layout (AD-11, AD-12, 04-ux-spec.md):
+//   - Embedded Space Grotesk + JetBrains Mono typography (SIL OFL 1.1)
+//   - Airy Header: RISEIT mark | < Preset v > | BPM + SYNC + rotating Settings gear
+//   - Wide obsidian-glass drop-zone / oscilloscope WaveformView (Replace / x on load)
+//   - Single calm timing line: BARS (1 2 4 8 16) + frameless mono clock (00:07.50)
+//   - Seamless Orbital Centerpiece Stage (zero nested boxes, zero crosshairs):
+//       * Giant central HeroIntensityOrb (with concentric live stereo audio halo)
+//       * Left wing:  PITCH (top), STUTTER (outer-mid), FILTER (bottom)
+//       * Right wing: SPACE (top), WIDTH (outer-mid), LEVEL (bottom)
+//       * Delicate signal-routing constellation arcs reactive to INTENSITY & hover
+//   - Whisper-quiet inline switches: Stretch|Tape | Cut|Ring (+tail) | Off|White|Pink | More v
+//   - Expandable 3-row Advanced drawer (incl. Batch 1x|3x|5x, Seed, Curves, HP/LP, Space)
+//   - Morphing Single-Flow Action Bar: ONE dominant hero CTA (Render -> Drag WAV -> Re-Render)
+//   - Quiet minimal single-line Status Bar with breathing LED dot
+// ==============================================================================
 class RiseItAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          public juce::FileDragAndDropTarget,
                                          private juce::Timer
@@ -206,16 +221,17 @@ private:
     void openPresetsFolderInExplorer();
     void revealExportsInExplorer();
     void updateActionBar();
+    void layoutActionBar();
     static bool hasSupportedAudioExtension(const juce::File& file);
     static bool isTextInputFocused();
     static std::filesystem::path getFavoritesFilePath();
 
-    static constexpr int kDefaultWidth = 940;
-    static constexpr int kMinWidth = 840;
-    static constexpr int kCollapsedHeight = 624;
-    static constexpr int kExpandedHeight = 788;
-    static constexpr int kMinCollapsedHeight = 568;
-    static constexpr int kMinExpandedHeight = 732;
+    static constexpr int kDefaultWidth = 860;
+    static constexpr int kMinWidth = 780;
+    static constexpr int kCollapsedHeight = 560;
+    static constexpr int kExpandedHeight = 724;
+    static constexpr int kMinCollapsedHeight = 516;
+    static constexpr int kMinExpandedHeight = 680;
 
     RiseItAudioProcessor& processor_;
     ui::RiseItLookAndFeel lookAndFeel_;
@@ -226,8 +242,8 @@ private:
     bool advancedOpen_ = false;
     float advFadeAnim_ = 0.0f;
     float progressAnim_ = 0.0f;
-    float progressShimmer_ = 0.0f;
     float statusPulsePhase_ = 0.0f;
+    float prevOrbInteract_ = 0.0f;
     int pendingPresetSlideDir_ = 0;
     std::int64_t lastTickMs_ = 0;
 
@@ -250,19 +266,18 @@ private:
     juce::TextButton bpmSyncBtn_ { "SYNC" };
     VectorIconButton settingsBtn_;
 
-    // Waveform oscilloscope + floating file buttons
+    // Wide oscilloscope drop-zone + floating Replace / Clear (only visible when Loaded)
     ui::WaveformView waveformView_;
-    juce::TextButton browseBtn_ { "Browse" };
-    juce::TextButton clearBtn_ { "Clear" };
+    juce::TextButton browseBtn_ { "Replace" };
+    VectorIconButton clearBtn_;
 
-    // Top backlit structure bars
+    // Single calm timing line: BARS (1|2|4|8|16)
     ui::BacklitSegmentBar barsBar_;
-    ui::BacklitSegmentBar batchBar_;
 
-    // Left hero column: INTENSITY stadium-pill capsule (7-seg LED + Big Knob)
-    std::unique_ptr<ui::IntensityCapsule> intensityCapsule_;
+    // Centerpiece Hero INTENSITY orb (with integrated live stereo audio halo meter)
+    std::unique_ptr<ui::HeroIntensityOrb> intensityOrb_;
 
-    // Center 2x3 sculpted hardware rotary knobs
+    // 6 Orbital satellite knobs (Left wing: PITCH, STUTTER, FILTER | Right wing: SPACE, WIDTH, LEVEL)
     std::unique_ptr<MacroKnob> pitchKnob_;
     std::unique_ptr<MacroKnob> stutterKnob_;
     std::unique_ptr<MacroKnob> filterKnob_;
@@ -270,21 +285,19 @@ private:
     std::unique_ptr<MacroKnob> widthKnob_;
     std::unique_ptr<MacroKnob> levelKnob_;
 
-    // Right hardware switch & live VU meter column
+    // Whisper-quiet inline switch strip
     ui::BacklitSegmentBar modeBar_;
     ui::BacklitSegmentBar endBar_;
     juce::Slider tailSlider_;
     ui::BacklitSegmentBar noiseBar_;
-    ui::MiniVuMeter vuMeter_;
+    ChevronToggleButton advancedToggleBtn_ { "More" };
 
-    // Drawer toggle strip
-    ChevronToggleButton advancedToggleBtn_ { "Advanced" };
-
-    // Expandable Advanced drawer (3 organized rows with visual group dividers)
+    // Expandable Advanced drawer (3 organized rows; Batch 1x|3x|5x lives cleanly here per 04-ux-spec)
     juce::ComboBox curveBox_;
     juce::Slider bendSlider_;
     juce::Slider pitchStartSlider_;
     juce::Slider resonanceSlider_;
+    ui::BacklitSegmentBar batchBar_;
     juce::Slider seedSlider_;
     juce::TextButton seedRandBtn_ { "Rand" };
 
@@ -302,19 +315,17 @@ private:
     juce::Slider delayFbSlider_;
     juce::TextButton monoSafetyBtn_ { "Mono <120Hz" };
 
-    // Batch variation selector strip (visible when Ready & batchCount > 1)
+    // Batch variation selector strip (visible ONLY when Ready & batchCount > 1)
     std::array<juce::TextButton, 5> varSelectBtns_;
     ui::ExternalDragButton varSingleDragBtn_ { "Drag Selected", "", true };
 
-    // Workflow action bar
-    ui::AnimatedActionButton previewBtn_ { "Preview Source" };
+    // Morphing Single-Flow Action Bar
+    ui::AnimatedActionButton previewBtn_ { "Preview" };
     juce::TextButton previewSrcToggleBtn_ { "Src" };
     ui::AnimatedActionButton renderBtn_ { "Render Riser" };
-    ui::ExternalDragButton dragOutBtn_ { "Drag WAV to Playlist", "Load a sample first", false };
+    ui::ExternalDragButton dragOutBtn_ { "Drag WAV to Playlist", "", false };
+    VectorIconButton reRenderIconBtn_;
     VectorIconButton revealBtn_;
-
-    // Inline status-bar recovery button visible in Error state (04-ux-spec.md)
-    juce::TextButton errorActionBtn_ { "Retry" };
 
     // Non-modal animated overlays
     ui::PresetBrowserOverlay presetBrowser_;
@@ -328,21 +339,16 @@ private:
 
     // Cached layout rectangles for paint()
     juce::Rectangle<int> headerRect_;
-    juce::Rectangle<int> stripBarRect_;
-    juce::Rectangle<int> deckLeftRect_;
-    juce::Rectangle<int> deckCenterRect_;
-    juce::Rectangle<int> deckRightRect_;
-    juce::Rectangle<int> modeLabelRect_;
-    juce::Rectangle<int> endLabelRect_;
-    juce::Rectangle<int> tailLabelRect_;
-    juce::Rectangle<int> noiseLabelRect_;
-    juce::Rectangle<int> utilityStripRect_;
+    juce::Rectangle<int> timingRowRect_;
+    juce::Rectangle<int> barsLabelRect_;
+    juce::Rectangle<int> clockInfoRect_;
+    juce::Rectangle<int> stageRect_;
+    juce::Rectangle<int> switchRowRect_;
     juce::Rectangle<int> advancedRect_;
     juce::Rectangle<int> batchRowRect_;
-    juce::Rectangle<int> progressBarRect_;
+    juce::Rectangle<int> dividerRect_;
     juce::Rectangle<int> actionBarRect_;
     juce::Rectangle<int> statusRect_;
-    juce::Rectangle<int> clockInfoRect_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RiseItAudioProcessorEditor)
 };

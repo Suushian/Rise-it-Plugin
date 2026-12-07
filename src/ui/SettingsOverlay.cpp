@@ -1,4 +1,5 @@
 #include "ui/SettingsOverlay.h"
+#include "common/RiseItConfig.h"
 #include "ui/Theme.h"
 
 #include <algorithm>
@@ -18,7 +19,8 @@ juce::String pathToJuce(const std::filesystem::path& p)
 } // namespace
 
 SettingsOverlay::SettingsOverlay()
-    : scaleBar_({ "100%", "125%", "150%", "200%" }, colours::accent)
+    : scaleBar_({ "100%", "125%", "150%", "200%" }, colours::accent,
+                BacklitSegmentBar::Style::SolidAccent, true)
 {
     setWantsKeyboardFocus(true);
 
@@ -258,12 +260,18 @@ void SettingsOverlay::paint(juce::Graphics& g)
     drawGearIcon(g, { static_cast<float>(hdr.getX()), static_cast<float>(hdr.getY() + 2), 18.0f, 18.0f },
                  colours::accentText);
     g.setColour(colours::textPrimary);
-    g.setFont(makeFont(16.0f, true));
+    g.setFont(makeDisplayFont(16.8f, -0.01f));
     g.drawText("Settings", hdr.withTrimmedLeft(25).removeFromTop(22), juce::Justification::centredLeft);
 
+    const juce::String verStr = "RiseIt  v"
+                                + juce::String::fromUTF8(kPluginVersion.data(), static_cast<int>(kPluginVersion.size()));
     g.setColour(colours::textDim);
-    g.setFont(makeFont(10.3f));
-    g.drawText(settingsPathText_, hdr.withTrimmedTop(22), juce::Justification::centredLeft, true);
+    g.setFont(makeMonoFont(9.8f));
+    g.drawText(verStr, hdr.removeFromTop(22), juce::Justification::centredRight, false);
+
+    g.setColour(colours::textDim);
+    g.setFont(makeMonoFont(9.5f));
+    g.drawText(settingsPathText_, hdr, juce::Justification::centredLeft, true);
 
     g.setColour(colours::border.withAlpha(0.55f));
     g.drawHorizontalLine(hdr.getBottom() - 2, card.getX() + 24.0f, card.getRight() - 24.0f);

@@ -77,8 +77,8 @@ void ExternalDragButton::paint(juce::Graphics& g)
         return;
 
     const float yPush = pressAnim_ * 1.1f;
-    const auto bounds = getLocalBounds().toFloat().reduced(compact_ ? 1.5f : 3.0f).translated(0.0f, yPush);
-    const float rad = compact_ ? 6.0f : 8.0f;
+    const auto bounds = getLocalBounds().toFloat().reduced(compact_ ? 1.5f : 2.0f).translated(0.0f, yPush);
+    const float rad = compact_ ? 6.5f : std::min(10.0f, bounds.getHeight() * 0.44f);
 
     if (dragging_)
     {
@@ -147,18 +147,18 @@ void ExternalDragButton::paint(juce::Graphics& g)
     if (compact_ || subtitle_.isEmpty())
     {
         g.setColour(ink);
-        g.setFont(makeFont(compact_ ? 10.4f : 12.0f, true));
+        g.setFont(compact_ ? makeMediumFont(10.6f) : makeDisplayFont(13.2f, 0.02f));
         g.drawFittedText(title_, content.toNearestInt(), juce::Justification::centred, 1);
     }
     else
     {
-        auto topR = content.removeFromTop(content.getHeight() * 0.57f);
+        auto topR = content.removeFromTop(content.getHeight() * 0.58f);
         g.setColour(ink);
-        g.setFont(makeFont(12.2f, true));
+        g.setFont(makeDisplayFont(13.2f, 0.015f));
         g.drawFittedText(title_, topR.toNearestInt(), juce::Justification::centred, 1);
 
-        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.76f) : colours::textDim);
-        g.setFont(makeFont(9.4f, false));
+        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.74f) : colours::textDim);
+        g.setFont(makeMonoFont(9.4f));
         g.drawFittedText(subtitle_, content.toNearestInt(), juce::Justification::centred, 1);
     }
 }

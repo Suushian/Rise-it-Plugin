@@ -42,9 +42,14 @@ void WaveformView::setSource(std::shared_ptr<const dsp::StereoAudioBuffer> audio
                                          ? (juce::String(meta.originalBitDepth) + "-bit")
                                          : "PCM");
     badgeTitle_ = juce::String::fromUTF8(meta.filename.c_str());
-    badgeSpecs_ = juce::String(static_cast<int>(std::llround(meta.sampleRate))) + " Hz  |  "
-                  + ch + "  |  " + bits + "  |  "
-                  + juce::String(meta.durationSec, 2) + " s";
+    badgeSpecs_ = juce::String(meta.durationSec, 2) + "s";
+
+    const juce::String fullSpecs = juce::String(static_cast<int>(std::llround(meta.sampleRate))) + " Hz  |  "
+                                   + ch + "  |  " + bits + "  |  "
+                                   + juce::String(meta.durationSec, 2) + " s";
+    setTooltip(badgeTitle_ + " (" + fullSpecs + "). "
+               "Drag edges to trim region (or drag middle to slide). "
+               "Cyan = Pitch, Coral = Filter. Double-click or R to reset; right-click for options.");
 
     if (regionEndSec_ <= regionStartSec_ || regionEndSec_ > durationSec_)
     {
@@ -70,6 +75,7 @@ void WaveformView::clearSource()
     activeHandle_ = DragHandle::None;
     hoverHandle_ = DragHandle::None;
     sourceRevealAnim_ = 1.0f;
+    setTooltip("Drop a WAV, FLAC, AIFF, OGG, or MP3 audio sample here, or click to browse (Ctrl+O).");
     setMouseCursor(juce::MouseCursor::NormalCursor);
     repaint();
 }
@@ -402,42 +408,42 @@ void WaveformView::paint(juce::Graphics& g)
             dropHoverAnim_);
 
         g.setColour(fileDragHover_ ? colours::accentText : colours::textPrimary);
-        g.setFont(makeFont(13.2f, true));
+        g.setFont(makeDisplayFont(13.8f, -0.01f));
         g.drawText(fileDragHover_ ? "Release to load audio"
                                   : "Drop an audio sample here",
-                   inner.withY(cy - 1.0f).withHeight(19.0f),
+                   inner.withY(cy - 1.0f).withHeight(20.0f),
                    juce::Justification::centred, false);
 
         g.setColour(colours::textDim);
-        g.setFont(makeFont(10.6f));
-        g.drawText("WAV  |  FLAC  |  AIFF  |  OGG  |  MP3   -   or click to browse",
-                   inner.withY(cy + 18.0f).withHeight(15.0f),
+        g.setFont(makeMediumFont(10.6f));
+        g.drawText("or click to browse   -   WAV  FLAC  AIFF  OGG  MP3",
+                   inner.withY(cy + 19.0f).withHeight(15.0f),
                    juce::Justification::centred, false);
         return;
     }
 
-    // Minimalist top metadata bar: crisp glowing LED dot + bold filename + muted specs
-    auto header = getLocalBounds().toFloat().reduced(15.0f, 7.0f).removeFromTop(20.0f);
+    // Ultra-clean top metadata whisper: tiny glowing dot + filename + concise mono duration
+    auto header = getLocalBounds().toFloat().reduced(15.0f, 6.0f).removeFromTop(20.0f);
     g.setColour(colours::accent.withAlpha(0.30f));
-    g.fillEllipse(header.getX() - 1.5f, header.getCentreY() - 4.5f, 9.0f, 9.0f);
+    g.fillEllipse(header.getX() - 1.0f, header.getCentreY() - 4.0f, 8.0f, 8.0f);
     g.setColour(colours::accentText);
-    g.fillEllipse(header.getX() + 0.8f, header.getCentreY() - 2.2f, 4.4f, 4.4f);
+    g.fillEllipse(header.getX() + 1.0f, header.getCentreY() - 2.0f, 4.0f, 4.0f);
     header.removeFromLeft(12.0f);
 
-    const auto textZone = header.withTrimmedRight(146.0f);
-    const auto titleFont = makeFont(11.1f, true);
-    const float titleW = std::min(textZone.getWidth() * 0.52f,
+    const auto textZone = header.withTrimmedRight(120.0f);
+    const auto titleFont = makeMediumFont(11.3f);
+    const float titleW = std::min(textZone.getWidth() - 48.0f,
                                   std::ceil(juce::TextLayout::getStringWidth(titleFont, badgeTitle_)) + 6.0f);
     g.setFont(titleFont);
     g.setColour(colours::textPrimary);
-    g.drawFittedText(badgeTitle_, textZone.withWidth(titleW).toNearestInt(),
+    g.drawFittedText(badgeTitle_, textZone.withWidth(std::max(24.0f, titleW)).toNearestInt(),
                      juce::Justification::centredLeft, 1);
 
-    if (textZone.getWidth() - titleW > 60.0f)
+    if (textZone.getWidth() - titleW > 42.0f)
     {
-        g.setFont(makeFont(10.2f, false));
+        g.setFont(makeMonoFont(9.7f));
         g.setColour(colours::textDim);
-        g.drawFittedText("   " + badgeSpecs_, textZone.withTrimmedLeft(titleW).toNearestInt(),
+        g.drawFittedText("  " + badgeSpecs_, textZone.withTrimmedLeft(std::max(24.0f, titleW)).toNearestInt(),
                          juce::Justification::centredLeft, 1);
     }
 
@@ -676,7 +682,7 @@ void WaveformView::paint(juce::Graphics& g)
             g.setColour(colours::surfaceAlt.withAlpha(0.55f * std::max(regionPillAnim_, boost)));
             g.fillRoundedRectangle(pr, 3.5f);
         }
-        g.setFont(makeFont(9.1f, true));
+        g.setFont(makeMonoFont(8.8f));
         g.setColour(colours::accentText.withAlpha(std::min(1.0f, pillA + boost * 0.4f)));
         g.drawText(txt, pr, juce::Justification::centred, false);
     };
@@ -684,27 +690,24 @@ void WaveformView::paint(juce::Graphics& g)
     if (std::abs(exPill - sxPill) > pillW + 6.0f)
         drawTimePill(exPill, formatSec(regionEndSec_), endHoverAnim_);
 
-    // Minimal centered legend with actual glowing colored dots (no verbose text!)
-    const double spanSec = std::max(0.0, regionEndSec_ - regionStartSec_);
+    // Minimal centered legend with glowing colored dots (only fades up gently on hover/trim!)
     const float midX = wr.getCentreX();
     const float dotY = lblY + lblH * 0.5f;
-    g.setFont(makeFont(9.1f, false));
-    g.setColour(colours::textDim);
-    g.drawText(formatSec(spanSec), juce::Rectangle<float>(midX - 88.0f, lblY, 44.0f, lblH),
-               juce::Justification::centredRight, false);
+    const float legendAlpha = 0.48f + 0.45f * regionPillAnim_;
+    g.setFont(makeMediumFont(8.9f));
 
     auto drawDotItem = [&](float x, juce::Colour c, const juce::String& label)
     {
-        g.setColour(c.withAlpha(0.32f));
-        g.fillEllipse(x - 1.2f, dotY - 3.6f, 7.2f, 7.2f);
-        g.setColour(c);
-        g.fillEllipse(x + 0.4f, dotY - 2.0f, 4.0f, 4.0f);
-        g.setColour(colours::textLabel);
+        g.setColour(c.withAlpha(0.28f * legendAlpha));
+        g.fillEllipse(x - 1.2f, dotY - 3.4f, 6.8f, 6.8f);
+        g.setColour(c.withAlpha(legendAlpha));
+        g.fillEllipse(x + 0.4f, dotY - 1.8f, 3.6f, 3.6f);
+        g.setColour(colours::textDim.withAlpha(legendAlpha));
         g.drawText(label, juce::Rectangle<float>(x + 7.5f, lblY, 34.0f, lblH),
                    juce::Justification::centredLeft, false);
     };
-    drawDotItem(midX - 28.0f, colours::accentText, "Pitch");
-    drawDotItem(midX + 20.0f, colours::curveAlt, "Filter");
+    drawDotItem(midX - 42.0f, colours::accentText, "Pitch");
+    drawDotItem(midX + 8.0f, colours::curveAlt, "Filter");
 }
 
 void WaveformView::resetRegionAndNotify()

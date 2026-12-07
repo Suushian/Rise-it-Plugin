@@ -162,8 +162,19 @@ if(RISEIT_BUILD_PLUGIN)
             RISEIT_VERSION_STRING="${PROJECT_VERSION}"
     )
 
+    juce_add_binary_data(RiseItAssets
+        NAMESPACE RiseItAssets
+        HEADER_NAME RiseItAssets.h
+        SOURCES
+            assets/fonts/SpaceGroteskRegular.ttf
+            assets/fonts/SpaceGroteskMedium.ttf
+            assets/fonts/SpaceGroteskBold.ttf
+            assets/fonts/JetBrainsMonoMedium.ttf
+    )
+
     target_link_libraries(RiseIt
         PRIVATE
+            RiseItAssets
             riseit_common
             juce::juce_audio_utils
             juce::juce_audio_formats

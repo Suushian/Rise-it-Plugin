@@ -633,11 +633,11 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
                     ++catCount;
 
             g.setColour(active ? colours::textPrimary : (hovered ? colours::textPrimary : colours::textMuted));
-            g.setFont(makeFont(12.0f, active));
+            g.setFont(active ? makeFont(12.2f, true) : makeMediumFont(12.0f));
             g.drawText(cat, rowR.reduced(15.0f, 0.0f), juce::Justification::centredLeft, true);
 
             g.setColour(active ? colours::textPrimary.withAlpha(0.88f) : colours::textDim);
-            g.setFont(makeFont(10.2f, active));
+            g.setFont(makeMonoFont(9.8f));
             g.drawText(juce::String(catCount).paddedLeft('0', 2),
                        rowR.reduced(13.0f, 0.0f), juce::Justification::centredRight, false);
         }
@@ -680,11 +680,11 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
 
             g.setColour(empty ? colours::textDim.withAlpha(0.45f)
                               : (active ? colours::textPrimary : colours::textMuted));
-            g.setFont(makeFont(11.5f, active));
+            g.setFont(active ? makeFont(11.7f, true) : makeMediumFont(11.5f));
             g.drawText(attr.label, rowR.reduced(15.0f, 0.0f), juce::Justification::centredLeft, true);
 
             g.setColour(active ? colours::accentText : colours::textDim);
-            g.setFont(makeFont(10.2f, active));
+            g.setFont(makeMonoFont(9.8f));
             g.drawText(juce::String(attr.count).paddedLeft('0', 2),
                        rowR.reduced(13.0f, 0.0f), juce::Justification::centredRight, false);
         }
@@ -744,14 +744,14 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
 
                 auto textR = rowR.withTrimmedLeft(36.0f).withTrimmedRight(88.0f);
                 g.setColour(active ? colours::textPrimary : (hovered ? colours::textPrimary : colours::textMuted));
-                g.setFont(makeFont(12.0f, active));
+                g.setFont(active ? makeFont(12.2f, true) : makeMediumFont(12.0f));
                 g.drawFittedText(e.name, textR.toNearestInt(), juce::Justification::centredLeft, 1);
 
                 if (!e.isFactory)
                     drawTagChip(g, rowR.getRight() - 86.0f, rowR.getCentreY(), "USER", colours::accentText, true);
 
                 g.setColour(active ? colours::accentText : colours::textDim);
-                g.setFont(makeFont(10.3f, active));
+                g.setFont(makeMonoFont(9.8f));
                 g.drawText(juce::String(e.catalogNumber).paddedLeft('0', 3),
                            rowR.withTrimmedRight(16.0f), juce::Justification::centredRight, false);
             }
