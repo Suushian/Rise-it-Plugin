@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/SettingsManager.h"
+#include "ui/HardwareWidgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -12,7 +13,7 @@
 namespace riseit::ui
 {
 
-// Non-modal in-window Settings overlay editing %APPDATA%/RiseIt/settings.json.
+// Non-modal obsidian glass Settings overlay editing %APPDATA%/RiseIt/settings.json.
 // Configures Export Folder, Export Sample Rate, and UI Scale (100/125/150/200%).
 class SettingsOverlay final : public juce::Component
 {
@@ -22,6 +23,11 @@ public:
     void syncFromSettings(const GlobalSettings& settings,
                           const std::filesystem::path& resolvedExportDir,
                           const std::filesystem::path& settingsFilePath);
+
+    void openAnimated();
+    void closeAnimated();
+    bool isOpenOrAnimating() const noexcept { return openTarget_ || openAnim_ > 0.005f; }
+    bool tickAnimation(float dtSec);
 
     std::function<void(const GlobalSettings&)> onApply;
     std::function<void()> onResetExportDir;
@@ -35,7 +41,6 @@ public:
 
 private:
     void browseExportFolder();
-    void updateScaleButtonStyles();
 
     static constexpr std::array<int, 4> kScalePercents { 100, 125, 150, 200 };
 
@@ -44,13 +49,16 @@ private:
     juce::String settingsPathText_;
     bool isOneDrive_ = false;
 
+    bool openTarget_ = false;
+    float openAnim_ = 0.0f;
+
     juce::Rectangle<int> cardRect_;
     juce::TextEditor pathField_;
     juce::TextButton browseBtn_ { "Browse..." };
     juce::TextButton openBtn_ { "Open Folder" };
     juce::TextButton resetBtn_ { "Use Default" };
     juce::ComboBox sampleRateBox_;
-    std::array<juce::TextButton, 4> scaleButtons_;
+    BacklitSegmentBar scaleBar_;
     juce::TextButton closeBtn_ { "Done" };
     juce::Label feedbackLabel_;
 

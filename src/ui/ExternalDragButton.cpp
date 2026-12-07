@@ -1,5 +1,4 @@
 #include "ui/ExternalDragButton.h"
-
 #include "ui/Theme.h"
 
 namespace riseit::ui
@@ -19,6 +18,7 @@ ExternalDragButton::ExternalDragButton(juce::String titleText,
 void ExternalDragButton::setDragFiles(const juce::StringArray& files)
 {
     files_ = files;
+    repaint();
 }
 
 void ExternalDragButton::setReadyState(bool isReady,
@@ -27,98 +27,142 @@ void ExternalDragButton::setReadyState(bool isReady,
                                        bool isStaleLocked)
 {
     ready_ = isReady;
-    staleLocked_ = (!isReady && isStaleLocked);
     title_ = titleText;
     subtitle_ = subtitleText;
+    staleLocked_ = isStaleLocked && !isReady;
+    if (!ready_)
+    {
+        dragging_ = false;
+        dragDispatched_ = false;
+    }
     setMouseCursor(ready_ ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
     repaint();
 }
 
+bool ExternalDragButton::tickAnimation(float dtSec)
+{
+    const float target = (ready_ && (hovered_ || dragging_)) ? 1.0f : 0.0f;
+    const float next = dampTowards(hoverAnim_, target, 14.0f, dtSec);
+    if (next == hoverAnim_)
+        return false;
+    hoverAnim_ = next;
+    repaint();
+    return true;
+}
+
 void ExternalDragButton::paint(juce::Graphics& g)
 {
-    const auto area = getLocalBounds().toFloat().reduced(0.75f);
-    juce::Colour border = colours::border.withAlpha(0.60f);
+    const auto bounds = getLocalBounds().toFloat().reduced(compact_ ? 1.5f : 3.0f);
+    const float rad = compact_ ? 5.5f : 7.5f;
 
     if (dragging_)
     {
-        g.setColour(colours::ok.withAlpha(0.28f));
-        g.fillRoundedRectangle(area, 6.5f);
-        border = colours::ok;
+        drawSoftGlowRect(g, bounds, rad, colours::ok, 1.15f, 7.0f);
+        juce::ColourGradient grad(colours::ok.interpolatedWith(juce::Colours::white, 0.22f),
+                                  bounds.getX(), bounds.getY(),
+                                  colours::ok.darker(0.18f),
+                                  bounds.getX(), bounds.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(bounds, rad);
+        g.setColour(juce::Colours::white.withAlpha(0.45f));
+        g.drawHorizontalLine(static_cast<int>(bounds.getY() + 1.0f), bounds.getX() + 6.0f, bounds.getRight() - 6.0f);
     }
     else if (ready_)
     {
-        juce::ColourGradient sheen(colours::accent.withAlpha(hovered_ ? 0.34f : 0.25f),
-                                   area.getX(), area.getY(),
-                                   colours::accent.withAlpha(hovered_ ? 0.18f : 0.13f),
-                                   area.getX(), area.getBottom(),
-                                   false);
-        g.setGradientFill(sheen);
-        g.fillRoundedRectangle(area, 6.5f);
+        // Backlit frosted electric-cyan glowing card (AAA contrast dark ink #05111d!)
+        drawSoftGlowRect(g, bounds, rad, colours::accent, 0.85f + 0.55f * hoverAnim_, compact_ ? 5.0f : 7.5f);
+        const auto topCol = colours::accent.interpolatedWith(juce::Colours::white, 0.22f + 0.12f * hoverAnim_);
+        const auto botCol = colours::accent.darker(0.16f - 0.08f * hoverAnim_);
+        juce::ColourGradient grad(topCol, bounds.getX(), bounds.getY(),
+                                  botCol, bounds.getX(), bounds.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(bounds, rad);
 
-        // Subtle specular top edge
-        g.setColour(colours::accentText.withAlpha(hovered_ ? 0.45f : 0.28f));
-        g.drawHorizontalLine(static_cast<int>(area.getY() + 1.0f),
-                             area.getX() + 6.0f, area.getRight() - 6.0f);
-
-        border = hovered_ ? colours::accentText : colours::accent;
+        g.setColour(juce::Colours::white.withAlpha(0.48f));
+        g.drawHorizontalLine(static_cast<int>(bounds.getY() + 1.0f), bounds.getX() + 6.0f, bounds.getRight() - 6.0f);
+        g.setColour(colours::accentText);
+        g.drawRoundedRectangle(bounds, rad, 1.0f);
     }
     else if (staleLocked_)
     {
-        g.setColour(colours::warn.withAlpha(0.06f));
-        g.fillRoundedRectangle(area, 6.5f);
-        border = colours::warn.withAlpha(0.42f);
+        g.setColour(colours::warn.withAlpha(0.10f));
+        g.fillRoundedRectangle(bounds, rad);
+        g.setColour(colours::warn.withAlpha(0.55f));
+        g.drawRoundedRectangle(bounds, rad, 1.15f);
     }
     else
     {
-        g.setColour(colours::surface.withAlpha(0.75f));
-        g.fillRoundedRectangle(area, 6.5f);
+        g.setColour(colours::well.brighter(0.05f));
+        g.fillRoundedRectangle(bounds, rad);
+        g.setColour(colours::border.withAlpha(0.65f));
+        g.drawRoundedRectangle(bounds, rad, 1.0f);
     }
-
-    g.setColour(border);
-    g.drawRoundedRectangle(area, 6.5f, dragging_ ? 2.0f : (ready_ ? 1.5f : 1.0f));
 
     if (hasKeyboardFocus(true))
     {
-        g.setColour(colours::accent.withAlpha(0.88f));
-        g.drawRoundedRectangle(area.expanded(0.6f), 7.2f, 1.25f);
+        g.setColour(colours::accent.withAlpha(0.95f));
+        g.drawRoundedRectangle(bounds.expanded(1.2f), rad + 1.2f, 1.35f);
     }
 
-    auto inner = getLocalBounds().reduced(compact_ ? 7 : 11, 4);
-    if (!compact_)
+    auto content = bounds.reduced(compact_ ? 6.0f : 11.0f, compact_ ? 2.0f : 4.0f);
+    const juce::Colour ink = (ready_ || dragging_)
+                                 ? colours::textOnAccent
+                                 : (staleLocked_ ? colours::warn : colours::textDim);
+
+    if (ready_ || dragging_)
     {
-        auto leftIconRect = inner.removeFromLeft(18).toFloat();
-        if (staleLocked_)
-            drawLockIcon(g, leftIconRect, colours::warn.withAlpha(0.85f));
-        else
-            drawDragGripIcon(g, leftIconRect,
-                             dragging_ ? colours::ok : (ready_ ? colours::accentText : colours::textDim));
-        inner.removeFromLeft(4);
-
-        auto rightIconRect = inner.removeFromRight(18).toFloat();
-        if (ready_ || dragging_)
-            drawArrowRightIcon(g, rightIconRect, dragging_ ? colours::ok : colours::accentText);
-        inner.removeFromRight(2);
+        drawDragGripIcon(g, content.removeFromLeft(compact_ ? 12.0f : 16.0f), ink.withAlpha(0.85f));
+        drawArrowRightIcon(g, content.removeFromRight(compact_ ? 12.0f : 16.0f), ink.withAlpha(0.85f));
     }
-
-    if (subtitle_.isEmpty() || compact_)
+    else if (staleLocked_)
     {
-        g.setColour(ready_ ? colours::textPrimary : colours::textDim);
-        g.setFont(makeFont(compact_ ? 11.1f : 12.8f, true));
-        g.drawText(dragging_ ? "Dragging..." : title_, inner, juce::Justification::centred, true);
-        return;
+        drawLockIcon(g, content.removeFromLeft(compact_ ? 14.0f : 18.0f), colours::warn);
     }
 
-    auto top = inner;
-    const auto bottom = top.removeFromBottom(inner.getHeight() / 2 - 1);
-    g.setColour(ready_ ? colours::textPrimary : (staleLocked_ ? colours::textMuted : colours::textDim));
-    g.setFont(makeFont(12.6f, true));
-    g.drawText(dragging_ ? "Dragging to FL Studio..." : title_, top, juce::Justification::centredBottom, true);
+    if (compact_ || subtitle_.isEmpty())
+    {
+        g.setColour(ink);
+        g.setFont(makeFont(compact_ ? 10.6f : 12.0f, true));
+        g.drawFittedText(title_, content.toNearestInt(), juce::Justification::centred, 1);
+    }
+    else
+    {
+        auto topR = content.removeFromTop(content.getHeight() * 0.57f);
+        g.setColour(ink);
+        g.setFont(makeFont(12.2f, true));
+        g.drawFittedText(title_, topR.toNearestInt(), juce::Justification::centred, 1);
 
-    g.setColour(dragging_ ? colours::ok
-                          : (ready_ ? colours::accentText
-                                    : (staleLocked_ ? colours::warn : colours::textDim)));
-    g.setFont(makeFont(10.3f, staleLocked_));
-    g.drawText(dragging_ ? "Drop onto Playlist track" : subtitle_, bottom, juce::Justification::centredTop, true);
+        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.80f) : colours::textLabel);
+        g.setFont(makeFont(9.5f, false));
+        g.drawFittedText(subtitle_, content.toNearestInt(), juce::Justification::centred, 1);
+    }
+}
+
+void ExternalDragButton::showContextMenu(juce::Point<int> screenPos)
+{
+    const bool hasFile = (ready_ && !files_.isEmpty());
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Exported WAV");
+    menu.addItem(1, "Reveal in Explorer", hasFile && static_cast<bool>(onRevealRequested));
+    menu.addItem(2, "Copy File Path", hasFile);
+    if (!hasFile && staleLocked_)
+        menu.addItem(99, "Locked: Re-render to update file", false);
+
+    juce::Component::SafePointer<ExternalDragButton> safeThis(this);
+    const juce::String firstPath = files_.isEmpty() ? juce::String() : files_[0];
+    menu.showMenuAsync(
+        juce::PopupMenu::Options()
+            .withTargetComponent(this)
+            .withTargetScreenArea(juce::Rectangle<int>(screenPos.x, screenPos.y, 1, 1)),
+        [safeThis, firstPath](int choice)
+        {
+            if (safeThis == nullptr)
+                return;
+            if (choice == 1 && safeThis->onRevealRequested)
+                safeThis->onRevealRequested();
+            else if (choice == 2 && firstPath.isNotEmpty())
+                juce::SystemClipboard::copyTextToClipboard(firstPath);
+        });
 }
 
 void ExternalDragButton::mouseEnter(const juce::MouseEvent&)
@@ -135,35 +179,25 @@ void ExternalDragButton::mouseExit(const juce::MouseEvent&)
 
 void ExternalDragButton::mouseDown(const juce::MouseEvent& event)
 {
-    dragDispatched_ = false;
-    if (event.mods.isPopupMenu() && ready_ && !files_.isEmpty())
+    if (event.mods.isPopupMenu())
     {
         showContextMenu(event.getScreenPosition());
+        return;
     }
+    dragDispatched_ = false;
 }
 
 void ExternalDragButton::mouseDrag(const juce::MouseEvent& event)
 {
-    if (!ready_ || dragDispatched_ || files_.isEmpty() || event.mods.isPopupMenu())
+    if (!ready_ || dragDispatched_ || files_.isEmpty() || !event.mods.isLeftButtonDown())
+        return;
+    if (event.getDistanceFromDragStart() < 4)
         return;
 
-    if (event.getDistanceFromDragStart() < 6)
-        return;
-
-    // Verify all referenced WAV files exist on disk right before starting OS drag (AD-03).
-    juce::StringArray validFiles;
-    for (const auto& pathStr : files_)
+    for (const auto& p : files_)
     {
-        const juce::File f(pathStr);
-        if (f.existsAsFile())
-            validFiles.add(f.getFullPathName());
-    }
-
-    if (validFiles.size() != files_.size())
-    {
-        if (onDragFinished)
-            onDragFinished(false);
-        return;
+        if (!juce::File(p).existsAsFile())
+            return;
     }
 
     dragDispatched_ = true;
@@ -173,71 +207,35 @@ void ExternalDragButton::mouseDrag(const juce::MouseEvent& event)
     if (onDragStarted)
         onDragStarted();
 
-    juce::Component::SafePointer<ExternalDragButton> safeThis(this);
-    const bool initiated = juce::DragAndDropContainer::performExternalDragDropOfFiles(
-        validFiles,
-        /*canMoveFiles=*/false,
-        this,
-        [safeThis]()
-        {
-            if (safeThis != nullptr)
-            {
-                safeThis->dragging_ = false;
-                safeThis->repaint();
-                if (safeThis->onDragFinished)
-                    safeThis->onDragFinished(true);
-            }
-        });
+    const bool ok = juce::DragAndDropContainer::performExternalDragDropOfFiles(
+        files_, /*canMoveFiles=*/false, this);
 
-    if (!initiated)
-    {
-        dragging_ = false;
-        repaint();
-        if (onDragFinished)
-            onDragFinished(false);
-    }
+    dragging_ = false;
+    repaint();
+
+    if (onDragFinished)
+        onDragFinished(ok);
 }
 
 void ExternalDragButton::mouseUp(const juce::MouseEvent&)
 {
-    dragging_ = false;
     dragDispatched_ = false;
-    repaint();
+    if (dragging_)
+    {
+        dragging_ = false;
+        repaint();
+    }
 }
 
 bool ExternalDragButton::keyPressed(const juce::KeyPress& key)
 {
-    if (ready_ && (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey))
+    if ((key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
+        && ready_ && onRevealRequested)
     {
-        if (onRevealRequested)
-            onRevealRequested();
+        onRevealRequested();
         return true;
     }
     return false;
-}
-
-void ExternalDragButton::showContextMenu(juce::Point<int> screenPos)
-{
-    juce::PopupMenu menu;
-    menu.addSectionHeader(files_.size() > 1 ? "Exported Batch WAVs" : "Exported WAV");
-    menu.addItem(1, "Reveal in Windows Explorer");
-    menu.addItem(2, files_.size() > 1 ? "Copy All File Paths" : "Copy File Path");
-
-    juce::Component::SafePointer<ExternalDragButton> safeThis(this);
-    const juce::String joinedPaths = files_.joinIntoString("\n");
-    menu.showMenuAsync(
-        juce::PopupMenu::Options()
-            .withTargetComponent(this)
-            .withTargetScreenArea(juce::Rectangle<int>(screenPos.x, screenPos.y, 1, 1)),
-        [safeThis, joinedPaths](int choice)
-        {
-            if (safeThis == nullptr)
-                return;
-            if (choice == 1 && safeThis->onRevealRequested)
-                safeThis->onRevealRequested();
-            else if (choice == 2)
-                juce::SystemClipboard::copyTextToClipboard(joinedPaths);
-        });
 }
 
 } // namespace riseit::ui

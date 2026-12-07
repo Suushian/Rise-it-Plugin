@@ -110,6 +110,8 @@ public:
     bool isPreviewPlaying() const noexcept { return previewPlayer_.isPlaying(); }
     dsp::PreviewKind getPreviewKind() const noexcept { return previewPlayer_.activeKind(); }
     double getPreviewNormalizedPos() const noexcept { return previewPlayer_.normalizedPosition(); }
+    float getPreviewPeakLeft() const noexcept { return previewPlayer_.currentPeakLeft(); }
+    float getPreviewPeakRight() const noexcept { return previewPlayer_.currentPeakRight(); }
     void collectRetiredPreviewBuffers() { previewPlayer_.collectRetired(); }
 
     // Message-thread safe UI API.

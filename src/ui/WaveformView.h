@@ -13,11 +13,12 @@
 namespace riseit::ui
 {
 
-// Interactive dark waveform viewer featuring:
-// - Dual-layer Peak + RMS core bars
-// - Subtle live riser envelope curve preview (Curve / Bend / Intensity)
-// - Tactile draggable Start / End / Body trim region handles with time pills
-// - Drop-zone empty state with vector icon
+// Luminous dark obsidian oscilloscope waveform viewer featuring:
+// - Subtle coordinate synth grid inside a recessed glass viewport
+// - Dual-layer glowing Peak + bright RMS core bars with soft cyan under-bloom
+// - Dual glowing curve overlays: Pitch trajectory (cyan) + Filter sweep (coral)
+// - Laser Start / End / Body trim region handles with animated hover glow & time pills
+// - Animated rendering scanline shimmer + live playhead beam with trailing sweep
 // - Keyboard region editing (Left/Right, Alt+Left/Right, Shift step, R/Home reset)
 // - Right-click context menu (Reset / Preview Source / Browse / Clear)
 class WaveformView final : public juce::Component,
@@ -30,10 +31,18 @@ public:
                    const dsp::SourceMetadata& meta);
     void clearSource();
     void setRegion(double startSec, double endSec);
-    void setCurvePreview(dsp::CurveType curve, double bend, double intensity);
+    void setCurvePreview(dsp::CurveType curve,
+                         double bend,
+                         double intensity,
+                         double filterAmount = 0.5,
+                         double pitchEndSemitones = 12.0);
+    void setRenderingState(bool rendering, double progress0To1);
     void setFileDragHover(bool hovering);
     // normalizedPos in [0..1], or < 0 when stopped.
     void setPlayhead(double normalizedPos, bool isRenderedOutput);
+
+    // Advances smooth handle hover glow & rendering scanline shimmer; returns true if dirty.
+    bool tickAnimation(float dtSec);
 
     std::function<void(double startSec, double endSec)> onRegionChanged;
     std::function<void()> onBrowseRequested;
@@ -76,7 +85,16 @@ private:
 
     dsp::CurveType curveType_ = dsp::CurveType::Exponential;
     double curveBend_ = 0.0;
-    double curveIntensity_ = 0.7;
+    double curveIntensity_ = 0.8;
+    double filterAmount_ = 0.5;
+    double pitchEndSemitones_ = 12.0;
+
+    bool rendering_ = false;
+    double renderProg_ = 0.0;
+    float shimmerPhase_ = 0.0f;
+    float startHoverAnim_ = 0.0f;
+    float endHoverAnim_ = 0.0f;
+    float dropHoverAnim_ = 0.0f;
 
     bool fileDragHover_ = false;
     double playheadNorm_ = -1.0;

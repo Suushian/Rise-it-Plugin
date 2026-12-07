@@ -109,6 +109,8 @@ void PreviewPlayer::stop() noexcept
     playing_.store(false, std::memory_order_release);
     activeKind_.store(static_cast<int>(PreviewKind::None), std::memory_order_relaxed);
     normalizedPos_.store(-1.0, std::memory_order_relaxed);
+    peakLeft_.store(0.0f, std::memory_order_relaxed);
+    peakRight_.store(0.0f, std::memory_order_relaxed);
 }
 
 void PreviewPlayer::collectRetired()
@@ -181,7 +183,11 @@ void PreviewPlayer::processAndMix(float* leftChannel,
     }
 
     if (currentSlot_ < 0)
+    {
+        peakLeft_.store(0.0f, std::memory_order_relaxed);
+        peakRight_.store(0.0f, std::memory_order_relaxed);
         return;
+    }
 
     auto& slot = slots_[static_cast<std::size_t>(currentSlot_)];
     const StereoAudioBuffer* buf = slot.buffer.get();
@@ -204,6 +210,8 @@ void PreviewPlayer::processAndMix(float* leftChannel,
     constexpr float kSafetyClamp = 0.9885f; // ~ -0.1 dBFS last-resort safety ceiling on mixed bus
 
     bool finished = false;
+    float blockPeakL = 0.0f;
+    float blockPeakR = 0.0f;
     for (std::size_t i = 0; i < numSamples; ++i)
     {
         if (readPos_ >= endPos)
@@ -248,6 +256,8 @@ void PreviewPlayer::processAndMix(float* leftChannel,
 
         l = static_cast<float>(l * env);
         r = static_cast<float>(r * env);
+        blockPeakL = std::max(blockPeakL, std::abs(l));
+        blockPeakR = std::max(blockPeakR, std::abs(r));
 
         if (leftChannel != nullptr && rightChannel != nullptr)
         {
@@ -275,11 +285,15 @@ void PreviewPlayer::processAndMix(float* leftChannel,
         playing_.store(false, std::memory_order_release);
         activeKind_.store(static_cast<int>(PreviewKind::None), std::memory_order_relaxed);
         normalizedPos_.store(-1.0, std::memory_order_relaxed);
+        peakLeft_.store(0.0f, std::memory_order_relaxed);
+        peakRight_.store(0.0f, std::memory_order_relaxed);
     }
     else if (totalFrames > 0U)
     {
         const double norm = std::clamp(readPos_ / static_cast<double>(totalFrames), 0.0, 1.0);
         normalizedPos_.store(norm, std::memory_order_relaxed);
+        peakLeft_.store(std::min(1.0f, blockPeakL), std::memory_order_relaxed);
+        peakRight_.store(std::min(1.0f, blockPeakR), std::memory_order_relaxed);
     }
 }
 

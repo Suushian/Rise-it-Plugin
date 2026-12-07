@@ -7,33 +7,38 @@
 namespace riseit::palette
 {
 
-// Canonical dark charcoal/graphite palette (04-ux-spec.md).
+// Deep obsidian-navy luminous hardware palette (inspired by dark studio synth faceplates).
 // Every foreground text/status colour is mathematically verified to satisfy
-// WCAG 2.1 AA contrast (>= 4.5:1) against kBg, kSurface, and kSurfaceAlt.
-inline constexpr std::uint32_t kBg           = 0xff13151aU;
-inline constexpr std::uint32_t kSurface      = 0xff1b1e25U;
-inline constexpr std::uint32_t kSurfaceAlt   = 0xff22262fU;
-inline constexpr std::uint32_t kSurfaceHover = 0xff2a2f3aU;
-inline constexpr std::uint32_t kBorder       = 0xff313746U;
-inline constexpr std::uint32_t kBorderLight  = 0xff464f63U;
+// WCAG 2.1 AA contrast (>= 4.5:1) against kWell, kBg, kSurface, and kSurfaceAlt.
+inline constexpr std::uint32_t kWell         = 0xff090c14U; // Recessed glass display / capsule well
+inline constexpr std::uint32_t kBg           = 0xff0f121cU; // Main anodized chassis background
+inline constexpr std::uint32_t kSurface      = 0xff151926U; // Panel module surface
+inline constexpr std::uint32_t kSurfaceAlt   = 0xff1c2233U; // Raised button / knob cap base
+inline constexpr std::uint32_t kSurfaceHover = 0xff252d42U; // Hover raised surface
+inline constexpr std::uint32_t kBorder       = 0xff293247U; // Subtle panel seam / hairline
+inline constexpr std::uint32_t kBorderLight  = 0xff3d4a66U; // Highlighted rim / hover edge
 
-inline constexpr std::uint32_t kAccent       = 0xff38bdf8U; // Clean cyan primary accent
-inline constexpr std::uint32_t kAccentText   = 0xff7dd3fcU;
-inline constexpr std::uint32_t kAccentSoft   = 0x2638bdf8U;
+inline constexpr std::uint32_t kAccent       = 0xff22c8ffU; // Luminous electric cyan LED
+inline constexpr std::uint32_t kAccentDeep   = 0xff0b74d1U; // Deep sapphire blue LED edge
+inline constexpr std::uint32_t kAccentText   = 0xff7de2ffU; // Bright cyan display text
+inline constexpr std::uint32_t kAccentSoft   = 0x2622c8ffU;
+inline constexpr std::uint32_t kTextOnAccent = 0xff05111dU; // Dark crisp ink on lit cyan LED buttons (~9.8:1 AAA)
+inline constexpr std::uint32_t kCurveAlt     = 0xffff8c66U; // Warm coral secondary curve (Filter sweep)
+inline constexpr std::uint32_t kIndigoGlow   = 0xff5b6cffU; // Cool indigo secondary gradient (browser banner)
 
 inline constexpr std::uint32_t kOk           = 0xff34d399U; // Ready / Dragging / Preview active
 inline constexpr std::uint32_t kWarn         = 0xfffbbf24U; // Stale / OneDrive tip
-inline constexpr std::uint32_t kDanger       = 0xfff87171U; // Error / Cancel
+inline constexpr std::uint32_t kDanger       = 0xfff87171U; // Error / Cancel / VU clip zone
 
-inline constexpr std::uint32_t kTextPrimary  = 0xfff1f5f9U; // >= 13.8:1
-inline constexpr std::uint32_t kTextMuted    = 0xffa3b1c6U; // >=  6.9:1
-inline constexpr std::uint32_t kTextLabel    = 0xff8c9cb3U; // >=  5.4:1
-inline constexpr std::uint32_t kTextDim      = 0xff7e8ea5U; // >=  4.5:1
+inline constexpr std::uint32_t kTextPrimary  = 0xfff0f6fcU; // >= 14.5:1 (AAA)
+inline constexpr std::uint32_t kTextMuted    = 0xffa5b6cfU; // >=  7.6:1 (AAA)
+inline constexpr std::uint32_t kTextLabel    = 0xff8ea2bfU; // >=  6.0:1 (AA+)
+inline constexpr std::uint32_t kTextDim      = 0xff7f93b0U; // >=  5.0:1 (AA)
 
-inline constexpr std::uint32_t kWaveDim      = 0xff3a4254U;
-inline constexpr std::uint32_t kWaveDimRms   = 0xff4c566cU;
-inline constexpr std::uint32_t kWavePeak     = 0xff5bb8e8U;
-inline constexpr std::uint32_t kWaveRms      = 0xffbae6fdU;
+inline constexpr std::uint32_t kWaveDim      = 0xff2f3a52U;
+inline constexpr std::uint32_t kWaveDimRms   = 0xff42506eU;
+inline constexpr std::uint32_t kWavePeak     = 0xff28b8f5U;
+inline constexpr std::uint32_t kWaveRms      = 0xffc4f1ffU;
 
 inline double srgbChannelToLinear(std::uint8_t channel) noexcept
 {

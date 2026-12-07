@@ -4,6 +4,7 @@
 #include "common/SettingsManager.h"
 #include "dsp/Curves.h"
 #include "dsp/PresetLibrary.h"
+#include "dsp/PreviewPlayer.h"
 #include "dsp/SourceManager.h"
 
 #include <array>
@@ -33,14 +34,15 @@ TEST_CASE("Phase 4 Palette: WCAG 2.1 AA contrast (>= 4.5:1) on all UI surfaces")
     CHECK(contrastRatio(0xffffffffU, 0xff000000U) == doctest::Approx(21.0).epsilon(0.005));
     CHECK(contrastRatio(kBg, kBg) == doctest::Approx(1.0).epsilon(0.001));
 
-    const std::array<std::uint32_t, 3> surfaces { kBg, kSurface, kSurfaceAlt };
-    const std::array<std::uint32_t, 9> foregrounds {
+    const std::array<std::uint32_t, 4> surfaces { kWell, kBg, kSurface, kSurfaceAlt };
+    const std::array<std::uint32_t, 10> foregrounds {
         kTextPrimary,
         kTextMuted,
         kTextLabel,
         kTextDim,
         kAccent,
         kAccentText,
+        kCurveAlt,
         kOk,
         kWarn,
         kDanger
@@ -57,12 +59,19 @@ TEST_CASE("Phase 4 Palette: WCAG 2.1 AA contrast (>= 4.5:1) on all UI surfaces")
         }
     }
 
+    // Dark ink on illuminated frosted-cyan LED segment / Drag buttons must pass WCAG AAA (>= 7:1).
+    CHECK(contrastRatio(kTextOnAccent, kAccent) >= 9.0);
+    CHECK(contrastRatio(kTextOnAccent, kAccentText) >= 11.0);
+    CHECK(contrastRatio(kTextOnAccent, kOk) >= 9.0);
+
     // Primary text should comfortably pass WCAG AAA (>= 7:1) on every surface.
     for (std::uint32_t bg : surfaces)
         CHECK(contrastRatio(kTextPrimary, bg) >= 13.0);
 
-    // Charcoal/graphite background is dark, never pure black (04-ux-spec.md).
+    // Obsidian-navy surfaces are strictly ordered dark -> raised, never pure black.
+    CHECK(kWell != 0xff000000U);
     CHECK(kBg != 0xff000000U);
+    CHECK(relativeLuminance(kWell) < relativeLuminance(kBg));
     CHECK(relativeLuminance(kBg) < relativeLuminance(kSurface));
     CHECK(relativeLuminance(kSurface) < relativeLuminance(kSurfaceAlt));
 }
@@ -184,4 +193,47 @@ TEST_CASE("Phase 4 UX helpers: curve preview monotonicity & preset reference loo
     CHECK(findFactoryPresetIndex("vocal lift") == 0);
     CHECK(findFactoryPresetIndex("VOCAL LIFT") == 0);
     CHECK(findFactoryPresetIndex("nonexistent_preset_xyz") == -1);
+}
+
+TEST_CASE("Phase 4 PreviewPlayer: lock-free stereo atomic peak readouts for VU meter")
+{
+    using namespace riseit::dsp;
+
+    PreviewPlayer player;
+    CHECK(player.currentPeakLeft() == doctest::Approx(0.0f));
+    CHECK(player.currentPeakRight() == doctest::Approx(0.0f));
+
+    auto clip = std::make_shared<StereoAudioBuffer>(2048U, 48000.0);
+    for (std::size_t i = 0; i < 2048U; ++i)
+    {
+        clip->left[i] = 0.75f;
+        clip->right[i] = -0.35f;
+    }
+
+    REQUIRE(player.start(clip, PreviewKind::RenderedOutput));
+
+    std::vector<float> outL(512U, 0.0f);
+    std::vector<float> outR(512U, 0.0f);
+    player.processAndMix(outL.data(), outR.data(), 512U, 48000.0);
+    CHECK(player.isPlaying());
+    CHECK(player.currentPeakLeft() == doctest::Approx(0.75f).epsilon(0.02));
+    CHECK(player.currentPeakRight() == doctest::Approx(0.35f).epsilon(0.02));
+
+    // Drain remainder of clip -> peaks must reset cleanly to 0 when playback ends.
+    for (int b = 0; b < 6; ++b)
+        player.processAndMix(outL.data(), outR.data(), 512U, 48000.0);
+    CHECK_FALSE(player.isPlaying());
+    CHECK(player.currentPeakLeft() == doctest::Approx(0.0f));
+    CHECK(player.currentPeakRight() == doctest::Approx(0.0f));
+
+    // Re-trigger and test explicit stop reset.
+    REQUIRE(player.start(clip, PreviewKind::RawSource));
+    player.processAndMix(outL.data(), outR.data(), 512U, 48000.0);
+    CHECK(player.currentPeakLeft() > 0.5f);
+    player.stop();
+    player.processAndMix(outL.data(), outR.data(), 512U, 48000.0);
+    player.processAndMix(outL.data(), outR.data(), 512U, 48000.0);
+    CHECK(player.currentPeakLeft() == doctest::Approx(0.0f));
+    CHECK(player.currentPeakRight() == doctest::Approx(0.0f));
+    player.collectRetired();
 }

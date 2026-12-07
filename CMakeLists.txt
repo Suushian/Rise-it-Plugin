@@ -142,6 +142,10 @@ if(RISEIT_BUILD_PLUGIN)
             src/plugin/PluginEditor.h
             src/plugin/PluginEditor.cpp
             src/ui/Theme.h
+            src/ui/HardwareWidgets.h
+            src/ui/HardwareWidgets.cpp
+            src/ui/PresetBrowserOverlay.h
+            src/ui/PresetBrowserOverlay.cpp
             src/ui/WaveformView.h
             src/ui/WaveformView.cpp
             src/ui/ExternalDragButton.h
