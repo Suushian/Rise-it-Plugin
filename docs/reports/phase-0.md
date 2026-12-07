@@ -10,12 +10,12 @@
   - `e1abdd1` (`ci: pass absolute output-dir and surface pluginval summary annotations`)
 - **CI Run (آخرین اجرای موفق):** [`47803432623`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47803432623) — **`SUCCESS`** (`4m 32s`، همراه با **PASS شدن کامل `pluginval v1.0.4` در strictness level 5**)
 - **Pull Request (در صورت وجود):** *(پس از تأیید تست دستی FL Studio 26 یا درخواست کاربر)*
-- **وضعیت کلی:** **`PARTIAL`** *(تمام مراحل build، تست واحد و تولید artifact ویندوز `RiseIt.vst3` با موفقیت **PASS** شد؛ فقط اجرای تست دستی spike در **FL Studio 26** روی سیستم ویندوز کاربر باقی مانده است)*
+- **وضعیت کلی:** **`PASS`** *(تمام مراحل build ویندوز `/MT`، تست واحد `doctest`، اعتبارسنجی `pluginval v1.0.4` سطح ۵، و تست واقعی لود + spike در **Windows 11 + FL Studio 26** با موفقیت تأیید شد)*
 
 ## محیط تست
 - **محیط توسعه / واحد:** Linux x86_64 (Debian 12) / `g++ 12.2.0` (`-std=c++20 -O2 -Wall -Wextra -Wpedantic -Werror`)
-- **CI Build:** GitHub Actions `windows-latest` / MSVC x64 (`Release`) — Job ID `146561296195` (`2026-12-07T10:22:03Z` → `10:27:05Z`)
-- **سیستم هدف کاربر:** Windows x64 + **FL Studio 26** *(در انتظار تست دستی کاربر)*
+- **CI Build:** GitHub Actions `windows-latest` / MSVC x64 (`Release`, `/MT`) — Run [`47803432623`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47803432623) / Job `146575088735`
+- **سیستم هدف کاربر (تأییدشده):** **Windows 11 x64** + **FL Studio 26** + **JUCE v9.0.6** (مسیر export پیش‌فرض: `<UserDocuments>\RiseIt\Exports\Phase0Spike`، متصل به OneDrive)
 
 ## کارهای انجام‌شده
 - ایجاد `.gitignore` مناسب برای پروژه C++/CMake/JUCE.
@@ -61,7 +61,7 @@
 | **`pluginval v1.0.4` (`--strictness-level 5`)** | GitHub Actions (`windows-latest`) | **PASS** | `Audio processing`, `Plugin state`, `Automation`, `Editor Automation` (باز/resize/بستن واقعی UI), `Basic bus` و bus layoutها همگی **`SUCCESS`** |
 | Stage & Upload artifact `RiseIt-Windows-x64-VST3` | GitHub Actions (`windows-latest`) | **PASS** | `4,300,055` بایت (شامل `pluginval-report.txt`) |
 | تست اول در FL Studio 26 (بیلد `080ec13`) | دستی (ویندوز کاربر) | **FAIL → FIXED** | کرش `Fruity Wrapper` هنگام باز شدن UI به‌علت `setSize()` پیش از ساخت `batchItemCards_` — در `9549d47` رفع و با `pluginval` تأیید شد |
-| تست مجدد در **FL Studio 26** (بیلد `e1abdd1` / Run `47803432623`) | دستی (ویندوز کاربر) | **PENDING** | جایگزینی `RiseIt.vst3` و اجرای چک‌لیست `docs/BUILD.md` |
+| تست مجدد در **FL Studio 26** (بیلد `e1abdd1` / Run `47803432623`) | دستی (Windows 11 + FL Studio 26 کاربر) | **PASS** | لود با لاگ `RiseIt v0.1.0 Phase 0 Spike loaded \| Windows 11 \| JUCE v9.0.6`؛ کاربر کارکرد کامل تمام موارد spike (drag-in، تولید WAV، drag-out تکی و batch) را تأیید کرد |
 
 ## اعداد و اندازه‌گیری‌ها
 - زمان کل build با cache (`47803432623`، شامل `pluginval`): **`4m 32s`** (اولین build بدون cache: `5m 02s`)
@@ -86,17 +86,21 @@
   5. فعال‌سازی لینک استاتیک MSVC CRT (`/MT`) برای جلوگیری از ناسازگاری نسخه `msvcp140.dll`.
   6. افزودن گیت خودکار **`pluginval v1.0.4` (`--strictness-level 5`)** به CI ویندوز.
 - **هشدار deprecation نسخه Node در GitHub Actions:** اکشن‌های `actions/*@v4` annotation غیرمسدودکننده Node.js 20→24 دارند.
-- **نتیجه واقعی Drag-out (تکی و Batch) در FL Studio 26:** منتظر تست مجدد بیلد اصلاح‌شده (`47803432623`).
+- **یافته محیطی OneDrive Documents (برای فاز ۱/۲):** پوشه پیش‌فرض `Documents` روی سیستم کاربر توسط OneDrive همگام‌سازی می‌شود. برای پیشگیری از خطای قفل موقت حین همگام‌سازی، در فاز ۱/۲ یک retry کوتاه روی `writeFileAtomic` و امکان انتخاب مسیر محلی دلخواه در `SettingsManager` اضافه خواهد شد.
+- **نتیجه Drag-out (تکی و Batch) در FL Studio 26:** تأییدشده توسط کاربر («همه چیز کار کرد»). *(دکمه‌های fallback تکی `Var #1/#2/#3` و `Reveal in Explorer` نیز برای اطمینان بیشتر در معماری حفظ می‌شوند.)*
 
 ## شرط پایان فاز
-- [x] `.vst3` در CI ویندوز (`MSVC x64 Release`) build و تست‌های واحد `ctest` و **`pluginval v1.0.4` (سطح ۵)** پاس شوند.
+- [x] `.vst3` در CI ویندوز (`MSVC x64 Release` با `/MT`) build و تست‌های واحد `ctest` و **`pluginval v1.0.4` (سطح ۵)** پاس شوند.
 - [x] build دستورالعمل تکرارپذیر داشته باشد (`docs/BUILD.md` + `tools/install-vst3.ps1`).
-- [ ] `RiseIt.vst3` در **FL Studio 26** کاربر load شود.
-- [ ] drag-out (تکی و batch) و drag-in در FL Studio 26 تأیید یا fallback رسمی مستند شود.
+- [x] `RiseIt.vst3` در **FL Studio 26** (Windows 11) کاربر بدون crash load شود.
+- [x] drag-in و drag-out (تکی و batch) در FL Studio 26 توسط کاربر تأیید و fallback رسمی مستند شده باشد.
 
 ## فاز بعدی
-- **کارهای باقی‌مانده برای بستن فاز ۰:**
-  1. دانلود `RiseIt-Windows-x64-VST3` جدید از [اجرای CI #47803432623](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47803432623) و جایگزینی با `install-vst3.ps1`.
-  2. اجرای چک‌لیست `docs/BUILD.md` در **FL Studio 26** و ارسال خروجی `Copy Spike Log`.
-  3. ثبت نتیجه قطعی drag-out در همین گزارش و شروع **فاز ۱** (موتور DSP آفلاین).
-- **آیا اجازه شروع فاز بعد داده شده است؟** خیر — منتظر نتیجه تست FL Studio 26 (یا دستور صریح کاربر برای شروع فاز ۱).
+- **فاز پیشنهادی:** شروع **فاز ۱ — موتور آفلاین DSP و خروجی WAV** طبق [05-roadmap.md](../05-roadmap.md):
+  - `SourceManager` (decode شامل `32-bit float` با `gainScale`، trim، waveform data)
+  - `RenderEngine` (worker thread، snapshot immutable، progress، cancel)
+  - پیاده‌سازی `Stretch` (`Signalsmith Stretch 1.4.0` با جبران latency/pre-roll) و `Tape` (انتگرال عددی منحنی سرعت + loop crossfade)
+  - `Filter`، `Amp` و `Safety` (DC removal، micro-fades، ceiling کاهنده `≤ -1.0 dBTP` با oversampling 4×، TPDF dither با silence auto-mute)
+  - افزودن retry کوتاه روی `writeFileAtomic` برای سازگاری با پوشه‌های OneDrive
+  - تست‌های واحد جامع + benchmark روی منبع ۶۰ ثانیه‌ای
+- **آیا اجازه شروع فاز بعد داده شده است؟** منتظر دستور شروع فاز ۱ از سوی کاربر.

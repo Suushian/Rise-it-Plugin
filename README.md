@@ -1,9 +1,9 @@
 # RiseIt — مستندات پروژه
 
 > **نام محصول:** **RiseIt** (ریپو: `Rise-it-Plugin` — نهایی‌شده، رک. `AD-16`)  
-> **ریپو:** `https://github.com/Suushian/Rise-it-Plugin` (تصمیم کاربر: **Private / استفاده شخصی** — وضعیت فعلی روی GitHub هنوز `Public` است و باید پیش از کدنویسی JUCE به `Private` تغییر یابد)  
-> **میزبان هدف:** **FL Studio 26** (Windows x64)  
-> **وضعیت:** **مستندات بازبینی و در ریپو ثبت شده است / آماده شروع فاز ۰**. هنوز سورس پلاگین نوشته نشده است.
+> **ریپو:** `https://github.com/Suushian/Rise-it-Plugin`  
+> **سیستم و میزبان هدف:** **Windows 11 x64** + **FL Studio 26**  
+> **وضعیت:** **فاز ۰ تکمیل‌شده (`PASS`) — آماده شروع فاز ۱ (موتور DSP آفلاین)**. اسکلت VST3 (`JUCE 9.0.6`)، CI ویندوز + `pluginval` سطح ۵، و تست واقعی در FL Studio 26 پاس شده‌اند.
 
 ## هدف محصول
 یک پلاگین **VST3** برای **FL Studio 26** (Windows x64) که از یک لوپ یا سمپل ورودی، Riser آماده‌ی استفاده (تکی یا **Batch Variation** با ۳/۵ واریاسیون) بسازد و خروجی WAV 24-bit را بتوان مستقیم به Playlist درگ کرد.
@@ -34,8 +34,8 @@
 | [docs/09-open-questions.md](docs/09-open-questions.md) | سؤال‌های باز، موارد مشخص‌شده و فرض‌های موقت |
 | [docs/decisions.md](docs/decisions.md) | تصمیم‌های معماری ثبت‌شده (`AD-01` تا `AD-18`) |
 | [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی فاز ۰ |
+| [docs/reports/phase-0.md](docs/reports/phase-0.md) | گزارش نهایی فاز ۰ (`PASS`) |
 
 ## اقدام بعدی
-1. تغییر وضعیت ریپو در GitHub از `Public` به `Private` پیش از commit کد JUCE (و بررسی چند فرض باقی‌مانده در [docs/09-open-questions.md](docs/09-open-questions.md)).
-2. شروع **فاز ۰** طبق [docs/05-roadmap.md](docs/05-roadmap.md): ساخت اسکلت CMake/JUCE، راه‌اندازی CI ویندوز، و اجرای spike حیاتی drag-out (تکی و batch) روی **FL Studio 26** کاربر.
-3. ثبت گزارش پایان هر فاز در `docs/reports/phase-X.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
+1. شروع **فاز ۱** طبق [docs/05-roadmap.md](docs/05-roadmap.md): ساخت هسته DSP آفلاین (`SourceManager`, `RenderEngine`, `Stretch`/`Tape`, `Filter`, `Amp`, `Safety` با true-peak 4× و retry برای پوشه OneDrive).
+2. ثبت گزارش پایان فاز ۱ در `docs/reports/phase-1.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
