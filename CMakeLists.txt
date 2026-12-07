@@ -36,6 +36,10 @@ add_library(riseit_common STATIC
     src/common/ExportNaming.cpp
     src/common/SpikeWavGenerator.h
     src/common/SpikeWavGenerator.cpp
+    src/common/StateContainer.h
+    src/common/StateContainer.cpp
+    src/common/SettingsManager.h
+    src/common/SettingsManager.cpp
 )
 
 target_include_directories(riseit_common
@@ -72,6 +76,8 @@ if(RISEIT_FETCH_SIGNALSMITH)
         src/dsp/AmpLane.cpp
         src/dsp/Safety.h
         src/dsp/Safety.cpp
+        src/dsp/PreviewPlayer.h
+        src/dsp/PreviewPlayer.cpp
         src/dsp/RenderEngine.h
         src/dsp/RenderEngine.cpp
     )
@@ -124,6 +130,13 @@ if(RISEIT_BUILD_PLUGIN)
             src/plugin/PluginProcessor.cpp
             src/plugin/PluginEditor.h
             src/plugin/PluginEditor.cpp
+            src/ui/Theme.h
+            src/ui/WaveformView.h
+            src/ui/WaveformView.cpp
+            src/ui/ExternalDragButton.h
+            src/ui/ExternalDragButton.cpp
+            src/ui/SettingsOverlay.h
+            src/ui/SettingsOverlay.cpp
     )
 
     target_compile_definitions(RiseIt
@@ -168,7 +181,7 @@ if(RISEIT_BUILD_TESTS)
     )
 
     if(RISEIT_FETCH_SIGNALSMITH)
-        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp)
+        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp)
         target_link_libraries(riseit_tests PRIVATE riseit_dsp)
         target_compile_definitions(riseit_tests PRIVATE RISEIT_HAS_SIGNALSMITH=1)
     endif()

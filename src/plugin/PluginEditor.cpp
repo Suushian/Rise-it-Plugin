@@ -1,229 +1,166 @@
 #include "plugin/PluginEditor.h"
 
-#include "common/SpikeWavGenerator.h"
+#include "common/DeterministicRng.h"
 #include "common/Timing.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <filesystem>
 
 namespace riseit
 {
 namespace
 {
 
-// Charcoal/graphite minimal palette matching 04-ux-spec.md
-const juce::Colour kBgColour      { 0xff16181d };
-const juce::Colour kSurfaceColour { 0xff20232b };
-const juce::Colour kSurfaceHover  { 0xff282c36 };
-const juce::Colour kBorderColour  { 0xff343946 };
-const juce::Colour kAccentColour  { 0xff38bdf8 };
-const juce::Colour kWarnColour    { 0xfff59e0b };
-const juce::Colour kOkColour      { 0xff22c55e };
-const juce::Colour kTextPrimary   { 0xfff1f5f9 };
-const juce::Colour kTextMuted     { 0xff94a3b8 };
-
-constexpr std::array<int, 3> kSpikeBarChoices { 1, 2, 4 };
-
-std::filesystem::path juceFileToStdPath(const juce::File& file)
+void styleSegment(juce::TextButton& btn, bool active, juce::Colour activeColour = ui::colours::accent)
 {
-#if JUCE_WINDOWS
-    return std::filesystem::path(file.getFullPathName().toWideCharPointer());
-#else
-    return std::filesystem::path(file.getFullPathName().toRawUTF8());
-#endif
+    btn.setToggleState(active, juce::dontSendNotification);
+    btn.setColour(juce::TextButton::buttonColourId,
+                  active ? activeColour.withAlpha(0.24f) : ui::colours::surfaceAlt);
+    btn.setColour(juce::TextButton::buttonOnColourId, activeColour.withAlpha(0.28f));
+    btn.setColour(juce::TextButton::textColourOffId,
+                  active ? activeColour.brighter(0.28f) : ui::colours::textMuted);
+    btn.setColour(juce::TextButton::textColourOnId, ui::colours::textPrimary);
+    btn.setColour(juce::ComboBox::outlineColourId,
+                  active ? activeColour : ui::colours::border);
+    btn.repaint();
 }
 
-juce::File stdPathToJuceFile(const std::filesystem::path& path)
+void configureMiniSlider(juce::Slider& s,
+                         double minV,
+                         double maxV,
+                         double step,
+                         double defV,
+                         const juce::String& suffix,
+                         const juce::String& tooltip)
 {
-#if JUCE_WINDOWS
-    return juce::File(juce::String(path.c_str()));
-#else
-    return juce::File(juce::String::fromUTF8(path.string().c_str()));
-#endif
+    s.setSliderStyle(juce::Slider::LinearHorizontal);
+    s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 20);
+    s.setRange(minV, maxV, step);
+    s.setDoubleClickReturnValue(true, defV);
+    s.setTextValueSuffix(suffix);
+    s.setColour(juce::Slider::textBoxTextColourId, ui::colours::textPrimary);
+    s.setColour(juce::Slider::textBoxBackgroundColourId, ui::colours::bg);
+    s.setColour(juce::Slider::textBoxOutlineColourId, ui::colours::border);
+    s.setTooltip(tooltip);
 }
 
-void styleButton(juce::TextButton& btn, bool accent = false)
+juce::String formatBytesCompact(std::size_t bytes)
 {
-    btn.setColour(juce::TextButton::buttonColourId, accent ? kAccentColour.withAlpha(0.22f) : kSurfaceColour);
-    btn.setColour(juce::TextButton::buttonOnColourId, kAccentColour.withAlpha(0.32f));
-    btn.setColour(juce::TextButton::textColourOffId, accent ? kAccentColour.brighter(0.25f) : kTextPrimary);
-    btn.setColour(juce::TextButton::textColourOnId, kTextPrimary);
-    btn.setColour(juce::ComboBox::outlineColourId, accent ? kAccentColour : kBorderColour);
+    if (bytes >= 1024U * 1024U)
+        return juce::String(static_cast<double>(bytes) / (1024.0 * 1024.0), 2) + " MB";
+    if (bytes >= 1024U)
+        return juce::String(static_cast<double>(bytes) / 1024.0, 0) + " KB";
+    return juce::String(static_cast<int>(bytes)) + " B";
 }
 
 } // namespace
 
 // ==============================================================================
-// ExternalDragCard
+// VectorIconButton
 // ==============================================================================
-ExternalDragCard::ExternalDragCard(juce::String titleText, juce::String subtitleText, bool primaryStyle)
-    : title_(std::move(titleText)),
-      subtitle_(std::move(subtitleText)),
-      primary_(primaryStyle)
+VectorIconButton::VectorIconButton(const juce::String& name, DrawFn drawFn)
+    : juce::Button(name), drawFn_(std::move(drawFn))
 {
-    setMouseCursor(juce::MouseCursor::NormalCursor);
     setWantsKeyboardFocus(true);
 }
 
-void ExternalDragCard::setFiles(const juce::StringArray& files)
+void VectorIconButton::paintButton(juce::Graphics& g,
+                                   bool shouldDrawButtonAsHighlighted,
+                                   bool shouldDrawButtonAsDown)
 {
-    files_ = files;
-}
-
-void ExternalDragCard::setReady(bool isReady,
-                                const juce::String& updatedTitle,
-                                const juce::String& updatedSubtitle)
-{
-    ready_ = isReady;
-    if (updatedTitle.isNotEmpty())
-        title_ = updatedTitle;
-    if (updatedSubtitle.isNotEmpty())
-        subtitle_ = updatedSubtitle;
-    setMouseCursor(ready_ ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
-    repaint();
-}
-
-void ExternalDragCard::paint(juce::Graphics& g)
-{
-    const auto area = getLocalBounds().toFloat().reduced(1.0f);
-    juce::Colour bg = kSurfaceColour;
-    juce::Colour border = kBorderColour;
-
-    if (dragging_)
-    {
-        bg = kAccentColour.withAlpha(0.26f);
-        border = kAccentColour;
-    }
-    else if (ready_)
-    {
-        if (primary_)
-        {
-            bg = hovered_ ? kAccentColour.withAlpha(0.22f) : kAccentColour.withAlpha(0.14f);
-            border = kAccentColour.withAlpha(hovered_ ? 1.0f : 0.78f);
-        }
-        else
-        {
-            bg = hovered_ ? kSurfaceHover : kSurfaceColour;
-            border = hovered_ ? kAccentColour.withAlpha(0.85f) : kBorderColour.brighter(0.25f);
-        }
-    }
-    else
-    {
-        bg = kSurfaceColour.withAlpha(0.55f);
-        border = kBorderColour.withAlpha(0.55f);
-    }
+    const auto area = getLocalBounds().toFloat().reduced(0.75f);
+    juce::Colour bg = ui::colours::surfaceAlt;
+    if (!isEnabled())
+        bg = ui::colours::surface.withAlpha(0.55f);
+    else if (shouldDrawButtonAsDown)
+        bg = bg.brighter(0.18f);
+    else if (shouldDrawButtonAsHighlighted)
+        bg = ui::colours::surfaceHover;
 
     g.setColour(bg);
-    g.fillRoundedRectangle(area, 8.0f);
-    g.setColour(border);
-    g.drawRoundedRectangle(area, 8.0f, dragging_ ? 2.0f : 1.2f);
+    g.fillRoundedRectangle(area, 6.0f);
+    g.setColour(shouldDrawButtonAsHighlighted && isEnabled()
+                    ? ui::colours::borderLight
+                    : ui::colours::border);
+    g.drawRoundedRectangle(area, 6.0f, 1.0f);
 
-    if (hasKeyboardFocus(true))
+    if (drawFn_)
     {
-        g.setColour(kAccentColour.withAlpha(0.65f));
-        g.drawRoundedRectangle(area.expanded(0.5f), 8.5f, 1.0f);
+        const auto iconCol = !isEnabled()
+                                 ? ui::colours::textDim
+                                 : (shouldDrawButtonAsHighlighted ? ui::colours::textPrimary
+                                                                  : ui::colours::textMuted);
+        drawFn_(g, area.reduced(5.0f), iconCol);
     }
-
-    const auto textArea = getLocalBounds().reduced(10, 6);
-    if (subtitle_.isEmpty())
-    {
-        g.setColour(ready_ ? kTextPrimary : kTextMuted.withAlpha(0.55f));
-        g.setFont(juce::Font(juce::FontOptions(12.5f, juce::Font::bold)));
-        g.drawText(title_, textArea, juce::Justification::centred, true);
-        return;
-    }
-
-    auto top = textArea;
-    const auto bottom = top.removeFromBottom(textArea.getHeight() / 2);
-
-    g.setColour(ready_ ? kTextPrimary : kTextMuted.withAlpha(0.55f));
-    g.setFont(juce::Font(juce::FontOptions(13.5f, juce::Font::bold)));
-    g.drawText(title_, top, juce::Justification::centredBottom, true);
-
-    g.setColour(ready_ ? (primary_ ? kAccentColour.brighter(0.2f) : kTextMuted) : kTextMuted.withAlpha(0.45f));
-    g.setFont(juce::Font(juce::FontOptions(11.5f)));
-    g.drawText(subtitle_, bottom, juce::Justification::centredTop, true);
 }
 
-void ExternalDragCard::mouseEnter(const juce::MouseEvent&)
+// ==============================================================================
+// MacroKnob
+// ==============================================================================
+MacroKnob::MacroKnob(const juce::String& labelText,
+                     double minVal,
+                     double maxVal,
+                     double step,
+                     double defaultVal,
+                     FormatFn formatter,
+                     const juce::String& tooltipText)
+    : labelText_(labelText),
+      formatter_(std::move(formatter))
 {
-    hovered_ = true;
+    slider_.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    slider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    slider_.setRange(minVal, maxVal, step);
+    slider_.setValue(defaultVal, juce::dontSendNotification);
+    slider_.setDoubleClickReturnValue(true, defaultVal);
+    slider_.setTooltip(tooltipText + " (Double-click to reset.)");
+    slider_.setWantsKeyboardFocus(true);
+    slider_.onValueChange = [this]
+    {
+        const double v = slider_.getValue();
+        valueLabel_.setText(formatter_ ? formatter_(v) : juce::String(v, 1), juce::dontSendNotification);
+        if (onValueChanged)
+            onValueChanged(v);
+    };
+    addAndMakeVisible(slider_);
+
+    valueLabel_.setFont(ui::makeFont(11.5f, true));
+    valueLabel_.setColour(juce::Label::textColourId, ui::colours::textPrimary);
+    valueLabel_.setJustificationType(juce::Justification::centred);
+    valueLabel_.setText(formatter_ ? formatter_(defaultVal) : juce::String(defaultVal, 1),
+                        juce::dontSendNotification);
+    addAndMakeVisible(valueLabel_);
+}
+
+void MacroKnob::setValueSilently(double value)
+{
+    slider_.setValue(value, juce::dontSendNotification);
+    valueLabel_.setText(formatter_ ? formatter_(slider_.getValue()) : juce::String(slider_.getValue(), 1),
+                        juce::dontSendNotification);
+}
+
+void MacroKnob::setKnobEnabled(bool enabled)
+{
+    slider_.setEnabled(enabled);
+    valueLabel_.setColour(juce::Label::textColourId,
+                          enabled ? ui::colours::textPrimary : ui::colours::textDim);
     repaint();
 }
 
-void ExternalDragCard::mouseExit(const juce::MouseEvent&)
+void MacroKnob::resized()
 {
-    hovered_ = false;
-    repaint();
+    auto r = getLocalBounds();
+    r.removeFromTop(18); // title painted at top
+    valueLabel_.setBounds(r.removeFromBottom(18));
+    slider_.setBounds(r.reduced(2, 0));
 }
 
-void ExternalDragCard::mouseDown(const juce::MouseEvent&)
+void MacroKnob::paint(juce::Graphics& g)
 {
-    dragDispatched_ = false;
-}
-
-void ExternalDragCard::mouseDrag(const juce::MouseEvent& event)
-{
-    if (!ready_ || dragDispatched_ || files_.isEmpty())
-        return;
-
-    if (event.getDistanceFromDragStart() < 6)
-        return;
-
-    // Verify all referenced files still exist on disk before starting OS drag (AD-03).
-    juce::StringArray validFiles;
-    for (const auto& pathStr : files_)
-    {
-        const juce::File f(pathStr);
-        if (f.existsAsFile())
-            validFiles.add(f.getFullPathName());
-    }
-
-    if (validFiles.size() != files_.size())
-    {
-        if (onDragFinished)
-            onDragFinished(false);
-        return;
-    }
-
-    dragDispatched_ = true;
-    dragging_ = true;
-    repaint();
-
-    if (onDragStarted)
-        onDragStarted(validFiles);
-
-    // canMoveFiles = false so FL Studio copies/references and never deletes persistent files.
-    juce::Component::SafePointer<ExternalDragCard> safeThis(this);
-    const bool initiated = juce::DragAndDropContainer::performExternalDragDropOfFiles(
-        validFiles,
-        /*canMoveFiles=*/false,
-        this,
-        [safeThis]()
-        {
-            if (safeThis != nullptr)
-            {
-                safeThis->dragging_ = false;
-                safeThis->repaint();
-                if (safeThis->onDragFinished)
-                    safeThis->onDragFinished(true);
-            }
-        });
-
-    if (!initiated)
-    {
-        dragging_ = false;
-        repaint();
-        if (onDragFinished)
-            onDragFinished(false);
-    }
-}
-
-void ExternalDragCard::mouseUp(const juce::MouseEvent&)
-{
-    dragging_ = false;
-    dragDispatched_ = false;
-    repaint();
+    auto top = getLocalBounds().removeFromTop(18);
+    g.setColour(slider_.isEnabled() ? ui::colours::textMuted : ui::colours::textDim);
+    g.setFont(ui::makeFont(11.2f, true));
+    g.drawText(labelText_, top, juce::Justification::centred, false);
 }
 
 // ==============================================================================
@@ -232,214 +169,651 @@ void ExternalDragCard::mouseUp(const juce::MouseEvent&)
 RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& processorRef)
     : AudioProcessorEditor(&processorRef),
       processor_(processorRef),
-      lastSyncedBars_(processorRef.getSpikeBars()),
-      exportDir_(RiseItAudioProcessor::getPhase0ExportDirectory())
+      settingsBtn_("Settings", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+                   { ui::drawGearIcon(g, r, c); }),
+      revealBtn_("Reveal", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+                 { ui::drawFolderIcon(g, r, c); })
 {
-    formatManager_.registerBasicFormats();
+    setLookAndFeel(&lookAndFeel_);
 
-    styleButton(browseButton_);
-    browseButton_.setTooltip("Select a WAV/AIFF/FLAC/MP3 file using the OS file dialog.");
-    browseButton_.onClick = [this] { openBrowseDialog(); };
-    addAndMakeVisible(browseButton_);
-
-    for (std::size_t i = 0; i < kSpikeBarChoices.size(); ++i)
+    // Header: BPM numeric slider + Sync toggle + Settings button
+    bpmSlider_.setSliderStyle(juce::Slider::LinearBar);
+    bpmSlider_.setRange(kMinBpm, kMaxBpm, 0.1);
+    bpmSlider_.setValue(kDefaultBpm, juce::dontSendNotification);
+    bpmSlider_.setDoubleClickReturnValue(true, kDefaultBpm);
+    bpmSlider_.setNumDecimalPlacesToDisplay(1);
+    bpmSlider_.setTextValueSuffix(" BPM");
+    bpmSlider_.setColour(juce::Slider::trackColourId, ui::colours::surfaceAlt);
+    bpmSlider_.setColour(juce::Slider::textBoxTextColourId, ui::colours::textPrimary);
+    bpmSlider_.setColour(juce::Slider::textBoxOutlineColourId, ui::colours::border);
+    bpmSlider_.setTooltip("Manual tempo used when Sync is off or host tempo is unavailable.");
+    bpmSlider_.onValueChange = [this]
     {
-        const int barsVal = kSpikeBarChoices[i];
+        processor_.setManualBpm(bpmSlider_.getValue());
+    };
+    addAndMakeVisible(bpmSlider_);
+
+    bpmSyncBtn_.setTooltip("Sync riser duration automatically to FL Studio host BPM.");
+    bpmSyncBtn_.onClick = [this]
+    {
+        processor_.setSyncToHostBpm(!snapshot_.syncToHostBpm);
+    };
+    addAndMakeVisible(bpmSyncBtn_);
+
+    settingsBtn_.setTooltip("Global settings (persistent Export folder & sample rate).");
+    settingsBtn_.onClick = [this]
+    {
+        const auto snap = processor_.getUiSnapshot();
+        settingsOverlay_.syncFromSettings(snap.settings,
+                                          snap.resolvedExportDir,
+                                          RiseItAudioProcessor::getDefaultSettingsPath());
+        settingsOverlay_.setVisible(true);
+        settingsOverlay_.toFront(true);
+    };
+    addAndMakeVisible(settingsBtn_);
+
+    // Waveform & overlay file buttons
+    waveformView_.onBrowseRequested = [this] { openBrowseDialog(); };
+    waveformView_.onRegionChanged = [this](double startSec, double endSec)
+    {
+        processor_.setRegion(startSec, endSec);
+    };
+    addAndMakeVisible(waveformView_);
+
+    browseBtn_.setTooltip("Browse for a WAV, AIFF, FLAC, or MP3 sample (max 60 s / 50 MB).");
+    browseBtn_.onClick = [this] { openBrowseDialog(); };
+    addAndMakeVisible(browseBtn_);
+
+    clearBtn_.setTooltip("Remove the loaded sample.");
+    clearBtn_.onClick = [this] { processor_.clearSource(); };
+    addAndMakeVisible(clearBtn_);
+
+    // Structure bar: Bars (1, 2, 4, 8, 16)
+    for (std::size_t i = 0; i < kAllowedBars.size(); ++i)
+    {
+        const int bVal = kAllowedBars[i];
         auto& btn = barButtons_[i];
-        btn.setButtonText(juce::String(barsVal) + (barsVal == 1 ? " bar" : " bars"));
-        btn.setClickingTogglesState(false);
-        btn.setTooltip("Target bar length for the generated Phase 0 spike WAVs.");
-        btn.onClick = [this, barsVal]
+        btn.setButtonText(juce::String(bVal));
+        btn.setTooltip("Set build length to " + juce::String(bVal)
+                       + (bVal == 1 ? " bar." : " bars."));
+        btn.onClick = [this, bVal]
         {
-            processor_.setSpikeBars(barsVal);
-            lastSyncedBars_ = barsVal;
-            updateBarButtons();
-            if (spikeReady_ && barsVal != lastRenderedBars_)
-                markSpikeStale("Bar length changed. Click Generate Spike WAVs to update.");
+            processor_.mutateParams(
+                [bVal](dsp::RenderParams& p) { p.bars = bVal; },
+                "Bar length changed. Re-render required.");
         };
-        styleButton(btn);
         addAndMakeVisible(btn);
     }
-    updateBarButtons();
 
-    styleButton(generateButton_, /*accent=*/true);
-    generateButton_.setTooltip("Write 1 single WAV + 3 batch WAVs atomically to your persistent Exports folder.");
-    generateButton_.onClick = [this] { generateSpikeFiles(); };
-    addAndMakeVisible(generateButton_);
-
-    styleButton(revealButton_);
-    revealButton_.setTooltip("Fallback: open the persistent export folder in Windows Explorer.");
-    revealButton_.onClick = [this]
+    // Mode: Stretch / Tape
+    modeStretchBtn_.setTooltip("Spectral pitch shift preserving time structure (Signalsmith Stretch).");
+    modeStretchBtn_.onClick = [this]
     {
-        if (!exportDir_.exists())
-            exportDir_.createDirectory();
-
-        if (singleSpikeFile_.existsAsFile())
-            singleSpikeFile_.revealToUser();
-        else
-            exportDir_.revealToUser();
-
-        appendLog("Opened export folder in Explorer: " + exportDir_.getFullPathName());
+        processor_.mutateParams(
+            [](dsp::RenderParams& p) { p.mode = dsp::RiserMode::Stretch; },
+            "Mode changed to Stretch. Re-render required.");
     };
-    addAndMakeVisible(revealButton_);
+    addAndMakeVisible(modeStretchBtn_);
 
-    styleButton(copyLogButton_);
-    copyLogButton_.setTooltip("Copy the spike test log to clipboard for docs/reports/phase-0.md.");
-    copyLogButton_.onClick = [this] { copyReportToClipboard(); };
-    addAndMakeVisible(copyLogButton_);
+    modeTapeBtn_.setTooltip("Coupled tape speed + pitch sweep with equal-power loop crossfade.");
+    modeTapeBtn_.onClick = [this]
+    {
+        processor_.mutateParams(
+            [](dsp::RenderParams& p) { p.mode = dsp::RiserMode::Tape; },
+            "Mode changed to Tape. Re-render required.");
+    };
+    addAndMakeVisible(modeTapeBtn_);
 
-    singleDragCard_.setTooltip("Click and drag this card straight onto the FL Studio 26 Playlist.");
-    singleDragCard_.onDragStarted = [this](const juce::StringArray& files)
+    // End behavior: Cut / Ring + Tail slider
+    endCutBtn_.setTooltip("Hard cut cleanly on the bar line with micro-fade.");
+    endCutBtn_.onClick = [this]
     {
-        appendLog("Drag-out START (single): " + juce::File(files[0]).getFileName());
+        processor_.mutateParams(
+            [](dsp::RenderParams& p) { p.endBehavior = EndBehavior::Cut; },
+            "End behavior changed to Cut. Re-render required.");
     };
-    singleDragCard_.onDragFinished = [this](bool ok)
-    {
-        appendLog(ok ? "Drag-out END (single): OS callback completed (verify clip in Playlist)."
-                     : "Drag-out FAILED (single): could not initiate or file missing.");
-    };
-    addAndMakeVisible(singleDragCard_);
+    addAndMakeVisible(endCutBtn_);
 
-    batchDragCard_.setTooltip("Click and drag all 3 WAV variations onto the FL Studio 26 Playlist in one drop.");
-    batchDragCard_.onDragStarted = [this](const juce::StringArray& files)
+    endRingBtn_.setTooltip("Gate dry audio at the bar line and reserve tail padding (Space added in Phase 3).");
+    endRingBtn_.onClick = [this]
     {
-        appendLog("Drag-out START (batch " + juce::String(files.size()) + " WAVs).");
+        processor_.mutateParams(
+            [](dsp::RenderParams& p) { p.endBehavior = EndBehavior::Ring; },
+            "End behavior changed to Ring. Re-render required.");
     };
-    batchDragCard_.onDragFinished = [this](bool ok)
-    {
-        appendLog(ok ? "Drag-out END (batch): OS callback completed (verify all 3 clips in Playlist)."
-                     : "Drag-out FAILED (batch): use individual #1..#3 drag pills or Reveal in Explorer.");
-    };
-    addAndMakeVisible(batchDragCard_);
+    addAndMakeVisible(endRingBtn_);
 
-    for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
+    configureMiniSlider(tailSlider_, 0.5, 4.0, 0.1, 1.5, " s", "Tail padding duration when End is set to Ring.");
+    tailSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 20);
+    tailSlider_.onValueChange = [this]
     {
-        const int idx = static_cast<int>(i + 1);
-        auto card = std::make_unique<ExternalDragCard>("Var #" + juce::String(idx), "", false);
-        card->setTooltip("Fallback: drag batch variation #" + juce::String(idx) + " individually.");
-        card->onDragStarted = [this, idx](const juce::StringArray& files)
+        const double v = tailSlider_.getValue();
+        processor_.mutateParams(
+            [v](dsp::RenderParams& p) { p.tailSec = v; },
+            "Tail length changed. Re-render required.");
+    };
+    addAndMakeVisible(tailSlider_);
+
+    // Batch count: 1 / 3 / 5 (AD-17)
+    for (std::size_t i = 0; i < kAllowedBatchCounts.size(); ++i)
+    {
+        const int cVal = kAllowedBatchCounts[i];
+        auto& btn = batchButtons_[i];
+        btn.setButtonText(juce::String(cVal) + "x");
+        btn.setTooltip(cVal == 1 ? "Render a single WAV file."
+                                 : "Render " + juce::String(cVal) + " deterministic variations in one batch.");
+        btn.onClick = [this, cVal]
         {
-            appendLog("Drag-out START (batch item #" + juce::String(idx) + "): "
-                      + juce::File(files[0]).getFileName());
+            processor_.mutateParams(
+                [cVal](dsp::RenderParams& p) { p.batchCount = cVal; },
+                "Batch count changed. Re-render required.");
         };
-        card->onDragFinished = [this, idx](bool ok)
-        {
-            appendLog(ok ? "Drag-out END (batch item #" + juce::String(idx) + "): callback completed."
-                         : "Drag-out FAILED (batch item #" + juce::String(idx) + ").");
-        };
-        addAndMakeVisible(*card);
-        batchItemCards_[i] = std::move(card);
+        addAndMakeVisible(btn);
     }
 
-    logView_.setMultiLine(true);
-    logView_.setReadOnly(true);
-    logView_.setScrollbarsShown(true);
-    logView_.setCaretVisible(false);
-    logView_.setFont(juce::Font(juce::FontOptions(12.0f)));
-    logView_.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff111318));
-    logView_.setColour(juce::TextEditor::outlineColourId, kBorderColour);
-    logView_.setColour(juce::TextEditor::textColourId, kTextMuted.brighter(0.15f));
-    addAndMakeVisible(logView_);
+    // Primary Macro: Intensity horizontal bar
+    intensitySlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    intensitySlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    intensitySlider_.setRange(0.0, 100.0, 1.0);
+    intensitySlider_.setValue(75.0, juce::dontSendNotification);
+    intensitySlider_.setDoubleClickReturnValue(true, 75.0);
+    intensitySlider_.setTooltip("Scales the overall sweep depth of Pitch, Filter, and Amp lanes. (Double-click to reset.)");
+    intensitySlider_.onValueChange = [this]
+    {
+        const double pct = intensitySlider_.getValue();
+        intensityValLabel_.setText(juce::String(static_cast<int>(std::llround(pct))) + "%",
+                                   juce::dontSendNotification);
+        processor_.mutateParams(
+            [pct](dsp::RenderParams& p) { p.intensity = pct * 0.01; });
+    };
+    addAndMakeVisible(intensitySlider_);
 
-    appendLog("RiseIt v" + juce::String(std::string(kPluginVersion)) + " Phase 0 Spike loaded.");
-    appendLog("OS: " + juce::SystemStats::getOperatingSystemName()
-              + " | JUCE: " + juce::SystemStats::getJUCEVersion());
-    appendLog("Export dir: " + exportDir_.getFullPathName());
+    intensityValLabel_.setFont(ui::makeFont(12.5f, true));
+    intensityValLabel_.setColour(juce::Label::textColourId, ui::colours::accent.brighter(0.2f));
+    intensityValLabel_.setJustificationType(juce::Justification::centredRight);
+    intensityValLabel_.setText("75%", juce::dontSendNotification);
+    addAndMakeVisible(intensityValLabel_);
 
-    // Create TooltipWindow after all child controls so tooltips render on top in z-order.
-    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 450);
+    // Primary Macro rotary knobs (all active Phase 2 DSP parameters)
+    pitchKnob_ = std::make_unique<MacroKnob>(
+        "PITCH", -24.0, 24.0, 0.5, 12.0,
+        [](double v)
+        {
+            const juce::String sign = (v > 0.05) ? "+" : "";
+            return sign + juce::String(v, std::abs(v - std::round(v)) < 0.05 ? 0 : 1) + " st";
+        },
+        "Target pitch offset at the end of the build (-24 to +24 semitones).");
+    pitchKnob_->onValueChanged = [this](double v)
+    {
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.pitchEndSemitones = v; });
+    };
+    addAndMakeVisible(*pitchKnob_);
 
-    // IMPORTANT: Call setSize() ONLY after all child components (including batchItemCards_)
-    // have been constructed, because setSize() invokes resized() synchronously.
-    setResizeLimits(660, 460, 1200, 880);
+    filterKnob_ = std::make_unique<MacroKnob>(
+        "FILTER", 0.0, 100.0, 1.0, 50.0,
+        [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
+        "Series HP + LP ZDF filter sweep depth.");
+    filterKnob_->onValueChanged = [this](double v)
+    {
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.filterAmount = v * 0.01; });
+    };
+    addAndMakeVisible(*filterKnob_);
+
+    resonanceKnob_ = std::make_unique<MacroKnob>(
+        "RESONANCE", 0.0, 88.0, 1.0, 20.0,
+        [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
+        "Gain-compensated filter resonance (capped at 88% to prevent self-oscillation).");
+    resonanceKnob_->onValueChanged = [this](double v)
+    {
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.resonance = v * 0.01; });
+    };
+    addAndMakeVisible(*resonanceKnob_);
+
+    levelKnob_ = std::make_unique<MacroKnob>(
+        "LEVEL", 0.0, 200.0, 1.0, 90.0,
+        [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
+        "Pre-limiter gain into the downward-only -1.0 dBTP safety ceiling.");
+    levelKnob_->onValueChanged = [this](double v)
+    {
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.level = v * 0.01; });
+    };
+    addAndMakeVisible(*levelKnob_);
+
+    // Expandable Advanced drawer toggle & controls
+    advancedToggleBtn_.setTooltip("Show or hide curve, filter frequency range, and seed controls.");
+    advancedToggleBtn_.onClick = [this]
+    {
+        advancedOpen_ = !advancedOpen_;
+        advancedToggleBtn_.setButtonText(advancedOpen_ ? "Advanced [-]" : "Advanced [+]");
+        const int targetH = advancedOpen_ ? 632 : 532;
+        setSize(getWidth(), std::max(targetH, getHeight() == 532 || getHeight() == 632 ? targetH : getHeight()));
+        resized();
+        repaint();
+    };
+    addAndMakeVisible(advancedToggleBtn_);
+
+    curveBox_.addItem("Exponential", 1);
+    curveBox_.addItem("Linear", 2);
+    curveBox_.addItem("S-Curve", 3);
+    curveBox_.setSelectedId(1, juce::dontSendNotification);
+    curveBox_.setTooltip("Automation shape for Pitch, Filter, and Amp sweeps.");
+    curveBox_.onChange = [this]
+    {
+        const int id = curveBox_.getSelectedId();
+        const auto ct = (id == 2) ? dsp::CurveType::Linear
+                      : (id == 3) ? dsp::CurveType::SCurve
+                                  : dsp::CurveType::Exponential;
+        processor_.mutateParams([ct](dsp::RenderParams& p) { p.curve = ct; });
+    };
+    addChildComponent(curveBox_);
+
+    configureMiniSlider(bendSlider_, -1.0, 1.0, 0.02, 0.0, "", "Automation curve bend (-1 to +1).");
+    bendSlider_.onValueChange = [this]
+    {
+        const double v = bendSlider_.getValue();
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.curveBend = v; });
+    };
+    addChildComponent(bendSlider_);
+
+    configureMiniSlider(hpStartSlider_, 20.0, 2000.0, 1.0, 40.0, " Hz", "High-pass start frequency.");
+    hpStartSlider_.setSkewFactorFromMidPoint(200.0);
+    hpStartSlider_.onValueChange = [this]
+    {
+        const double v = hpStartSlider_.getValue();
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.hpStartHz = v; });
+    };
+    addChildComponent(hpStartSlider_);
+
+    configureMiniSlider(hpEndSlider_, 20.0, 2000.0, 1.0, 600.0, " Hz", "High-pass end frequency.");
+    hpEndSlider_.setSkewFactorFromMidPoint(300.0);
+    hpEndSlider_.onValueChange = [this]
+    {
+        const double v = hpEndSlider_.getValue();
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.hpEndHz = v; });
+    };
+    addChildComponent(hpEndSlider_);
+
+    configureMiniSlider(lpStartSlider_, 200.0, 20000.0, 10.0, 1200.0, " Hz", "Low-pass start frequency.");
+    lpStartSlider_.setSkewFactorFromMidPoint(2000.0);
+    lpStartSlider_.onValueChange = [this]
+    {
+        const double v = lpStartSlider_.getValue();
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.lpStartHz = v; });
+    };
+    addChildComponent(lpStartSlider_);
+
+    configureMiniSlider(lpEndSlider_, 200.0, 20000.0, 10.0, 19000.0, " Hz", "Low-pass end frequency.");
+    lpEndSlider_.setSkewFactorFromMidPoint(4000.0);
+    lpEndSlider_.onValueChange = [this]
+    {
+        const double v = lpEndSlider_.getValue();
+        processor_.mutateParams([v](dsp::RenderParams& p) { p.lpEndHz = v; });
+    };
+    addChildComponent(lpEndSlider_);
+
+    configureMiniSlider(seedSlider_, 1.0, 999.0, 1.0, 1.0, "", "Deterministic PRNG seed for export and batch variations.");
+    seedSlider_.setNumDecimalPlacesToDisplay(0);
+    seedSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, 20);
+    seedSlider_.onValueChange = [this]
+    {
+        const auto s = static_cast<std::uint32_t>(std::llround(seedSlider_.getValue()));
+        processor_.mutateParams([s](dsp::RenderParams& p) { p.seed = s; });
+    };
+    addChildComponent(seedSlider_);
+
+    seedRandBtn_.setTooltip("Pick a new seed (1-999).");
+    seedRandBtn_.onClick = [this]
+    {
+        const auto now = static_cast<std::uint64_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+        SplitMix64 rng(now ^ 0x9e3779b97f4a7c15ULL);
+        const auto nextSeed = static_cast<std::uint32_t>((rng.nextU64() % 999ULL) + 1ULL);
+        processor_.mutateParams([nextSeed](dsp::RenderParams& p) { p.seed = nextSeed; });
+    };
+    addChildComponent(seedRandBtn_);
+
+    // Batch variation selector strip (hidden unless Ready && variations > 1)
+    for (std::size_t i = 0; i < varSelectBtns_.size(); ++i)
+    {
+        const int idx = static_cast<int>(i);
+        auto& btn = varSelectBtns_[i];
+        btn.setButtonText("#" + juce::String(idx + 1));
+        btn.setTooltip("Select batch variation #" + juce::String(idx + 1) + " for preview or single drag.");
+        btn.onClick = [this, idx] { processor_.setSelectedVariation(idx); };
+        addChildComponent(btn);
+    }
+
+    varSingleDragBtn_.setTooltip("Drag only the selected batch variation WAV to the Playlist.");
+    varSingleDragBtn_.onDragStarted = [this]
+    {
+        isDraggingOut_ = true;
+        repaint(statusRect_);
+    };
+    varSingleDragBtn_.onDragFinished = [this](bool)
+    {
+        isDraggingOut_ = false;
+        repaint(statusRect_);
+    };
+    addChildComponent(varSingleDragBtn_);
+
+    // Workflow Action Bar
+    previewBtn_.setTooltip("Audition raw trimmed region (Loaded/Stale) or rendered riser (Ready).");
+    previewBtn_.onClick = [this]
+    {
+        const bool shiftHeld = juce::ModifierKeys::getCurrentModifiers().isShiftDown();
+        processor_.togglePreview(previewSourceOverride_ || shiftHeld);
+        updateActionBar();
+    };
+    addAndMakeVisible(previewBtn_);
+
+    previewSrcToggleBtn_.setTooltip("Toggle auditioning the raw source region while in Ready state.");
+    previewSrcToggleBtn_.onClick = [this]
+    {
+        previewSourceOverride_ = !previewSourceOverride_;
+        processor_.stopPreview();
+        updateActionBar();
+    };
+    addAndMakeVisible(previewSrcToggleBtn_);
+
+    renderBtn_.setTooltip("Render offline to a persistent 24-bit WAV file (never overwrites existing vNN files).");
+    renderBtn_.onClick = [this]
+    {
+        if (snapshot_.state == WorkflowState::Rendering)
+            processor_.cancelRender();
+        else
+            processor_.startRender();
+    };
+    addAndMakeVisible(renderBtn_);
+
+    dragOutBtn_.setTooltip("Drag rendered 24-bit WAV file(s) straight onto the FL Studio 26 Playlist.");
+    dragOutBtn_.onDragStarted = [this]
+    {
+        isDraggingOut_ = true;
+        repaint(statusRect_);
+    };
+    dragOutBtn_.onDragFinished = [this](bool)
+    {
+        isDraggingOut_ = false;
+        repaint(statusRect_);
+    };
+    addAndMakeVisible(dragOutBtn_);
+
+    revealBtn_.setTooltip("Reveal exported WAV file (or Export folder) in Windows Explorer.");
+    revealBtn_.onClick = [this] { revealExportsInExplorer(); };
+    addAndMakeVisible(revealBtn_);
+
+    // Non-modal Settings overlay (kept invisible until Gear clicked)
+    settingsOverlay_.onApply = [this](const GlobalSettings& updated)
+    {
+        std::string err;
+        processor_.updateGlobalSettings(updated, err);
+        const auto snap = processor_.getUiSnapshot();
+        settingsOverlay_.syncFromSettings(snap.settings,
+                                          snap.resolvedExportDir,
+                                          RiseItAudioProcessor::getDefaultSettingsPath());
+    };
+    settingsOverlay_.onResetExportDir = [this]
+    {
+        processor_.resetExportDirectoryToDefault();
+        const auto snap = processor_.getUiSnapshot();
+        settingsOverlay_.syncFromSettings(snap.settings,
+                                          snap.resolvedExportDir,
+                                          RiseItAudioProcessor::getDefaultSettingsPath());
+    };
+    settingsOverlay_.onOpenExportDir = [this] { revealExportsInExplorer(); };
+    settingsOverlay_.onClose = [this] { settingsOverlay_.setVisible(false); };
+    addChildComponent(settingsOverlay_);
+
+    // TooltipWindow MUST be created after all child controls.
+    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 420);
+
+    // Sync snapshot before sizing.
+    syncUiFromProcessor(/*force=*/true);
+
+    // IMPORTANT: Call setSize() ONLY AFTER all child components are allocated (Phase 0 guard).
+    setResizeLimits(720, 490, 1280, 900);
     setResizable(true, true);
-    setSize(700, 520);
+    setSize(780, 532);
 
-    startTimerHz(8);
+    startTimerHz(20);
 }
 
 RiseItAudioProcessorEditor::~RiseItAudioProcessorEditor()
 {
     stopTimer();
+    setLookAndFeel(nullptr);
 }
 
 void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(kBgColour);
+    g.fillAll(ui::colours::bg);
 
-    // Header
-    g.setColour(kSurfaceColour);
+    // 1. Header bar
+    g.setColour(ui::colours::surface);
     g.fillRect(headerRect_);
-    g.setColour(kBorderColour);
+    g.setColour(ui::colours::border);
     g.drawHorizontalLine(headerRect_.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
 
-    auto titleArea = headerRect_.reduced(16, 0);
-    g.setColour(kTextPrimary);
-    g.setFont(juce::Font(juce::FontOptions(19.0f, juce::Font::bold)));
-    g.drawText("RiseIt", titleArea.removeFromLeft(80), juce::Justification::centredLeft, false);
+    auto hLeft = headerRect_.reduced(16, 0);
+    g.setColour(ui::colours::textPrimary);
+    g.setFont(ui::makeFont(19.0f, true));
+    g.drawText("RiseIt", hLeft.removeFromLeft(68), juce::Justification::centredLeft, false);
 
-    g.setColour(kAccentColour);
-    g.setFont(juce::Font(juce::FontOptions(11.5f, juce::Font::bold)));
-    g.drawText("PHASE 0 SPIKE  |  v" + juce::String(std::string(kPluginVersion)),
-               titleArea.removeFromLeft(190), juce::Justification::centredLeft, false);
+    const auto verPill = juce::Rectangle<int>(hLeft.getX(), headerRect_.getCentreY() - 9, 48, 18);
+    g.setColour(ui::colours::surfaceAlt);
+    g.fillRoundedRectangle(verPill.toFloat(), 4.0f);
+    g.setColour(ui::colours::border);
+    g.drawRoundedRectangle(verPill.toFloat(), 4.0f, 0.9f);
+    g.setColour(ui::colours::textMuted);
+    g.setFont(ui::makeFont(10.0f, true));
+    g.drawText("v" + juce::String(std::string(kPluginVersion)), verPill, juce::Justification::centred, false);
 
-    const double bpm = processor_.getHostBpm();
-    const bool synced = processor_.hasHostBpm();
-    const int sr = static_cast<int>(std::llround(processor_.getActiveSampleRate()));
-    const juce::String hostInfo = "BPM " + juce::String(bpm, 1)
-                                  + (synced ? " [Host]" : " [Default]")
-                                  + "  |  " + juce::String(processor_.getHostTimeSigNumerator())
+    // Subtle host time signature + active export sample rate readout
+    const int srInt = static_cast<int>(std::llround(processor_.getEffectiveExportSampleRate()));
+    const juce::String hostMeta = juce::String(processor_.getHostTimeSigNumerator())
                                   + "/" + juce::String(processor_.getHostTimeSigDenominator())
-                                  + "  |  " + juce::String(sr) + " Hz";
-    g.setColour(synced ? kOkColour : kTextMuted);
-    g.setFont(juce::Font(juce::FontOptions(12.0f)));
-    g.drawText(hostInfo, titleArea, juce::Justification::centredRight, true);
+                                  + "  |  " + juce::String(srInt / 1000.0, (srInt % 1000 == 0) ? 0 : 1) + " kHz / 24-bit";
+    g.setColour(ui::colours::textMuted);
+    g.setFont(ui::makeFont(11.2f));
+    g.drawText(hostMeta,
+               headerRect_.getRight() - 365, headerRect_.getY(), 145, headerRect_.getHeight(),
+               juce::Justification::centredRight, true);
 
-    // Explorer drag-in drop zone
-    const auto dz = dropZoneRect_.toFloat();
-    g.setColour(fileDragHover_ ? kAccentColour.withAlpha(0.16f) : kSurfaceColour);
-    g.fillRoundedRectangle(dz, 8.0f);
-    g.setColour(fileDragHover_ ? kAccentColour : kBorderColour);
-    g.drawRoundedRectangle(dz, 8.0f, fileDragHover_ ? 2.0f : 1.0f);
+    // 2. Structure section labels
+    g.setColour(ui::colours::textDim);
+    g.setFont(ui::makeFont(10.0f, true));
+    g.drawText("BARS", structureRect_.getX(), structureRect_.getY() - 14, 160, 12, juce::Justification::centredLeft, false);
+    g.drawText("MODE", modeStretchBtn_.getX(), structureRect_.getY() - 14, 120, 12, juce::Justification::centredLeft, false);
+    g.drawText("END", endCutBtn_.getX(), structureRect_.getY() - 14, 100, 12, juce::Justification::centredLeft, false);
+    g.drawText("BATCH", batchButtons_[0].getX(), structureRect_.getY() - 14, 100, 12, juce::Justification::centredLeft, false);
 
-    auto dzText = dropZoneRect_.reduced(14, 10);
-    dzText.removeFromRight(106); // room for Browse button
-    g.setColour(kTextPrimary);
-    g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
-    g.drawText(fileDragHover_ ? "Release to inspect audio file..." : "1. Drag-in Spike (Windows Explorer / Browse)",
-               dzText.removeFromTop(20), juce::Justification::centredLeft, true);
+    // 3. Macro surface card
+    g.setColour(ui::colours::surface);
+    g.fillRoundedRectangle(macroCardRect_.toFloat(), 8.0f);
+    g.setColour(ui::colours::border);
+    g.drawRoundedRectangle(macroCardRect_.toFloat(), 8.0f, 1.0f);
 
-    g.setColour(kTextMuted);
-    g.setFont(juce::Font(juce::FontOptions(11.8f)));
-    g.drawFittedText(droppedSummary_, dzText, juce::Justification::centredLeft, 2);
+    g.setColour(ui::colours::textMuted);
+    g.setFont(ui::makeFont(11.2f, true));
+    g.drawText("INTENSITY",
+               macroCardRect_.getX() + 14, macroCardRect_.getY() + 10, 82, 22,
+               juce::Justification::centredLeft, false);
 
-    // Section label above drag-out cards
-    g.setColour(kTextMuted);
-    g.setFont(juce::Font(juce::FontOptions(11.5f, juce::Font::bold)));
-    g.drawText("2. DRAG-OUT SPIKE  (SINGLE + BATCH 3 WAVs  |  CAN_MOVE = FALSE)",
-               16, dropZoneRect_.getBottom() + 48, getWidth() - 32, 16,
-               juce::Justification::centredLeft, true);
+    // Thin divider below Intensity row
+    g.setColour(ui::colours::border.withAlpha(0.6f));
+    g.drawHorizontalLine(macroCardRect_.getY() + 42,
+                         static_cast<float>(macroCardRect_.getX() + 14),
+                         static_cast<float>(macroCardRect_.getRight() - 14));
 
-    // Stale badge if applicable
-    if (spikeStale_)
+    // 4. Info strip next to Advanced toggle
     {
-        const auto badge = juce::Rectangle<int>(getWidth() - 166, dropZoneRect_.getBottom() + 45, 150, 20);
-        g.setColour(kWarnColour.withAlpha(0.20f));
-        g.fillRoundedRectangle(badge.toFloat(), 5.0f);
-        g.setColour(kWarnColour);
-        g.drawRoundedRectangle(badge.toFloat(), 5.0f, 1.0f);
-        g.setFont(juce::Font(juce::FontOptions(10.8f, juce::Font::bold)));
-        g.drawText("RE-RENDER REQUIRED", badge, juce::Justification::centred, false);
+        auto infoArea = infoStripRect_.withTrimmedLeft(116);
+        const double effBpm = processor_.getEffectiveBpm();
+        const int beats = processor_.getHostTimeSigNumerator();
+        const double buildSec = durationSeconds(snapshot_.params.bars, effBpm, beats);
+        const double tailSec = (snapshot_.params.endBehavior == EndBehavior::Ring) ? snapshot_.params.tailSec : 0.0;
+
+        juce::String summary;
+        if (snapshot_.hasSource)
+        {
+            const double rs = snapshot_.params.regionStartSec;
+            const double re = (snapshot_.params.regionEndSec < 0.0)
+                                  ? snapshot_.sourceMeta.durationSec
+                                  : snapshot_.params.regionEndSec;
+            summary += "Region: " + juce::String(rs, 2) + " - " + juce::String(re, 2)
+                       + " s (" + juce::String(std::max(0.0, re - rs), 2) + " s)   |   ";
+        }
+        summary += "Target: " + juce::String(buildSec, 2) + " s";
+        if (tailSec > 0.0)
+            summary += " + " + juce::String(tailSec, 1) + " s tail";
+        summary += "  (" + juce::String(snapshot_.params.bars)
+                   + (snapshot_.params.bars == 1 ? " bar @ " : " bars @ ")
+                   + juce::String(effBpm, 1) + " BPM)";
+
+        g.setColour(ui::colours::textMuted);
+        g.setFont(ui::makeFont(11.0f));
+        g.drawText(summary, infoArea, juce::Justification::centredRight, true);
     }
 
-    // Status bar
-    g.setColour(kSurfaceColour);
+    // 5. Optional Advanced Drawer card & mini labels
+    if (advancedOpen_ && !advancedRect_.isEmpty())
+    {
+        g.setColour(ui::colours::surface);
+        g.fillRoundedRectangle(advancedRect_.toFloat(), 8.0f);
+        g.setColour(ui::colours::border);
+        g.drawRoundedRectangle(advancedRect_.toFloat(), 8.0f, 1.0f);
+
+        auto drawLabel = [&](const juce::String& text, const juce::Component& comp)
+        {
+            g.setColour(ui::colours::textDim);
+            g.setFont(ui::makeFont(9.8f, true));
+            g.drawText(text, comp.getX(), comp.getY() - 13, comp.getWidth(), 12,
+                       juce::Justification::centredLeft, false);
+        };
+        drawLabel("CURVE", curveBox_);
+        drawLabel("CURVE BEND", bendSlider_);
+        drawLabel("SEED", seedSlider_);
+        drawLabel("HP START", hpStartSlider_);
+        drawLabel("HP END", hpEndSlider_);
+        drawLabel("LP START", lpStartSlider_);
+        drawLabel("LP END", lpEndSlider_);
+    }
+
+    // 6. Optional Batch variation strip background
+    if (!batchRowRect_.isEmpty() && snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U)
+    {
+        g.setColour(ui::colours::surface);
+        g.fillRoundedRectangle(batchRowRect_.toFloat(), 6.0f);
+        g.setColour(ui::colours::border);
+        g.drawRoundedRectangle(batchRowRect_.toFloat(), 6.0f, 1.0f);
+
+        g.setColour(ui::colours::textMuted);
+        g.setFont(ui::makeFont(10.8f, true));
+        g.drawText("VARIATIONS",
+                   batchRowRect_.getX() + 10, batchRowRect_.getY(), 78, batchRowRect_.getHeight(),
+                   juce::Justification::centredLeft, false);
+    }
+
+    // 7. Rendering progress bar (thin sleek strip directly above status bar)
+    if (snapshot_.state == WorkflowState::Rendering && !progressBarRect_.isEmpty())
+    {
+        const auto pb = progressBarRect_.toFloat();
+        g.setColour(ui::colours::surfaceAlt);
+        g.fillRoundedRectangle(pb, 2.5f);
+        const float prog = static_cast<float>(std::clamp(processor_.getRenderProgress(), 0.0, 1.0));
+        g.setColour(ui::colours::accent);
+        g.fillRoundedRectangle(pb.withWidth(pb.getWidth() * prog), 2.5f);
+    }
+
+    // 8. Status bar
+    g.setColour(ui::colours::surface);
     g.fillRect(statusRect_);
-    g.setColour(kBorderColour);
+    g.setColour(ui::colours::border);
     g.drawHorizontalLine(statusRect_.getY(), 0.0f, static_cast<float>(getWidth()));
-    g.setColour(spikeStale_ ? kWarnColour : (spikeReady_ ? kOkColour : kTextMuted));
-    g.setFont(juce::Font(juce::FontOptions(11.8f)));
-    g.drawText(statusLine_, statusRect_.reduced(16, 0), juce::Justification::centredLeft, true);
+
+    juce::String badgeLabel = "EMPTY";
+    juce::Colour badgeCol = ui::colours::textDim;
+    juce::String statusText = juce::String::fromUTF8(snapshot_.statusDetail.c_str());
+
+    if (isDraggingOut_)
+    {
+        badgeLabel = "DRAGGING";
+        badgeCol = ui::colours::ok;
+        statusText = "Release over the FL Studio 26 Playlist to drop WAV clip(s).";
+    }
+    else
+    {
+        switch (snapshot_.state)
+        {
+            case WorkflowState::Empty:
+                badgeLabel = "EMPTY";
+                badgeCol = ui::colours::textDim;
+                break;
+            case WorkflowState::Loaded:
+                badgeLabel = "LOADED";
+                badgeCol = ui::colours::accent;
+                if (snapshot_.embeddedBytes > 0U)
+                    statusText += "  [State: " + juce::String(snapshot_.embeddedEncoding).toUpperCase()
+                                  + " " + formatBytesCompact(snapshot_.embeddedBytes) + "]";
+                break;
+            case WorkflowState::Rendering:
+            {
+                const int pct = static_cast<int>(std::llround(processor_.getRenderProgress() * 100.0));
+                badgeLabel = "RENDERING";
+                badgeCol = ui::colours::accent;
+                statusText = "Rendering offline (" + juce::String(pct) + "%)... Click Cancel to abort.";
+                break;
+            }
+            case WorkflowState::Ready:
+            {
+                badgeLabel = "READY";
+                badgeCol = ui::colours::ok;
+                if (!snapshot_.variations.empty())
+                {
+                    const auto idx = static_cast<std::size_t>(
+                        std::clamp(snapshot_.selectedVariationIndex, 0,
+                                   static_cast<int>(snapshot_.variations.size()) - 1));
+                    const auto& v = snapshot_.variations[idx];
+                    const int sr = static_cast<int>(std::llround(snapshot_.lastRenderedSampleRate));
+                    statusText = juce::String(snapshot_.lastRenderedBars)
+                                 + (snapshot_.lastRenderedBars == 1 ? " bar" : " bars")
+                                 + " | " + juce::String(sr) + " Hz/24-bit | "
+                                 + juce::String(v.totalDurationSec, 2) + " s | TP "
+                                 + juce::String(v.safety.truePeakDbtp, 1) + " dBTP | "
+                                 + juce::String(static_cast<int>(std::llround(snapshot_.lastWallTimeMs))) + " ms";
+                    if (snapshot_.variations.size() > 1U)
+                        statusText += " | " + juce::String(static_cast<int>(snapshot_.variations.size())) + " WAVs";
+                }
+                break;
+            }
+            case WorkflowState::Stale:
+                badgeLabel = "STALE";
+                badgeCol = ui::colours::warn;
+                break;
+            case WorkflowState::Error:
+                badgeLabel = "ERROR";
+                badgeCol = ui::colours::danger;
+                statusText = juce::String::fromUTF8(snapshot_.errorMessage.c_str());
+                break;
+        }
+    }
+
+    auto stArea = statusRect_.reduced(14, 0);
+    const auto pill = stArea.removeFromLeft(78).withSizeKeepingCentre(74, 18);
+    g.setColour(badgeCol.withAlpha(0.18f));
+    g.fillRoundedRectangle(pill.toFloat(), 4.0f);
+    g.setColour(badgeCol);
+    g.drawRoundedRectangle(pill.toFloat(), 4.0f, 0.9f);
+    g.setFont(ui::makeFont(9.6f, true));
+    g.drawText(badgeLabel, pill, juce::Justification::centred, false);
+
+    stArea.removeFromLeft(8);
+    g.setColour(snapshot_.state == WorkflowState::Error
+                    ? ui::colours::danger.brighter(0.2f)
+                    : (snapshot_.state == WorkflowState::Stale ? ui::colours::warn.brighter(0.2f)
+                                                               : ui::colours::textMuted));
+    g.setFont(ui::makeFont(11.2f));
+    g.drawText(statusText, stArea, juce::Justification::centredLeft, true);
 }
 
 void RiseItAudioProcessorEditor::resized()
@@ -448,57 +822,196 @@ void RiseItAudioProcessorEditor::resized()
     headerRect_ = area.removeFromTop(48);
     statusRect_ = area.removeFromBottom(28);
 
+    // Header right controls: [BPM] [Sync] [Gear]
+    auto hRight = headerRect_.reduced(14, 9);
+    settingsBtn_.setBounds(hRight.removeFromRight(30));
+    hRight.removeFromRight(8);
+    bpmSyncBtn_.setBounds(hRight.removeFromRight(52));
+    hRight.removeFromRight(6);
+    bpmSlider_.setBounds(hRight.removeFromRight(104));
+
     auto content = area.reduced(16, 12);
 
-    // Drag-in zone
-    dropZoneRect_ = content.removeFromTop(70);
-    browseButton_.setBounds(dropZoneRect_.getRight() - 104,
-                            dropZoneRect_.getCentreY() - 15,
-                            92, 30);
+    // Reserve bottom action row + tiny progress strip
+    auto actionRow = content.removeFromBottom(46);
+    content.removeFromBottom(6);
+    progressBarRect_ = content.removeFromBottom(5);
+    content.removeFromBottom(6);
+
+    // Reserve optional batch strip if Ready with > 1 variation
+    const bool showBatch = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
+    if (showBatch)
+    {
+        batchRowRect_ = content.removeFromBottom(32);
+        content.removeFromBottom(8);
+
+        auto br = batchRowRect_.reduced(6, 4);
+        br.removeFromLeft(84);
+        varSingleDragBtn_.setVisible(true);
+        varSingleDragBtn_.setBounds(br.removeFromRight(136));
+        br.removeFromRight(8);
+
+        const std::size_t count = std::min(varSelectBtns_.size(), snapshot_.variations.size());
+        for (std::size_t i = 0; i < varSelectBtns_.size(); ++i)
+        {
+            if (i < count)
+            {
+                varSelectBtns_[i].setVisible(true);
+                varSelectBtns_[i].setBounds(br.removeFromLeft(44));
+                br.removeFromLeft(5);
+            }
+            else
+            {
+                varSelectBtns_[i].setVisible(false);
+            }
+        }
+    }
+    else
+    {
+        batchRowRect_ = {};
+        varSingleDragBtn_.setVisible(false);
+        for (auto& b : varSelectBtns_)
+            b.setVisible(false);
+    }
+
+    // Action row layout: [Preview] [Src]   [Render / Cancel]   [Drag WAV to Playlist] [Reveal]
+    revealBtn_.setBounds(actionRow.removeFromRight(46));
+    actionRow.removeFromRight(8);
+    const int dragW = std::max(210, actionRow.getWidth() * 44 / 100);
+    dragOutBtn_.setBounds(actionRow.removeFromRight(dragW));
+    actionRow.removeFromRight(10);
+
+    const bool showSrcToggle = (snapshot_.state == WorkflowState::Ready);
+    previewBtn_.setBounds(actionRow.removeFromLeft(showSrcToggle ? 116 : 136));
+    if (showSrcToggle)
+    {
+        actionRow.removeFromLeft(4);
+        previewSrcToggleBtn_.setVisible(true);
+        previewSrcToggleBtn_.setBounds(actionRow.removeFromLeft(38));
+    }
+    else
+    {
+        previewSrcToggleBtn_.setVisible(false);
+    }
+    actionRow.removeFromLeft(10);
+    renderBtn_.setBounds(actionRow);
+
+    // Optional Advanced drawer right above batch/action rows
+    if (advancedOpen_)
+    {
+        advancedRect_ = content.removeFromBottom(100);
+        content.removeFromBottom(8);
+
+        auto adv = advancedRect_.reduced(12, 8);
+        auto row1 = adv.removeFromTop(38);
+        row1.removeFromTop(12); // label headroom
+        const int r1Unit = (row1.getWidth() - 24) / 3;
+        curveBox_.setBounds(row1.removeFromLeft(r1Unit - 20));
+        row1.removeFromLeft(12);
+        bendSlider_.setBounds(row1.removeFromLeft(r1Unit + 10));
+        row1.removeFromLeft(12);
+        seedRandBtn_.setBounds(row1.removeFromRight(48));
+        row1.removeFromRight(6);
+        seedSlider_.setBounds(row1);
+
+        adv.removeFromTop(8);
+        auto row2 = adv.removeFromTop(38);
+        row2.removeFromTop(12);
+        const int qW = (row2.getWidth() - 30) / 4;
+        hpStartSlider_.setBounds(row2.removeFromLeft(qW));
+        row2.removeFromLeft(10);
+        hpEndSlider_.setBounds(row2.removeFromLeft(qW));
+        row2.removeFromLeft(10);
+        lpStartSlider_.setBounds(row2.removeFromLeft(qW));
+        row2.removeFromLeft(10);
+        lpEndSlider_.setBounds(row2);
+    }
+    else
+    {
+        advancedRect_ = {};
+    }
+
+    curveBox_.setVisible(advancedOpen_);
+    bendSlider_.setVisible(advancedOpen_);
+    hpStartSlider_.setVisible(advancedOpen_);
+    hpEndSlider_.setVisible(advancedOpen_);
+    lpStartSlider_.setVisible(advancedOpen_);
+    lpEndSlider_.setVisible(advancedOpen_);
+    seedSlider_.setVisible(advancedOpen_);
+    seedRandBtn_.setVisible(advancedOpen_);
+
+    // Info + Advanced toggle strip
+    infoStripRect_ = content.removeFromBottom(24);
+    advancedToggleBtn_.setBounds(infoStripRect_.getX(), infoStripRect_.getY(), 106, 24);
+    content.removeFromBottom(8);
+
+    // Top waveform box (~40% of remaining vertical height, clamped cleanly)
+    const int waveH = std::clamp(content.getHeight() * 44 / 100, 108, 220);
+    auto waveArea = content.removeFromTop(waveH);
+    waveformView_.setBounds(waveArea);
+
+    clearBtn_.setBounds(waveArea.getRight() - 62, waveArea.getY() + 4, 52, 20);
+    browseBtn_.setBounds(clearBtn_.getX() - 72, waveArea.getY() + 4, 66, 20);
+    clearBtn_.setVisible(snapshot_.hasSource);
+
+    content.removeFromTop(22); // space for tiny uppercase labels (BARS / MODE / END / BATCH)
+
+    // Structure bar
+    structureRect_ = content.removeFromTop(28);
+    auto sr = structureRect_;
+    for (std::size_t i = 0; i < barButtons_.size(); ++i)
+    {
+        barButtons_[i].setBounds(sr.removeFromLeft(34));
+        sr.removeFromLeft(3);
+    }
+    sr.removeFromLeft(14);
+    modeStretchBtn_.setBounds(sr.removeFromLeft(66));
+    sr.removeFromLeft(3);
+    modeTapeBtn_.setBounds(sr.removeFromLeft(54));
+    sr.removeFromLeft(14);
+    endCutBtn_.setBounds(sr.removeFromLeft(46));
+    sr.removeFromLeft(3);
+    endRingBtn_.setBounds(sr.removeFromLeft(48));
+
+    // Batch on the right edge
+    auto batchRight = sr.removeFromRight(36 * 3 + 6);
+    for (std::size_t i = 0; i < batchButtons_.size(); ++i)
+    {
+        batchButtons_[i].setBounds(batchRight.removeFromLeft(36));
+        if (i + 1U < batchButtons_.size())
+            batchRight.removeFromLeft(3);
+    }
+
+    // Tail slider fills small gap beside Ring when visible
+    const bool showTail = (snapshot_.params.endBehavior == EndBehavior::Ring);
+    tailSlider_.setVisible(showTail);
+    if (showTail)
+    {
+        sr.removeFromLeft(8);
+        sr.removeFromRight(10);
+        tailSlider_.setBounds(sr.withWidth(std::min(120, std::max(0, sr.getWidth()))));
+    }
 
     content.removeFromTop(10);
 
-    // Control bar: [1 bar] [2 bars] [4 bars]   [Generate Spike WAVs] [Reveal] [Copy Log]
-    auto barRow = content.removeFromTop(30);
-    for (auto& btn : barButtons_)
-    {
-        btn.setBounds(barRow.removeFromLeft(54));
-        barRow.removeFromLeft(4);
-    }
-    barRow.removeFromLeft(8);
-    generateButton_.setBounds(barRow.removeFromLeft(162));
-    copyLogButton_.setBounds(barRow.removeFromRight(112));
-    barRow.removeFromRight(6);
-    revealButton_.setBounds(barRow.removeFromRight(126));
+    // Macro card fills remaining middle space
+    macroCardRect_ = content;
+    auto mc = macroCardRect_.reduced(14, 10);
+    auto intRow = mc.removeFromTop(24);
+    intRow.removeFromLeft(84);
+    intensityValLabel_.setBounds(intRow.removeFromRight(46));
+    intRow.removeFromRight(6);
+    intensitySlider_.setBounds(intRow);
 
-    // Space for section header drawn in paint()
-    content.removeFromTop(26);
+    mc.removeFromTop(16); // divider padding
+    const int knobW = mc.getWidth() / 4;
+    if (pitchKnob_ != nullptr)     pitchKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (filterKnob_ != nullptr)    filterKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (resonanceKnob_ != nullptr) resonanceKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (levelKnob_ != nullptr)     levelKnob_->setBounds(mc.reduced(4, 0));
 
-    // Primary drag cards side-by-side
-    auto dragRow = content.removeFromTop(64);
-    const int halfW = (dragRow.getWidth() - 10) / 2;
-    singleDragCard_.setBounds(dragRow.removeFromLeft(halfW));
-    dragRow.removeFromLeft(10);
-    batchDragCard_.setBounds(dragRow);
-
-    content.removeFromTop(8);
-
-    // Individual batch item fallback pills (#1, #2, #3)
-    auto pillRow = content.removeFromTop(28);
-    const int pillW = (pillRow.getWidth() - 16) / 3;
-    for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
-    {
-        const auto cell = pillRow.removeFromLeft(pillW);
-        if (batchItemCards_[i] != nullptr)
-            batchItemCards_[i]->setBounds(cell);
-        if (i + 1 < batchItemCards_.size())
-            pillRow.removeFromLeft(8);
-    }
-
-    content.removeFromTop(10);
-
-    // Event log fills remaining space
-    logView_.setBounds(content);
+    // Settings overlay covers entire editor when open
+    settingsOverlay_.setBounds(getLocalBounds());
 }
 
 bool RiseItAudioProcessorEditor::isInterestedInFileDrag(const juce::StringArray& files)
@@ -513,55 +1026,301 @@ bool RiseItAudioProcessorEditor::isInterestedInFileDrag(const juce::StringArray&
 
 void RiseItAudioProcessorEditor::fileDragEnter(const juce::StringArray&, int, int)
 {
-    fileDragHover_ = true;
-    repaint(dropZoneRect_);
+    waveformView_.setFileDragHover(true);
 }
 
 void RiseItAudioProcessorEditor::fileDragExit(const juce::StringArray&)
 {
-    fileDragHover_ = false;
-    repaint(dropZoneRect_);
+    waveformView_.setFileDragHover(false);
 }
 
 void RiseItAudioProcessorEditor::filesDropped(const juce::StringArray& files, int, int)
 {
-    fileDragHover_ = false;
-    repaint(dropZoneRect_);
-
+    waveformView_.setFileDragHover(false);
     if (files.isEmpty())
         return;
 
-    const juce::File firstFile(files[0]);
-    if (!hasSupportedAudioExtension(firstFile))
-    {
-        droppedSummary_ = "Unsupported file type: " + firstFile.getFileName();
-        appendLog("Drag-in REJECTED: unsupported extension (" + firstFile.getFileName() + ").");
-        repaint(dropZoneRect_);
+    const juce::File dropped(files[0]);
+    if (!hasSupportedAudioExtension(dropped))
         return;
-    }
 
-    inspectInputFile(firstFile, "Drag-in");
+    processor_.loadSourceFile(dropped);
+    syncUiFromProcessor();
 }
 
 void RiseItAudioProcessorEditor::timerCallback()
 {
-    const int currentBars = processor_.getSpikeBars();
-    if (currentBars != lastSyncedBars_)
+    processor_.collectRetiredPreviewBuffers();
+    processor_.checkHostBpmDrift();
+
+    const auto rev = processor_.getStateRevision();
+    if (rev != lastRevision_)
+        syncUiFromProcessor();
+
+    // Keep synced BPM readout live when FL Studio tempo changes.
+    if (snapshot_.syncToHostBpm && processor_.hasHostBpm())
     {
-        lastSyncedBars_ = currentBars;
-        updateBarButtons();
-        if (spikeReady_ && !spikeStale_ && currentBars != lastRenderedBars_)
-            markSpikeStale("Bar length updated from restored state. Click Generate Spike WAVs.");
+        const double hostBpm = processor_.getHostBpm();
+        if (std::abs(bpmSlider_.getValue() - hostBpm) >= 0.05)
+        {
+            bpmSlider_.setValue(hostBpm, juce::dontSendNotification);
+            repaint(infoStripRect_);
+        }
     }
 
-    const double currentBpm = processor_.getHostBpm();
-    if (spikeReady_ && !spikeStale_ && std::abs(currentBpm - lastRenderedBpm_) >= 0.05)
+    // Live preview playhead update.
+    const bool playing = processor_.isPreviewPlaying();
+    if (playing)
     {
-        markSpikeStale("BPM changed (" + juce::String(lastRenderedBpm_, 1)
-                       + " -> " + juce::String(currentBpm, 1)
-                       + "). Click Generate Spike WAVs to update.");
+        const bool isOut = (processor_.getPreviewKind() == dsp::PreviewKind::RenderedOutput);
+        waveformView_.setPlayhead(processor_.getPreviewNormalizedPos(), isOut);
     }
-    repaint(headerRect_);
+    else
+    {
+        waveformView_.setPlayhead(-1.0, false);
+    }
+
+    if (playing != lastPreviewPlaying_)
+    {
+        lastPreviewPlaying_ = playing;
+        updateActionBar();
+    }
+
+    if (snapshot_.state == WorkflowState::Rendering)
+    {
+        repaint(progressBarRect_);
+        repaint(statusRect_);
+    }
+}
+
+void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
+{
+    const auto rev = processor_.getStateRevision();
+    if (!force && rev == lastRevision_)
+        return;
+
+    const bool prevBatchVisible = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
+    const bool prevTailVisible = (snapshot_.params.endBehavior == EndBehavior::Ring);
+    const bool prevReady = (snapshot_.state == WorkflowState::Ready);
+
+    snapshot_ = processor_.getUiSnapshot();
+    lastRevision_ = rev;
+
+    if (snapshot_.state != WorkflowState::Ready)
+        previewSourceOverride_ = false;
+
+    // Header BPM + Sync
+    const bool usingHost = snapshot_.syncToHostBpm && processor_.hasHostBpm();
+    bpmSlider_.setEnabled(!usingHost);
+    bpmSlider_.setValue(usingHost ? processor_.getHostBpm() : snapshot_.manualBpm,
+                        juce::dontSendNotification);
+    styleSegment(bpmSyncBtn_, snapshot_.syncToHostBpm,
+                 processor_.hasHostBpm() ? ui::colours::ok : ui::colours::accent);
+
+    // Waveform source & region
+    if (snapshot_.hasSource && snapshot_.sourceAudio != nullptr)
+    {
+        waveformView_.setSource(snapshot_.sourceAudio, snapshot_.sourceMeta);
+        waveformView_.setRegion(snapshot_.params.regionStartSec, snapshot_.params.regionEndSec);
+    }
+    else
+    {
+        waveformView_.clearSource();
+    }
+    clearBtn_.setVisible(snapshot_.hasSource);
+
+    // Macros (sync silently without triggering redundant Stale transitions)
+    const double intPct = snapshot_.params.intensity * 100.0;
+    intensitySlider_.setValue(intPct, juce::dontSendNotification);
+    intensityValLabel_.setText(juce::String(static_cast<int>(std::llround(intPct))) + "%",
+                               juce::dontSendNotification);
+
+    const bool controlsActive = snapshot_.hasSource && (snapshot_.state != WorkflowState::Rendering);
+    intensitySlider_.setEnabled(controlsActive);
+    if (pitchKnob_ != nullptr)
+    {
+        pitchKnob_->setValueSilently(snapshot_.params.pitchEndSemitones);
+        pitchKnob_->setKnobEnabled(controlsActive);
+    }
+    if (filterKnob_ != nullptr)
+    {
+        filterKnob_->setValueSilently(snapshot_.params.filterAmount * 100.0);
+        filterKnob_->setKnobEnabled(controlsActive);
+    }
+    if (resonanceKnob_ != nullptr)
+    {
+        resonanceKnob_->setValueSilently(snapshot_.params.resonance * 100.0);
+        resonanceKnob_->setKnobEnabled(controlsActive);
+    }
+    if (levelKnob_ != nullptr)
+    {
+        levelKnob_->setValueSilently(snapshot_.params.level * 100.0);
+        levelKnob_->setKnobEnabled(controlsActive);
+    }
+
+    // Advanced controls
+    const int curveId = (snapshot_.params.curve == dsp::CurveType::Linear) ? 2
+                      : (snapshot_.params.curve == dsp::CurveType::SCurve) ? 3
+                                                                           : 1;
+    curveBox_.setSelectedId(curveId, juce::dontSendNotification);
+    bendSlider_.setValue(snapshot_.params.curveBend, juce::dontSendNotification);
+    hpStartSlider_.setValue(snapshot_.params.hpStartHz, juce::dontSendNotification);
+    hpEndSlider_.setValue(snapshot_.params.hpEndHz, juce::dontSendNotification);
+    lpStartSlider_.setValue(snapshot_.params.lpStartHz, juce::dontSendNotification);
+    lpEndSlider_.setValue(snapshot_.params.lpEndHz, juce::dontSendNotification);
+    seedSlider_.setValue(static_cast<double>(snapshot_.params.seed), juce::dontSendNotification);
+    tailSlider_.setValue(snapshot_.params.tailSec, juce::dontSendNotification);
+
+    curveBox_.setEnabled(controlsActive);
+    bendSlider_.setEnabled(controlsActive);
+    hpStartSlider_.setEnabled(controlsActive);
+    hpEndSlider_.setEnabled(controlsActive);
+    lpStartSlider_.setEnabled(controlsActive);
+    lpEndSlider_.setEnabled(controlsActive);
+    seedSlider_.setEnabled(controlsActive);
+    seedRandBtn_.setEnabled(controlsActive);
+    tailSlider_.setEnabled(controlsActive);
+
+    updateSegmentedStyles();
+    updateActionBar();
+
+    const bool nowBatchVisible = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
+    const bool nowTailVisible = (snapshot_.params.endBehavior == EndBehavior::Ring);
+    const bool nowReady = (snapshot_.state == WorkflowState::Ready);
+    if (getWidth() > 0 && (prevBatchVisible != nowBatchVisible || prevTailVisible != nowTailVisible || prevReady != nowReady))
+        resized();
+
+    repaint();
+}
+
+void RiseItAudioProcessorEditor::updateSegmentedStyles()
+{
+    const bool enabled = (snapshot_.state != WorkflowState::Rendering);
+
+    for (std::size_t i = 0; i < kAllowedBars.size(); ++i)
+    {
+        barButtons_[i].setEnabled(enabled);
+        styleSegment(barButtons_[i], snapshot_.params.bars == kAllowedBars[i]);
+    }
+
+    modeStretchBtn_.setEnabled(enabled);
+    modeTapeBtn_.setEnabled(enabled);
+    styleSegment(modeStretchBtn_, snapshot_.params.mode == dsp::RiserMode::Stretch);
+    styleSegment(modeTapeBtn_, snapshot_.params.mode == dsp::RiserMode::Tape);
+
+    endCutBtn_.setEnabled(enabled);
+    endRingBtn_.setEnabled(enabled);
+    styleSegment(endCutBtn_, snapshot_.params.endBehavior == EndBehavior::Cut);
+    styleSegment(endRingBtn_, snapshot_.params.endBehavior == EndBehavior::Ring);
+
+    for (std::size_t i = 0; i < kAllowedBatchCounts.size(); ++i)
+    {
+        batchButtons_[i].setEnabled(enabled);
+        styleSegment(batchButtons_[i], snapshot_.params.batchCount == kAllowedBatchCounts[i]);
+    }
+
+    for (std::size_t i = 0; i < varSelectBtns_.size(); ++i)
+    {
+        if (i < snapshot_.variations.size())
+        {
+            const bool sel = (static_cast<int>(i) == snapshot_.selectedVariationIndex);
+            varSelectBtns_[i].setButtonText("#" + juce::String(static_cast<int>(i + 1)));
+            styleSegment(varSelectBtns_[i], sel, ui::colours::ok);
+        }
+    }
+}
+
+void RiseItAudioProcessorEditor::updateActionBar()
+{
+    const bool isPlaying = processor_.isPreviewPlaying();
+    const auto st = snapshot_.state;
+
+    // Preview button (FR-23)
+    const bool canPreview = snapshot_.hasSource && (st != WorkflowState::Rendering);
+    previewBtn_.setEnabled(canPreview);
+    if (isPlaying)
+    {
+        previewBtn_.setButtonText("Stop Preview");
+        styleSegment(previewBtn_, true, ui::colours::ok);
+    }
+    else if (st == WorkflowState::Ready && !previewSourceOverride_)
+    {
+        previewBtn_.setButtonText("Preview Riser");
+        styleSegment(previewBtn_, false);
+    }
+    else
+    {
+        previewBtn_.setButtonText("Preview Source");
+        styleSegment(previewBtn_, false);
+    }
+
+    styleSegment(previewSrcToggleBtn_, previewSourceOverride_, ui::colours::accent);
+
+    // Render / Cancel button
+    if (st == WorkflowState::Rendering)
+    {
+        renderBtn_.setEnabled(true);
+        renderBtn_.setButtonText("Cancel");
+        styleSegment(renderBtn_, true, ui::colours::danger);
+    }
+    else if (st == WorkflowState::Stale)
+    {
+        renderBtn_.setEnabled(snapshot_.hasSource);
+        renderBtn_.setButtonText("Re-Render");
+        styleSegment(renderBtn_, true, ui::colours::warn);
+    }
+    else
+    {
+        renderBtn_.setEnabled(snapshot_.hasSource);
+        renderBtn_.setButtonText(snapshot_.params.batchCount > 1
+                                     ? ("Render " + juce::String(snapshot_.params.batchCount) + " WAVs")
+                                     : "Render");
+        styleSegment(renderBtn_, snapshot_.hasSource, ui::colours::accent);
+    }
+
+    // Drag button - STRICTLY active ONLY in Ready state (AD-12)!
+    if (st == WorkflowState::Ready && !snapshot_.variations.empty())
+    {
+        juce::StringArray allPaths;
+        for (const auto& v : snapshot_.variations)
+            allPaths.add(RiseItAudioProcessor::stdPathToJuceFile(v.filePath).getFullPathName());
+
+        dragOutBtn_.setDragFiles(allPaths);
+        if (allPaths.size() == 1)
+        {
+            const juce::String fname = juce::File(allPaths[0]).getFileName();
+            dragOutBtn_.setReadyState(true, "Drag WAV to Playlist", fname);
+        }
+        else
+        {
+            dragOutBtn_.setReadyState(true,
+                                      "Drag " + juce::String(allPaths.size()) + " WAVs to Playlist",
+                                      "Batch drop | or select #1..#" + juce::String(allPaths.size()) + " above");
+
+            const int sel = std::clamp(snapshot_.selectedVariationIndex, 0, allPaths.size() - 1);
+            varSingleDragBtn_.setDragFiles({ allPaths[sel] });
+            varSingleDragBtn_.setReadyState(true,
+                                            "Drag #" + juce::String(sel + 1) + " (seed "
+                                                + juce::String(snapshot_.variations[static_cast<std::size_t>(sel)].seed) + ")");
+        }
+    }
+    else
+    {
+        dragOutBtn_.setDragFiles({});
+        varSingleDragBtn_.setDragFiles({});
+        varSingleDragBtn_.setReadyState(false, "Drag Selected");
+
+        if (st == WorkflowState::Stale)
+            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Re-render required (Stale)");
+        else if (st == WorkflowState::Rendering)
+            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Rendering...");
+        else if (st == WorkflowState::Loaded)
+            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Click Render first");
+        else if (st == WorkflowState::Error)
+            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Unavailable (Error)");
+        else
+            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Load a sample first");
+    }
 }
 
 void RiseItAudioProcessorEditor::openBrowseDialog()
@@ -581,179 +1340,32 @@ void RiseItAudioProcessorEditor::openBrowseDialog()
             return;
         const juce::File chosen = chooser.getResult();
         if (chosen.existsAsFile())
-            safeThis->inspectInputFile(chosen, "Browse");
+        {
+            safeThis->processor_.loadSourceFile(chosen);
+            safeThis->syncUiFromProcessor();
+        }
     });
 }
 
-void RiseItAudioProcessorEditor::inspectInputFile(const juce::File& file, const juce::String& sourceTag)
+void RiseItAudioProcessorEditor::revealExportsInExplorer()
 {
-    const std::int64_t fileBytes = file.getSize();
-    std::unique_ptr<juce::AudioFormatReader> reader(formatManager_.createReaderFor(file));
-
-    if (reader == nullptr)
+    if (!snapshot_.variations.empty())
     {
-        droppedSummary_ = "Could not decode file: " + file.getFileName();
-        appendLog(sourceTag + " ERROR: decoder failed for " + file.getFullPathName());
-        repaint(dropZoneRect_);
-        return;
-    }
-
-    const double durSec = (reader->sampleRate > 0.0)
-                              ? static_cast<double>(reader->lengthInSamples) / reader->sampleRate
-                              : 0.0;
-    const double sizeMb = static_cast<double>(fileBytes) / (1024.0 * 1024.0);
-    const juce::String formatNote = juce::String(reader->bitsPerSample) + "-bit"
-                                    + (reader->usesFloatingPointData ? " float" : " PCM");
-
-    juce::String warnings;
-    if (durSec > kMaxSourceDurationSec)
-        warnings += " [WARN > 60s limit]";
-    if (static_cast<std::uint64_t>(fileBytes) > kMaxSourceFileBytes)
-        warnings += " [WARN > 50 MB limit]";
-
-    droppedSummary_ = file.getFileName() + "  |  "
-                      + juce::String(static_cast<int>(std::llround(reader->sampleRate))) + " Hz  |  "
-                      + juce::String(reader->numChannels) + " ch  |  "
-                      + formatNote + "  |  "
-                      + juce::String(durSec, 2) + " s  |  "
-                      + juce::String(sizeMb, 2) + " MB" + warnings;
-
-    appendLog(sourceTag + " PASS: " + droppedSummary_);
-    repaint(dropZoneRect_);
-}
-
-void RiseItAudioProcessorEditor::generateSpikeFiles()
-{
-    const auto dirPath = juceFileToStdPath(exportDir_);
-    const int bars = processor_.getSpikeBars();
-    const double bpm = processor_.getHostBpm();
-    const double sr = processor_.getActiveSampleRate();
-
-    SpikeWavSpec singleSpec;
-    singleSpec.bars = bars;
-    singleSpec.bpm = bpm;
-    singleSpec.sampleRate = sr;
-    singleSpec.seed = 1;
-    singleSpec.modeLabel = "SpikeSingle";
-
-    const auto singleRes = writeSpikeWavFile(dirPath, singleSpec);
-    if (!singleRes.ok)
-    {
-        statusLine_ = "Error: Could not write output file. Check your Export folder path.";
-        appendLog("EXPORT ERROR (single): " + juce::String(singleRes.error));
-        spikeReady_ = false;
-        singleDragCard_.setReady(false, "Drag 1 WAV to Playlist", "Export failed");
-        repaint();
-        return;
-    }
-
-    SpikeWavSpec batchSpec;
-    batchSpec.bars = bars;
-    batchSpec.bpm = bpm;
-    batchSpec.sampleRate = sr;
-    batchSpec.seed = 101;
-    batchSpec.modeLabel = "SpikeBatch";
-
-    const auto batchRes = writeSpikeBatchWavFiles(dirPath, batchSpec, 3);
-    juce::StringArray batchPaths;
-    for (const auto& item : batchRes)
-    {
-        if (!item.ok)
+        const auto idx = static_cast<std::size_t>(
+            std::clamp(snapshot_.selectedVariationIndex, 0,
+                       static_cast<int>(snapshot_.variations.size()) - 1));
+        const juce::File f = RiseItAudioProcessor::stdPathToJuceFile(snapshot_.variations[idx].filePath);
+        if (f.existsAsFile())
         {
-            statusLine_ = "Error: Batch write failed. Check your Export folder path.";
-            appendLog("EXPORT ERROR (batch): " + juce::String(item.error));
-            spikeReady_ = false;
-            batchDragCard_.setReady(false, "Drag 3 WAVs to Playlist (Batch)", "Export failed");
-            repaint();
+            f.revealToUser();
             return;
         }
-        batchPaths.add(stdPathToJuceFile(item.filePath).getFullPathName());
     }
 
-    singleSpikeFile_ = stdPathToJuceFile(singleRes.filePath);
-    batchSpikeFiles_ = batchPaths;
-    lastRenderedBpm_ = bpm;
-    lastRenderedBars_ = bars;
-    spikeReady_ = true;
-    spikeStale_ = false;
-
-    singleDragCard_.setFiles({ singleSpikeFile_.getFullPathName() });
-    singleDragCard_.setReady(true,
-                             "Drag 1 WAV to Playlist",
-                             singleSpikeFile_.getFileName());
-
-    batchDragCard_.setFiles(batchSpikeFiles_);
-    batchDragCard_.setReady(true,
-                            "Drag 3 WAVs to Playlist (Batch)",
-                            juce::String(bars) + " bars | seeds 101-103 | 24-bit WAV");
-
-    for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
-    {
-        if (batchItemCards_[i] == nullptr)
-            continue;
-        const juce::String itemPath = batchSpikeFiles_[static_cast<int>(i)];
-        batchItemCards_[i]->setFiles({ itemPath });
-        batchItemCards_[i]->setReady(true,
-                                     "Drag Var #" + juce::String(static_cast<int>(i + 1)) + " (seed "
-                                         + juce::String(static_cast<int>(101 + i)) + ")");
-    }
-
-    const int srInt = static_cast<int>(std::llround(sr));
-    statusLine_ = "Status: Ready | " + juce::String(bars) + " bars | "
-                  + juce::String(srInt) + " Hz/24-bit | "
-                  + juce::String(singleRes.durationSec, 2) + " s | peak "
-                  + juce::String(singleRes.peakDbfs, 1) + " dBFS";
-
-    appendLog("Generated single: " + singleSpikeFile_.getFileName()
-              + " (" + juce::String(singleRes.durationSec, 2) + " s, peak "
-              + juce::String(singleRes.peakDbfs, 2) + " dBFS)");
-    appendLog("Generated batch (3): "
-              + juce::File(batchSpikeFiles_[0]).getFileName() + " .. "
-              + juce::File(batchSpikeFiles_[2]).getFileName());
-    repaint();
-}
-
-void RiseItAudioProcessorEditor::updateBarButtons()
-{
-    const int activeBars = processor_.getSpikeBars();
-    for (std::size_t i = 0; i < kSpikeBarChoices.size(); ++i)
-    {
-        const bool selected = (kSpikeBarChoices[i] == activeBars);
-        styleButton(barButtons_[i], selected);
-        barButtons_[i].repaint();
-    }
-}
-
-void RiseItAudioProcessorEditor::markSpikeStale(const juce::String& reason)
-{
-    spikeStale_ = true;
-    // Per AD-12: drag MUST be disabled while output is stale.
-    singleDragCard_.setReady(false, "Drag 1 WAV to Playlist", "Stale - regenerate first");
-    batchDragCard_.setReady(false, "Drag 3 WAVs to Playlist (Batch)", "Stale - regenerate first");
-    for (std::size_t i = 0; i < batchItemCards_.size(); ++i)
-    {
-        if (batchItemCards_[i] != nullptr)
-            batchItemCards_[i]->setReady(false, "Var #" + juce::String(static_cast<int>(i + 1)) + " (stale)");
-    }
-
-    statusLine_ = "Stale: " + reason;
-    appendLog("STALE: " + reason);
-    repaint();
-}
-
-void RiseItAudioProcessorEditor::appendLog(const juce::String& line)
-{
-    const auto stamp = juce::Time::getCurrentTime().formatted("%H:%M:%S");
-    eventLog_.add("[" + stamp + "] " + line);
-    logView_.setText(eventLog_.joinIntoString("\n"), false);
-    logView_.moveCaretToEnd();
-}
-
-void RiseItAudioProcessorEditor::copyReportToClipboard()
-{
-    juce::SystemClipboard::copyTextToClipboard(eventLog_.joinIntoString("\n"));
-    statusLine_ = "Status: Spike log copied to clipboard.";
-    repaint(statusRect_);
+    const juce::File dir = RiseItAudioProcessor::stdPathToJuceFile(snapshot_.resolvedExportDir);
+    if (!dir.exists())
+        dir.createDirectory();
+    dir.revealToUser();
 }
 
 bool RiseItAudioProcessorEditor::hasSupportedAudioExtension(const juce::File& file)

@@ -66,7 +66,15 @@ jobs:
           if ("${{ inputs.build_standalone }}" -eq "true") {
             $targets += "RiseIt_Standalone"
           }
-          cmake --build build --config Release --target $targets --parallel
+          $buildOut = & cmake --build build --config Release --target $targets --parallel 2>&1
+          $code = $LASTEXITCODE
+          $buildOut | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+            $errs = ($buildOut | Where-Object { $_ -match "error C|error LNK|fatal error" } | Select-Object -First 15) -join " | "
+            if ($errs.Length -gt 1400) { $errs = $errs.Substring(0, 1400) }
+            Write-Host "::error title=MSVC build failed (exit $code)::$errs"
+            exit $code
+          }
 
       - name: Run Unit Tests (doctest)
         shell: pwsh
