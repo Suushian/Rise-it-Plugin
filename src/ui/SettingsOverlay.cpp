@@ -120,16 +120,17 @@ bool SettingsOverlay::tickAnimation(float dtSec)
 {
     bool dirty = scaleBar_.tickAnimation(dtSec);
     const float target = openTarget_ ? 1.0f : 0.0f;
-    const float next = dampTowards(openAnim_, target, openTarget_ ? 21.0f : 25.0f, dtSec);
+    const float next = dampTowards(openAnim_, target, openTarget_ ? 18.0f : 23.0f, dtSec);
     if (next != openAnim_)
     {
         openAnim_ = next;
         setAlpha(std::clamp(openAnim_, 0.0f, 1.0f));
-        resized();
+        if (computeCardRect() != cardRect_)
+            resized();
         repaint();
         dirty = true;
 
-        if (!openTarget_ && openAnim_ <= 0.005f)
+        if (!openTarget_ && openAnim_ <= 0.002f)
         {
             openAnim_ = 0.0f;
             setVisible(false);
@@ -195,14 +196,19 @@ void SettingsOverlay::browseExportFolder()
     });
 }
 
-void SettingsOverlay::resized()
+juce::Rectangle<int> SettingsOverlay::computeCardRect() const
 {
-    const float ease = 1.0f - (1.0f - openAnim_) * (1.0f - openAnim_);
+    const float ease = easeOutCubic(openAnim_);
     const int baseW = juce::jlimit(280, 578, getWidth() - 56);
     const int baseH = 418;
     const int shrink = static_cast<int>(std::round((1.0f - ease) * 16.0f));
     const int slideY = static_cast<int>(std::round((1.0f - ease) * -12.0f));
-    cardRect_ = getLocalBounds().withSizeKeepingCentre(baseW - shrink, baseH - shrink / 2).translated(0, slideY);
+    return getLocalBounds().withSizeKeepingCentre(baseW - shrink, baseH - shrink / 2).translated(0, slideY);
+}
+
+void SettingsOverlay::resized()
+{
+    cardRect_ = computeCardRect();
 
     auto inner = cardRect_.reduced(24, 20);
     inner.removeFromTop(42);

@@ -163,15 +163,17 @@ bool PresetBrowserOverlay::tickAnimation(float dtSec)
     bool dirty = false;
 
     const float target = openTarget_ ? 1.0f : 0.0f;
-    const float nextOpen = dampTowards(openAnim_, target, openTarget_ ? 21.0f : 25.0f, dtSec);
+    const float nextOpen = dampTowards(openAnim_, target, openTarget_ ? 18.0f : 23.0f, dtSec);
     if (nextOpen != openAnim_)
     {
         openAnim_ = nextOpen;
         setAlpha(std::clamp(openAnim_, 0.0f, 1.0f));
-        resized();
+        const auto nextCard = cardBounds();
+        if (nextCard != lastLayoutCard_)
+            resized();
         dirty = true;
 
-        if (!openTarget_ && openAnim_ <= 0.005f)
+        if (!openTarget_ && openAnim_ <= 0.002f)
         {
             openAnim_ = 0.0f;
             setVisible(false);
@@ -180,6 +182,12 @@ bool PresetBrowserOverlay::tickAnimation(float dtSec)
             return true;
         }
     }
+
+    // Smooth damped wheel/keyboard scrolling at native VBlank rate
+    const float nextCatScroll = dampTowards(catScrollY_, targetCatScrollY_, 22.0f, dtSec);
+    if (nextCatScroll != catScrollY_) { catScrollY_ = nextCatScroll; dirty = true; }
+    const float nextPresetScroll = dampTowards(presetScrollY_, targetPresetScrollY_, 22.0f, dtSec);
+    if (nextPresetScroll != presetScrollY_) { presetScrollY_ = nextPresetScroll; dirty = true; }
 
     // Smooth gliding selection bars inside all 3 columns!
     const float tgtCat = static_cast<float>(findActiveCategoryRow());
@@ -409,6 +417,7 @@ void PresetBrowserOverlay::rebuildFilteredLists()
     }
 
     presetScrollY_ = 0.0f;
+    targetPresetScrollY_ = 0.0f;
     hoverPreset_ = -1;
     animPresetRow_ = static_cast<float>(findActivePresetRow());
     repaint();
@@ -459,7 +468,7 @@ void PresetBrowserOverlay::applyEntry(const BrowserEntry& entry, bool closeAfter
 
 juce::Rectangle<int> PresetBrowserOverlay::cardBounds() const
 {
-    const float ease = 1.0f - (1.0f - openAnim_) * (1.0f - openAnim_);
+    const float ease = easeOutCubic(openAnim_);
     const int baseW = juce::jlimit(620, 824, getWidth() - 72);
     const int baseH = juce::jlimit(380, 488, getHeight() - 88);
     const int shrink = static_cast<int>(std::round((1.0f - ease) * 18.0f));
@@ -512,6 +521,7 @@ int PresetBrowserOverlay::hitRow(juce::Rectangle<int> listArea,
 void PresetBrowserOverlay::resized()
 {
     auto card = cardBounds();
+    lastLayoutCard_ = card;
     auto topBar = card.removeFromTop(54).reduced(14, 11);
 
     topBar.removeFromLeft(36);
@@ -918,15 +928,13 @@ void PresetBrowserOverlay::mouseWheelMove(const juce::MouseEvent& event, const j
     {
         const float contentH = static_cast<float>(filteredIndices_.size()) * static_cast<float>(kPresetRowH);
         const float maxScroll = std::max(0.0f, contentH - static_cast<float>(presetListBounds().getHeight()));
-        presetScrollY_ = std::clamp(presetScrollY_ - wheel.deltaY * 72.0f, 0.0f, maxScroll);
-        repaint();
+        targetPresetScrollY_ = std::clamp(targetPresetScrollY_ - wheel.deltaY * 72.0f, 0.0f, maxScroll);
     }
     else if (categoryListBounds().contains(pt))
     {
         const float contentH = static_cast<float>(categories_.size()) * static_cast<float>(kCatRowH);
         const float maxScroll = std::max(0.0f, contentH - static_cast<float>(categoryListBounds().getHeight()));
-        catScrollY_ = std::clamp(catScrollY_ - wheel.deltaY * 72.0f, 0.0f, maxScroll);
-        repaint();
+        targetCatScrollY_ = std::clamp(targetCatScrollY_ - wheel.deltaY * 72.0f, 0.0f, maxScroll);
     }
 }
 
@@ -946,10 +954,10 @@ bool PresetBrowserOverlay::keyPressed(const juce::KeyPress& key)
 
         const float rowTop = static_cast<float>(next * kPresetRowH);
         const float viewH = static_cast<float>(presetListBounds().getHeight());
-        if (rowTop < presetScrollY_)
-            presetScrollY_ = rowTop;
-        else if (rowTop + static_cast<float>(kPresetRowH) > presetScrollY_ + viewH)
-            presetScrollY_ = rowTop + static_cast<float>(kPresetRowH) - viewH;
+        if (rowTop < targetPresetScrollY_)
+            targetPresetScrollY_ = rowTop;
+        else if (rowTop + static_cast<float>(kPresetRowH) > targetPresetScrollY_ + viewH)
+            targetPresetScrollY_ = rowTop + static_cast<float>(kPresetRowH) - viewH;
         return true;
     }
     return false;

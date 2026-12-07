@@ -202,6 +202,8 @@ public:
 
 private:
     void timerCallback() override;
+    void advanceAnimationFrame(double timestampSec, bool fromVBlank);
+    void repaintConstellationLink(const MacroKnob& knob);
     void syncUiFromProcessor(bool force = false);
     void refreshPresetDisplay(int slideDirection = 0);
     void stepFactoryPreset(int delta);
@@ -245,7 +247,8 @@ private:
     float statusPulsePhase_ = 0.0f;
     float prevOrbInteract_ = 0.0f;
     int pendingPresetSlideDir_ = 0;
-    std::int64_t lastTickMs_ = 0;
+    double lastFrameSec_ = -1.0;
+    double lastVBlankWallSec_ = -1.0;
 
     bool previewSourceOverride_ = false;
     bool lastPreviewPlaying_ = false;
@@ -333,6 +336,10 @@ private:
 
     // Declared AFTER all sliders so MouseListeners detach safely before sliders destruct.
     std::vector<std::unique_ptr<ui::SliderContextMenu>> sliderMenus_;
+
+    // Hardware display VBlank sync (DXGI WaitForVBlank -> native 60/120/144/240 Hz,
+    // phase-locked directly before Direct2D presentation). Reset first in dtor.
+    std::unique_ptr<juce::VBlankAttachment> vblankAttachment_;
 
     // Tooltip window kept last in z-order
     std::unique_ptr<juce::TooltipWindow> tooltipWindow_;

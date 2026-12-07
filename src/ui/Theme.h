@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <functional>
 #include <numbers>
@@ -69,6 +70,15 @@ struct FontBundle
     juce::Typeface::Ptr sansBold;
     juce::Typeface::Ptr monoMedium;
 
+    // Lock-free fast-path pointer kept valid while RiseItLookAndFeel holds
+    // a SharedResourcePointer<FontBundle>, avoiding per-call SpinLock contention
+    // during 60-240 Hz VBlank painting.
+    static std::atomic<const FontBundle*>& activeInstance() noexcept
+    {
+        static std::atomic<const FontBundle*> ptr { nullptr };
+        return ptr;
+    }
+
     FontBundle()
     {
         sansRegular = juce::Typeface::createSystemTypefaceFor(
@@ -83,6 +93,13 @@ struct FontBundle
         monoMedium = juce::Typeface::createSystemTypefaceFor(
             RiseItAssets::JetBrainsMonoMedium_ttf,
             static_cast<std::size_t>(RiseItAssets::JetBrainsMonoMedium_ttfSize));
+        activeInstance().store(this, std::memory_order_release);
+    }
+
+    ~FontBundle()
+    {
+        const FontBundle* expected = this;
+        activeInstance().compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
     }
 };
 
@@ -105,41 +122,60 @@ inline juce::Font makeFontFromTypeface(const juce::Typeface::Ptr& tf,
 
 inline juce::Font makeFont(float sizePt, bool bold = false)
 {
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(bold ? fb->sansBold : fb->sansRegular, sizePt);
     juce::SharedResourcePointer<FontBundle> fb;
     return makeFontFromTypeface(bold ? fb->sansBold : fb->sansRegular, sizePt);
 }
 
 inline juce::Font makeMediumFont(float sizePt, float tracking = 0.0f)
 {
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(fb->sansMedium, sizePt, tracking);
     juce::SharedResourcePointer<FontBundle> fb;
     return makeFontFromTypeface(fb->sansMedium, sizePt, tracking);
 }
 
 inline juce::Font makeDisplayFont(float sizePt, float tracking = 0.0f)
 {
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(fb->sansBold, sizePt, tracking);
     juce::SharedResourcePointer<FontBundle> fb;
     return makeFontFromTypeface(fb->sansBold, sizePt, tracking);
 }
 
 inline juce::Font makeTrackedLabelFont(float sizePt, bool bold = true)
 {
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(bold ? fb->sansBold : fb->sansMedium, sizePt, 0.11f);
     juce::SharedResourcePointer<FontBundle> fb;
     return makeFontFromTypeface(bold ? fb->sansBold : fb->sansMedium, sizePt, 0.11f);
 }
 
 inline juce::Font makeMonoFont(float sizePt, float tracking = 0.0f)
 {
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(fb->monoMedium, sizePt, tracking);
     juce::SharedResourcePointer<FontBundle> fb;
     return makeFontFromTypeface(fb->monoMedium, sizePt, tracking);
 }
 
-// Smooth frame-rate-independent exponential damping (snaps cleanly when within eps).
+// Smooth cubic-out easing for fluid deceleration on reveals, slides, and ripples.
+inline float easeOutCubic(float t) noexcept
+{
+    const float u = 1.0f - std::clamp(t, 0.0f, 1.0f);
+    return 1.0f - u * u * u;
+}
+
+// Smooth frame-rate-independent exponential damping (supports 20..360+ Hz VBlank
+// with tight settle epsilon to avoid visible end-of-curve snapping).
 inline float dampTowards(float current, float target, float speed, float dtSec) noexcept
 {
-    if (std::abs(target - current) < 0.0008f)
+    if (std::abs(target - current) < 0.0002f)
         return target;
-    const float alpha = 1.0f - std::exp(-speed * std::clamp(dtSec, 0.001f, 0.1f));
-    return current + (target - current) * alpha;
+    const float alpha = 1.0f - std::exp(-speed * std::clamp(dtSec, 0.0005f, 0.1f));
+    const float next = current + (target - current) * alpha;
+    return (std::abs(target - next) < 0.0002f) ? target : next;
 }
 
 // ==============================================================================
@@ -1020,11 +1056,12 @@ public:
         const float capR = arcR * (0.715f - drag * 0.022f);
 
         // Expanding soft reset/preset ripple ring
-        if (enabled && ripple > 0.005f && ripple < 0.995f)
+        if (enabled && ripple > 0.002f && ripple < 0.998f)
         {
-            const float ease = 1.0f - (1.0f - ripple) * (1.0f - ripple);
+            const float ease = easeOutCubic(ripple);
             const float rr = capR + (maxR + 3.0f - capR) * ease;
-            const float ra = (1.0f - ripple) * 0.48f;
+            const float fade = 1.0f - ripple;
+            const float ra = (fade * std::sqrt(fade)) * 0.48f;
             g.setColour(accentCol.withAlpha(ra));
             g.drawEllipse(cx - rr, cy - rr, rr * 2.0f, rr * 2.0f, 1.35f);
         }

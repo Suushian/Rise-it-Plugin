@@ -72,6 +72,8 @@ void WaveformView::clearSource()
     regionEndSec_ = 0.0;
     peaks_.clear();
     playheadNorm_ = -1.0;
+    rawPlayheadNorm_ = -1.0;
+    playheadClipDurSec_ = 0.0;
     activeHandle_ = DragHandle::None;
     hoverHandle_ = DragHandle::None;
     sourceRevealAnim_ = 1.0f;
@@ -149,12 +151,31 @@ void WaveformView::setFileDragHover(bool hovering)
     }
 }
 
-void WaveformView::setPlayhead(double normalizedPos, bool isRenderedOutput)
+void WaveformView::setPlayhead(double normalizedPos, bool isRenderedOutput, double clipDurationSec)
 {
-    if (std::abs(playheadNorm_ - normalizedPos) > 1e-4 || playheadIsRendered_ != isRenderedOutput)
+    if (normalizedPos < 0.0 || normalizedPos > 1.0)
+    {
+        if (playheadNorm_ >= 0.0 || rawPlayheadNorm_ >= 0.0)
+        {
+            playheadNorm_ = -1.0;
+            rawPlayheadNorm_ = -1.0;
+            playheadClipDurSec_ = 0.0;
+            playheadIsRendered_ = false;
+            repaint();
+        }
+        return;
+    }
+
+    playheadClipDurSec_ = (clipDurationSec > 0.01) ? clipDurationSec : durationSec_;
+    const bool modeChanged = (playheadIsRendered_ != isRenderedOutput);
+    const bool firstStart = (playheadNorm_ < 0.0) || modeChanged;
+    const bool jumped = std::abs(normalizedPos - playheadNorm_) > 0.08;
+    playheadIsRendered_ = isRenderedOutput;
+    rawPlayheadNorm_ = normalizedPos;
+
+    if (firstStart || jumped)
     {
         playheadNorm_ = normalizedPos;
-        playheadIsRendered_ = isRenderedOutput;
         repaint();
     }
 }
@@ -205,6 +226,33 @@ bool WaveformView::tickAnimation(float dtSec)
     {
         dashPhase_ = std::fmod(dashPhase_ + dtSec * 22.0f, 12.0f);
         fullDirty = true;
+    }
+
+    // Smooth VBlank playhead progression across large ASIO audio buffers (512..2048 samples)
+    if (rawPlayheadNorm_ >= 0.0 && playheadNorm_ >= 0.0)
+    {
+        const double prevHead = playheadNorm_;
+        if (playheadClipDurSec_ > 0.01)
+        {
+            const double rate = 1.0 / playheadClipDurSec_;
+            const double maxLead = std::min(0.06, 0.075 * rate);
+            double pred = playheadNorm_ + static_cast<double>(dtSec) * rate;
+            // Gently pull toward the audio-thread anchor so drift stays near zero without stepping
+            const double err = rawPlayheadNorm_ - pred;
+            if (err > 0.0)
+                pred += err * (1.0 - std::exp(-24.0 * static_cast<double>(dtSec)));
+            else if (err < -maxLead)
+                pred = rawPlayheadNorm_ + maxLead;
+            playheadNorm_ = std::clamp(pred, 0.0, 1.0);
+        }
+        else
+        {
+            playheadNorm_ = static_cast<double>(dampTowards(
+                static_cast<float>(playheadNorm_), static_cast<float>(rawPlayheadNorm_), 28.0f, dtSec));
+        }
+
+        if (std::abs(playheadNorm_ - prevHead) > 1e-5)
+            fullDirty = true;
     }
 
     if (fullDirty)
@@ -451,7 +499,7 @@ void WaveformView::paint(juce::Graphics& g)
     const float sx = secToX(regionStartSec_);
     const float ex = secToX(regionEndSec_);
     const float midY = wr.getCentreY();
-    const float revealEased = 1.0f - (1.0f - sourceRevealAnim_) * (1.0f - sourceRevealAnim_);
+    const float revealEased = easeOutCubic(sourceRevealAnim_);
     const float halfH = wr.getHeight() * 0.45f * revealEased;
 
     // Playhead X for local reactive bar bloom
@@ -483,47 +531,126 @@ void WaveformView::paint(juce::Graphics& g)
         g.fillRect(sx, wr.getY(), ex - sx, wr.getHeight());
     }
 
-    // Dual-layer luminous Peak + RMS waveform bars with playhead-local reactive energy
+    // Dual-layer luminous Peak + RMS waveform bars with playhead-local reactive energy.
+    // Static bars are batched into RectangleLists (~5 draw calls instead of ~1,100) for
+    // rock-solid 60-240 Hz VBlank rendering; only bars right under the playhead shade individually.
     const auto n = peaks_.size();
     if (n > 0U)
     {
         const float step = wr.getWidth() / static_cast<float>(n);
         const float barW = std::max(1.2f, step - 0.6f);
+
+        juce::RectangleList<float> insideGlowRects;
+        juce::RectangleList<float> insidePeakRects;
+        juce::RectangleList<float> outsidePeakRects;
+        juce::RectangleList<float> insideRmsRects;
+        juce::RectangleList<float> outsideRmsRects;
+        insideGlowRects.ensureStorageAllocated(static_cast<int>(n));
+        insidePeakRects.ensureStorageAllocated(static_cast<int>(n));
+        outsidePeakRects.ensureStorageAllocated(static_cast<int>(n / 2U + 1U));
+        insideRmsRects.ensureStorageAllocated(static_cast<int>(n));
+        outsideRmsRects.ensureStorageAllocated(static_cast<int>(n / 2U + 1U));
+
         for (std::size_t i = 0; i < n; ++i)
         {
             const float bx = wr.getX() + static_cast<float>(i) * step;
             const float center = bx + barW * 0.5f;
             const bool inside = (center >= sx && center <= ex);
-            const auto& b = peaks_[i];
-
             const float prox = hasHead ? std::max(0.0f, 1.0f - std::abs(center - headX) / 26.0f) : 0.0f;
-            const float boost = 1.0f + prox * 0.08f;
+            if (prox > 0.01f)
+                continue;
 
-            const float yTop = midY - std::clamp(b.maxVal * boost, 0.0f, 1.0f) * halfH;
-            const float yBot = midY - std::clamp(b.minVal * boost, -1.0f, 0.0f) * halfH;
+            const auto& b = peaks_[i];
+            const float yTop = midY - std::clamp(b.maxVal, 0.0f, 1.0f) * halfH;
+            const float yBot = midY - std::clamp(b.minVal, -1.0f, 0.0f) * halfH;
             const float barH = std::max(1.3f, yBot - yTop);
+            const float rmsHalf = std::clamp(b.rms, 0.0f, 1.0f) * halfH;
 
-            if (inside && (barH > 4.0f || prox > 0.05f))
+            if (inside)
             {
-                const auto glowC = (prox > 0.1f && playheadIsRendered_) ? colours::ok : colours::accent;
-                g.setColour(glowC.withAlpha(0.09f + prox * 0.22f));
-                g.fillRect(bx - 0.5f, yTop - 1.5f, barW + 1.0f, barH + 3.0f);
+                if (barH > 4.0f)
+                    insideGlowRects.addWithoutMerging({ bx - 0.5f, yTop - 1.5f, barW + 1.0f, barH + 3.0f });
+                insidePeakRects.addWithoutMerging({ bx, yTop, barW, barH });
+                if (rmsHalf > 0.7f)
+                    insideRmsRects.addWithoutMerging({ bx, midY - rmsHalf, barW, rmsHalf * 2.0f });
             }
-
-            const auto peakCol = inside
-                                     ? colours::wavePeak.interpolatedWith(
-                                           playheadIsRendered_ ? colours::ok : colours::textPrimary,
-                                           prox * 0.72f).withAlpha(0.82f + 0.16f * prox)
-                                     : colours::waveDim.withAlpha(0.75f);
-            g.setColour(peakCol);
-            g.fillRoundedRectangle(bx, yTop, barW, barH, barW * 0.35f);
-
-            const float rmsHalf = std::clamp(b.rms * boost, 0.0f, 1.0f) * halfH;
-            if (rmsHalf > 0.7f)
+            else
             {
-                g.setColour(inside ? colours::waveRms.withAlpha(0.68f + 0.28f * prox)
-                                   : colours::waveDimRms.withAlpha(0.60f));
-                g.fillRect(bx, midY - rmsHalf, barW, rmsHalf * 2.0f);
+                outsidePeakRects.addWithoutMerging({ bx, yTop, barW, barH });
+                if (rmsHalf > 0.7f)
+                    outsideRmsRects.addWithoutMerging({ bx, midY - rmsHalf, barW, rmsHalf * 2.0f });
+            }
+        }
+
+        if (!insideGlowRects.isEmpty())
+        {
+            g.setColour(colours::accent.withAlpha(0.09f));
+            g.fillRectList(insideGlowRects);
+        }
+        if (!outsidePeakRects.isEmpty())
+        {
+            g.setColour(colours::waveDim.withAlpha(0.75f));
+            g.fillRectList(outsidePeakRects);
+        }
+        if (!insidePeakRects.isEmpty())
+        {
+            g.setColour(colours::wavePeak.withAlpha(0.82f));
+            g.fillRectList(insidePeakRects);
+        }
+        if (!outsideRmsRects.isEmpty())
+        {
+            g.setColour(colours::waveDimRms.withAlpha(0.60f));
+            g.fillRectList(outsideRmsRects);
+        }
+        if (!insideRmsRects.isEmpty())
+        {
+            g.setColour(colours::waveRms.withAlpha(0.68f));
+            g.fillRectList(insideRmsRects);
+        }
+
+        // Playhead-local reactive energy bars (only ~12-20 bars near headX)
+        if (hasHead)
+        {
+            const int iStart = std::max(0, static_cast<int>(std::floor((headX - 28.0f - wr.getX()) / step)));
+            const int iEnd = std::min(static_cast<int>(n) - 1,
+                                      static_cast<int>(std::ceil((headX + 28.0f - wr.getX()) / step)));
+            for (int ii = iStart; ii <= iEnd; ++ii)
+            {
+                const float bx = wr.getX() + static_cast<float>(ii) * step;
+                const float center = bx + barW * 0.5f;
+                const float prox = std::max(0.0f, 1.0f - std::abs(center - headX) / 26.0f);
+                if (prox <= 0.01f)
+                    continue;
+
+                const bool inside = (center >= sx && center <= ex);
+                const auto& b = peaks_[static_cast<std::size_t>(ii)];
+                const float boost = 1.0f + prox * 0.08f;
+                const float yTop = midY - std::clamp(b.maxVal * boost, 0.0f, 1.0f) * halfH;
+                const float yBot = midY - std::clamp(b.minVal * boost, -1.0f, 0.0f) * halfH;
+                const float barH = std::max(1.3f, yBot - yTop);
+
+                if (inside && (barH > 4.0f || prox > 0.05f))
+                {
+                    const auto glowC = (prox > 0.1f && playheadIsRendered_) ? colours::ok : colours::accent;
+                    g.setColour(glowC.withAlpha(0.09f + prox * 0.22f));
+                    g.fillRect(bx - 0.5f, yTop - 1.5f, barW + 1.0f, barH + 3.0f);
+                }
+
+                const auto peakCol = inside
+                                         ? colours::wavePeak.interpolatedWith(
+                                               playheadIsRendered_ ? colours::ok : colours::textPrimary,
+                                               prox * 0.72f).withAlpha(0.82f + 0.16f * prox)
+                                         : colours::waveDim.withAlpha(0.75f);
+                g.setColour(peakCol);
+                g.fillRect(bx, yTop, barW, barH);
+
+                const float rmsHalf = std::clamp(b.rms * boost, 0.0f, 1.0f) * halfH;
+                if (rmsHalf > 0.7f)
+                {
+                    g.setColour(inside ? colours::waveRms.withAlpha(0.68f + 0.28f * prox)
+                                       : colours::waveDimRms.withAlpha(0.60f));
+                    g.fillRect(bx, midY - rmsHalf, barW, rmsHalf * 2.0f);
+                }
             }
         }
     }

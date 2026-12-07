@@ -111,7 +111,9 @@ private:
     int hoverPreset_ = -1;
     int hoverStarRow_ = -1;
     float catScrollY_ = 0.0f;
+    float targetCatScrollY_ = 0.0f;
     float presetScrollY_ = 0.0f;
+    float targetPresetScrollY_ = 0.0f;
 
     // Smooth gliding row selection bars + star favorite pop micro-animation
     float animCatRow_ = 0.0f;
@@ -122,6 +124,7 @@ private:
 
     bool openTarget_ = false;
     float openAnim_ = 0.0f;
+    juce::Rectangle<int> lastLayoutCard_;
 
     juce::TextEditor searchBox_;
     juce::TextButton favToggleBtn_;

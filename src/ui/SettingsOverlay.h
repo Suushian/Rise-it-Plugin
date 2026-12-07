@@ -53,6 +53,7 @@ private:
     float openAnim_ = 0.0f;
 
     juce::Rectangle<int> cardRect_;
+    juce::Rectangle<int> computeCardRect() const;
     juce::TextEditor pathField_;
     juce::TextButton browseBtn_ { "Browse..." };
     juce::TextButton openBtn_ { "Open Folder" };

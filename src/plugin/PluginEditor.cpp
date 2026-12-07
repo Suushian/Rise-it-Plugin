@@ -312,7 +312,7 @@ bool PresetPillButton::tickAnimation(float dtSec)
     {
         hoverAnim_ = nh;
         slideAnim_ = ns;
-        if (slideAnim_ >= 0.995f)
+        if (slideAnim_ >= 0.9995f)
         {
             slideAnim_ = 1.0f;
             prevName_.clear();
@@ -359,7 +359,7 @@ void PresetPillButton::paintButton(juce::Graphics& g,
                         enabled ? ui::colours::textMuted : ui::colours::textDim);
     inner.removeFromLeft(12.0f); // optical balance opposite right chevron for centered title
 
-    const float ease = 1.0f - (1.0f - slideAnim_) * (1.0f - slideAnim_);
+    const float ease = ui::easeOutCubic(slideAnim_);
     const float travel = (slideDir_ != 0) ? (20.0f * static_cast<float>(slideDir_)) : 0.0f;
     const auto titleFont = ui::makeMediumFont(12.6f, 0.01f);
     const auto textColour = enabled
@@ -371,16 +371,16 @@ void PresetPillButton::paintButton(juce::Graphics& g,
         juce::Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(inner.toNearestInt());
 
-        if (prevName_.isNotEmpty() && slideAnim_ < 0.99f)
+        if (prevName_.isNotEmpty() && slideAnim_ < 0.996f)
         {
             const auto outR = inner.translated(-travel * ease, 0.0f);
             g.setColour(ui::colours::textMuted.withAlpha((1.0f - ease) * 0.68f));
-            g.drawFittedText(prevName_, outR.toNearestInt(), juce::Justification::centred, 1);
+            g.drawText(prevName_, outR, juce::Justification::centred, true);
         }
 
         const auto inR = inner.translated(travel * (1.0f - ease), 0.0f);
         g.setColour(textColour.withAlpha(0.25f + 0.75f * ease));
-        g.drawFittedText(name_, inR.toNearestInt(), juce::Justification::centred, 1);
+        g.drawText(name_, inR, juce::Justification::centred, true);
 
         if (modified_ && enabled)
         {
@@ -552,12 +552,7 @@ MacroKnob::MacroKnob(const juce::String& labelText,
         const float nextNorm = static_cast<float>(std::clamp(slider_.valueToProportionOfLength(v), 0.0, 1.0));
         const float jump = std::abs(nextNorm - targetNorm_);
         targetNorm_ = nextNorm;
-        if (slider_.isMouseButtonDown())
-        {
-            animNorm_ = targetNorm_;
-            slider_.getProperties().set(ui::kAnimNormProp, static_cast<double>(animNorm_));
-        }
-        else if (jump > 0.04f && std::abs(v - defaultVal_) < 1e-4)
+        if (!slider_.isMouseButtonDown() && jump > 0.04f && std::abs(v - defaultVal_) < 1e-4)
         {
             triggerResetRipple();
         }
@@ -624,8 +619,11 @@ juce::Point<float> MacroKnob::getDialCentreInParent() const noexcept
 
 bool MacroKnob::tickAnimation(float dtSec)
 {
-    const float nextNorm = ui::dampTowards(animNorm_, targetNorm_, 18.0f, dtSec);
     const bool dragging = enabled_ && slider_.isMouseButtonDown();
+    // Ultra-responsive sub-step chase while dragging eliminates coarse notch jumps
+    // (e.g. PITCH integer semitones); graceful motorized glide on presets & resets.
+    const float normSpeed = dragging ? 42.0f : 15.0f;
+    const float nextNorm = ui::dampTowards(animNorm_, targetNorm_, normSpeed, dtSec);
     const float tgtHover = (enabled_ && slider_.isMouseOverOrDragging()) ? 1.0f : 0.0f;
     const float tgtDrag = dragging ? 1.0f : 0.0f;
     const float nextHover = ui::dampTowards(hoverAnim_, tgtHover, 14.0f, dtSec);
@@ -634,7 +632,7 @@ bool MacroKnob::tickAnimation(float dtSec)
     bool rippleDirty = false;
     if (rippleActive_)
     {
-        rippleAnim_ += dtSec * 2.6f;
+        rippleAnim_ += dtSec * 2.3f;
         if (rippleAnim_ >= 1.0f)
         {
             rippleAnim_ = 0.0f;
@@ -644,9 +642,9 @@ bool MacroKnob::tickAnimation(float dtSec)
         rippleDirty = true;
     }
 
-    const bool changed = (nextNorm != animNorm_) || (nextHover != hoverAnim_)
-                         || (nextDrag != dragAnim_) || rippleDirty;
-    if (changed)
+    const bool normChanged = (nextNorm != animNorm_);
+    const bool interactChanged = (nextHover != hoverAnim_) || (nextDrag != dragAnim_);
+    if (normChanged || interactChanged || rippleDirty)
     {
         animNorm_ = nextNorm;
         hoverAnim_ = nextHover;
@@ -655,18 +653,23 @@ bool MacroKnob::tickAnimation(float dtSec)
         slider_.getProperties().set(ui::kHoverAnimProp, static_cast<double>(hoverAnim_));
         slider_.getProperties().set(ui::kDragAnimProp, static_cast<double>(dragAnim_));
 
-        if (enabled_)
+        if (interactChanged)
         {
-            const auto hiCol = accentCol_.interpolatedWith(ui::colours::textPrimary, 0.35f);
-            valueLabel_.setColour(juce::Label::textColourId,
-                                  ui::colours::textMuted.interpolatedWith(ui::colours::textPrimary, hoverAnim_ * 0.85f)
-                                      .interpolatedWith(hiCol, dragAnim_));
+            if (enabled_)
+            {
+                const auto hiCol = accentCol_.interpolatedWith(ui::colours::textPrimary, 0.35f);
+                valueLabel_.setColour(juce::Label::textColourId,
+                                      ui::colours::textMuted.interpolatedWith(ui::colours::textPrimary, hoverAnim_ * 0.85f)
+                                          .interpolatedWith(hiCol, dragAnim_));
+            }
+            repaint();
         }
-
-        slider_.repaint();
-        repaint();
+        else
+        {
+            slider_.repaint();
+        }
     }
-    return changed;
+    return interactChanged;
 }
 
 void MacroKnob::resized()
@@ -738,11 +741,9 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
       revealBtn_("RevealFolder", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float)
                  { ui::drawFolderIcon(g, r, c); })
 {
+    setOpaque(true);
     setLookAndFeel(&lookAndFeel_);
     setWantsKeyboardFocus(true);
-    lastTickMs_ = juce::Time::getMillisecondCounterHiRes() > 0.0
-                      ? static_cast<std::int64_t>(juce::Time::getMillisecondCounterHiRes())
-                      : 0;
 
     // ---- Airy Header ----
     presetPrevBtn_.setSubtleFrameless(true);
@@ -1390,17 +1391,30 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     syncUiFromProcessor(true);
     hasInitializedSync_ = true;
 
-    startTimerHz(60);
-
     // CRITICAL: setResizable / setResizeLimits / setSize MUST remain strictly last in ctor
     // (after all child unique_ptrs exist, because setResizeLimits invokes resized()!).
     setResizable(true, true);
     setResizeLimits(kMinWidth, kMinCollapsedHeight, 1280, 980);
     setSize(kDefaultWidth, kCollapsedHeight);
+
+    // Sync animations directly to the monitor's hardware VBlank (DXGI WaitForVBlank on Windows,
+    // immediately before Direct2D presentation -> locked 60/120/144/240 Hz with zero phase jitter).
+    vblankAttachment_ = std::make_unique<juce::VBlankAttachment>(
+        this,
+        [this](double timestampSec)
+        {
+            advanceAnimationFrame(timestampSec, true);
+        });
+
+    // Lightweight watchdog/fallback timer: stays idle at 150 ms while hardware VBlank is active,
+    // and smoothly takes over at 8 ms (avoiding Windows 16 ms -> 32 Hz quantization!) only if no
+    // DXGI VBlank is available (e.g. headless pluginval or virtual display).
+    startTimer(100);
 }
 
 RiseItAudioProcessorEditor::~RiseItAudioProcessorEditor()
 {
+    vblankAttachment_.reset();
     stopTimer();
     setLookAndFeel(nullptr);
 }
@@ -1562,13 +1576,78 @@ void RiseItAudioProcessorEditor::toggleAdvancedDrawer()
     repaint();
 }
 
+void RiseItAudioProcessorEditor::repaintConstellationLink(const MacroKnob& knob)
+{
+    if (stageRect_.isEmpty() || intensityOrb_ == nullptr)
+        return;
+
+    const auto sc = stageRect_.getCentre().toFloat();
+    const float orbR = static_cast<float>(intensityOrb_->getWidth()) * 0.47f;
+    const auto kp = knob.getDialCentreInParent();
+    const float dx = kp.x - sc.x;
+    const float dy = kp.y - sc.y;
+    const float dist = std::hypot(dx, dy);
+    if (dist <= orbR + 28.0f)
+        return;
+
+    const float ux = dx / dist;
+    const float uy = dy / dist;
+    const juce::Point<float> p0(sc.x + ux * (orbR + 3.0f), sc.y + uy * (orbR + 3.0f));
+    const juce::Point<float> p1(kp.x - ux * 33.0f, kp.y - uy * 33.0f);
+    const juce::Point<float> ctrl((p0.x + p1.x) * 0.5f, p0.y * 0.38f + p1.y * 0.62f);
+
+    const float minX = std::min({ p0.x, p1.x, ctrl.x }) - 5.0f;
+    const float maxX = std::max({ p0.x, p1.x, ctrl.x }) + 5.0f;
+    const float minY = std::min({ p0.y, p1.y, ctrl.y }) - 5.0f;
+    const float maxY = std::max({ p0.y, p1.y, ctrl.y }) + 5.0f;
+    repaint(juce::Rectangle<float>(minX, minY, maxX - minX, maxY - minY).getSmallestIntegerContainer());
+}
+
 void RiseItAudioProcessorEditor::timerCallback()
 {
-    const auto nowMs = static_cast<std::int64_t>(juce::Time::getMillisecondCounterHiRes());
-    const float dt = (lastTickMs_ > 0 && nowMs >= lastTickMs_)
-                         ? std::clamp(static_cast<float>(nowMs - lastTickMs_) * 0.001f, 0.004f, 0.05f)
-                         : (1.0f / 60.0f);
-    lastTickMs_ = nowMs;
+    const double nowSec = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const bool vblankAlive = (lastVBlankWallSec_ > 0.0) && ((nowSec - lastVBlankWallSec_) < 0.08);
+    if (vblankAlive)
+    {
+        if (getTimerInterval() != 150)
+            startTimer(150);
+        return;
+    }
+
+    if (!isShowing())
+    {
+        // Hidden/minimized: keep buffer reclamation & state sync alive at low power.
+        if (getTimerInterval() != 150)
+            startTimer(150);
+        processor_.collectRetiredPreviewBuffers();
+        processor_.checkHostBpmDrift();
+        if (processor_.getStateRevision() != lastRevision_)
+            syncUiFromProcessor(false);
+        return;
+    }
+
+    // Fallback when DXGI VBlank is unavailable: 8 ms stays under Windows 15.625 ms tick
+    // so frames run at >= 64-125 Hz instead of quantizing down to 32 Hz.
+    if (getTimerInterval() != 8)
+        startTimer(8);
+    advanceAnimationFrame(nowSec, false);
+}
+
+void RiseItAudioProcessorEditor::advanceAnimationFrame(double timestampSec, bool fromVBlank)
+{
+    if (fromVBlank)
+        lastVBlankWallSec_ = juce::Time::getMillisecondCounterHiRes() * 0.001;
+
+    float dt = 1.0f / 60.0f;
+    if (lastFrameSec_ > 0.0 && timestampSec > lastFrameSec_)
+    {
+        const double rawDt = timestampSec - lastFrameSec_;
+        if (rawDt < 0.0002)
+            return;
+        dt = (rawDt <= 0.12) ? std::clamp(static_cast<float>(rawDt), 0.0005f, 0.05f)
+                             : (1.0f / 60.0f);
+    }
+    lastFrameSec_ = timestampSec;
 
     processor_.collectRetiredPreviewBuffers();
     processor_.checkHostBpmDrift();
@@ -1619,11 +1698,18 @@ void RiseItAudioProcessorEditor::timerCallback()
     if (playing)
     {
         const bool isRendered = (processor_.getPreviewKind() == dsp::PreviewKind::RenderedOutput);
-        waveformView_.setPlayhead(processor_.getPreviewNormalizedPos(), isRendered);
+        double clipDurSec = snapshot_.sourceMeta.durationSec;
+        if (isRendered && !snapshot_.variations.empty())
+        {
+            const int sel = std::clamp(snapshot_.selectedVariationIndex, 0,
+                                       static_cast<int>(snapshot_.variations.size()) - 1);
+            clipDurSec = snapshot_.variations[static_cast<std::size_t>(sel)].totalDurationSec;
+        }
+        waveformView_.setPlayhead(processor_.getPreviewNormalizedPos(), isRendered, clipDurSec);
     }
     else if (lastPreviewPlaying_)
     {
-        waveformView_.setPlayhead(-1.0, false);
+        waveformView_.setPlayhead(-1.0, false, 0.0);
     }
     if (playing != lastPreviewPlaying_)
     {
@@ -1640,7 +1726,7 @@ void RiseItAudioProcessorEditor::timerCallback()
             repaint(statusRect_.getX() + 14, statusRect_.getY() + 2, 22, statusRect_.getHeight() - 4);
     }
 
-    // Smooth 60 FPS animations across all widgets (zero repaints when settled!)
+    // Hardware VBlank-locked animations across all widgets (zero repaints when settled!)
     presetPrevBtn_.tickAnimation(dt);
     presetPillBtn_.tickAnimation(dt);
     presetNextBtn_.tickAnimation(dt);
@@ -1658,21 +1744,23 @@ void RiseItAudioProcessorEditor::timerCallback()
     if (advancedOpen_)
         batchBar_.tickAnimation(dt);
 
-    bool knobStageGlowDirty = false;
-    knobStageGlowDirty |= pitchKnob_->tickAnimation(dt);
-    knobStageGlowDirty |= stutterKnob_->tickAnimation(dt);
-    knobStageGlowDirty |= filterKnob_->tickAnimation(dt);
-    knobStageGlowDirty |= spaceKnob_->tickAnimation(dt);
-    knobStageGlowDirty |= widthKnob_->tickAnimation(dt);
-    knobStageGlowDirty |= levelKnob_->tickAnimation(dt);
-
+    // Repaint ONLY the tight constellation arc rect for each satellite knob whose hover/drag changed
+    // (avoids needlessly invalidating and redrawing all 7 knobs across stageRect_ every frame!).
     const float orbInteract = std::max(intensityOrb_->getDragAmount(), intensityOrb_->getHoverAmount() * 0.45f)
                               + intensityOrb_->getAnimNorm() * 0.1f;
-    if (std::abs(orbInteract - prevOrbInteract_) > 0.004f || knobStageGlowDirty)
+    const bool orbStageDirty = std::abs(orbInteract - prevOrbInteract_) > 0.0008f;
+    if (orbStageDirty)
     {
         prevOrbInteract_ = orbInteract;
         if (!stageRect_.isEmpty())
             repaint(stageRect_);
+    }
+
+    for (MacroKnob* k : { pitchKnob_.get(), stutterKnob_.get(), filterKnob_.get(),
+                          spaceKnob_.get(), widthKnob_.get(), levelKnob_.get() })
+    {
+        if (k->tickAnimation(dt) && !orbStageDirty)
+            repaintConstellationLink(*k);
     }
 
     previewBtn_.tickAnimation(dt);

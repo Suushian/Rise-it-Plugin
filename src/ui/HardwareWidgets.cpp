@@ -86,7 +86,7 @@ bool BacklitSegmentBar::tickAnimation(float dtSec)
     const float prevIdx = animIndex_;
     const float nextIdx = dampTowards(animIndex_, target, 21.0f, dtSec);
 
-    const float velocity = std::abs(nextIdx - prevIdx) / std::max(0.004f, dtSec);
+    const float velocity = std::abs(nextIdx - prevIdx) / std::max(0.0005f, dtSec);
     const float tgtStretch = std::clamp(velocity * 0.016f, 0.0f, 0.16f);
     const float nextStretch = dampTowards(animVelStretch_, tgtStretch, 22.0f, dtSec);
 
@@ -324,7 +324,7 @@ void AnimatedActionButton::setIcon(IconDrawFn drawFn)
 void AnimatedActionButton::setProgressFill(float progress01)
 {
     const float clamped = (progress01 < 0.0f) ? -1.0f : std::clamp(progress01, 0.0f, 1.0f);
-    if (std::abs(progressFill_ - clamped) > 0.002f)
+    if (std::abs(progressFill_ - clamped) > 0.0004f)
     {
         progressFill_ = clamped;
         repaint();
@@ -514,9 +514,7 @@ HeroIntensityOrb::HeroIntensityOrb(PresetValueFn presetValueGetter)
         const float nextNorm = static_cast<float>(std::clamp(v * 0.01, 0.0, 1.0));
         const float jump = std::abs(nextNorm - targetNorm_);
         targetNorm_ = nextNorm;
-        if (slider_.isMouseButtonDown())
-            animNorm_ = targetNorm_;
-        else if (jump > 0.05f && std::abs(v - 80.0) < 0.01)
+        if (!slider_.isMouseButtonDown() && jump > 0.05f && std::abs(v - 80.0) < 0.01)
             triggerResetRipple();
         repaint();
         if (onValueChanged)
@@ -569,7 +567,7 @@ void HeroIntensityOrb::setLastTruePeak(std::optional<double> truePeakDbtp)
 void HeroIntensityOrb::setRenderProgress(bool rendering, double progress0To1)
 {
     const float np = static_cast<float>(std::clamp(progress0To1, 0.0, 1.0));
-    if (rendering_ != rendering || std::abs(renderProg_ - np) > 0.003f)
+    if (rendering_ != rendering || std::abs(renderProg_ - np) > 0.0004f)
     {
         rendering_ = rendering;
         renderProg_ = np;
@@ -580,13 +578,16 @@ void HeroIntensityOrb::setRenderProgress(bool rendering, double progress0To1)
 void HeroIntensityOrb::triggerResetRipple()
 {
     rippleActive_ = true;
-    rippleAnim_ = 0.01f;
+    rippleAnim_ = 0.005f;
 }
 
 bool HeroIntensityOrb::tickAnimation(float livePeakL, float livePeakR, bool isPlaying, float dtSec)
 {
-    const float nextNorm = dampTowards(animNorm_, targetNorm_, 17.0f, dtSec);
     const bool dragging = enabled_ && slider_.isMouseButtonDown();
+    // Ultra-responsive sub-step chase while dragging eliminates integer 1% stepping;
+    // graceful motorized glide on preset switches and double-click resets.
+    const float normSpeed = dragging ? 42.0f : 15.0f;
+    const float nextNorm = dampTowards(animNorm_, targetNorm_, normSpeed, dtSec);
     const float tgtHover = (enabled_ && slider_.isMouseOverOrDragging()) ? 1.0f : 0.0f;
     const float tgtDrag = dragging ? 1.0f : 0.0f;
     const float nextHover = dampTowards(hoverAnim_, tgtHover, 14.0f, dtSec);
@@ -601,7 +602,7 @@ bool HeroIntensityOrb::tickAnimation(float livePeakL, float livePeakR, bool isPl
 
     if (rippleActive_)
     {
-        rippleAnim_ += dtSec * 2.4f;
+        rippleAnim_ += dtSec * 2.2f;
         if (rippleAnim_ >= 1.0f)
         {
             rippleAnim_ = 0.0f;
@@ -615,7 +616,7 @@ bool HeroIntensityOrb::tickAnimation(float livePeakL, float livePeakR, bool isPl
     const float tgtR = isPlaying ? linearPeakToMeterNorm(livePeakR) : 0.0f;
     const float nextL = dampTowards(haloL_, tgtL, tgtL > haloL_ ? 34.0f : 8.5f, dtSec);
     const float nextR = dampTowards(haloR_, tgtR, tgtR > haloR_ ? 34.0f : 8.5f, dtSec);
-    if (std::abs(nextL - haloL_) > 0.001f || std::abs(nextR - haloR_) > 0.001f)
+    if (std::abs(nextL - haloL_) > 0.00025f || std::abs(nextR - haloR_) > 0.00025f)
         dirty = true;
     haloL_ = nextL;
     haloR_ = nextR;
@@ -630,7 +631,7 @@ bool HeroIntensityOrb::tickAnimation(float livePeakL, float livePeakR, bool isPl
     {
         haloHoldTimer_ -= dtSec;
     }
-    else if (haloPeak_ > 0.001f)
+    else if (haloPeak_ > 0.00025f)
     {
         haloPeak_ = dampTowards(haloPeak_, 0.0f, 6.0f, dtSec);
         dirty = true;
@@ -692,11 +693,12 @@ void HeroIntensityOrb::paint(juce::Graphics& g)
     const float capR = bezelR * 0.855f;
 
     // 2. Expanding reset/preset concentric wave ripple
-    if (enabled_ && rippleActive_ && rippleAnim_ > 0.005f)
+    if (enabled_ && rippleActive_ && rippleAnim_ > 0.002f)
     {
-        const float ease = 1.0f - (1.0f - rippleAnim_) * (1.0f - rippleAnim_);
+        const float ease = easeOutCubic(rippleAnim_);
         const float rr = bezelR + (maxR - bezelR + 2.0f) * ease;
-        g.setColour(colours::accentText.withAlpha((1.0f - rippleAnim_) * 0.52f));
+        const float fade = 1.0f - rippleAnim_;
+        g.setColour(colours::accentText.withAlpha((fade * std::sqrt(fade)) * 0.52f));
         g.drawEllipse(cx - rr, cy - rr, rr * 2.0f, rr * 2.0f, 1.5f);
     }
 
@@ -879,7 +881,10 @@ void HeroIntensityOrb::paint(juce::Graphics& g)
     g.drawEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 0.85f);
 
     // 9. Crisp giant illuminated numeric readout + engraved INTENSITY label inside the heart!
-    const int pctVal = static_cast<int>(std::llround(animNorm_ * 100.0f));
+    // Show exact slider value immediately while dragging, and smooth animated count on preset morphs.
+    const int pctVal = slider_.isMouseButtonDown()
+                           ? static_cast<int>(std::llround(slider_.getValue()))
+                           : static_cast<int>(std::llround(animNorm_ * 100.0f));
     const juce::String numStr = rendering_
                                     ? juce::String(static_cast<int>(std::llround(renderProg_ * 100.0f)))
                                     : juce::String(pctVal);

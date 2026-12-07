@@ -40,7 +40,8 @@ public:
     void setRenderingState(bool rendering, double progress0To1);
     void setFileDragHover(bool hovering);
     // normalizedPos in [0..1], or < 0 when stopped.
-    void setPlayhead(double normalizedPos, bool isRenderedOutput);
+    // clipDurationSec enables smooth VBlank playhead interpolation between audio buffers.
+    void setPlayhead(double normalizedPos, bool isRenderedOutput, double clipDurationSec = 0.0);
 
     // Advances curve morphing, source reveal bloom, idle drop-zone wave, handle glow & shimmer.
     bool tickAnimation(float dtSec);
@@ -110,6 +111,8 @@ private:
 
     bool fileDragHover_ = false;
     double playheadNorm_ = -1.0;
+    double rawPlayheadNorm_ = -1.0;
+    double playheadClipDurSec_ = 0.0;
     bool playheadIsRendered_ = false;
 
     DragHandle activeHandle_ = DragHandle::None;
