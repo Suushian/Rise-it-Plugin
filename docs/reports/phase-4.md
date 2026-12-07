@@ -10,12 +10,13 @@
   - **Pass 3 / v3 (صیقل مینیمال + انیمیشن `60 Hz`):** کد `82dd4bc` | گزارش `be38008` | CI `#47864040183` (`success` در `6m16s`، آرتیفکت `16080071573`). درخواست کاربر برای **تغییر کامل چیدمان به طراحی خلوت و بی‌شلوغی** («فایل را بیندازی، با چند ناب بازی کنی، یک دکمه بزنی و رایز عالی بگیری»)، رفع ایرادات UI/UX و **استفاده از فونت زیباتر و متمایز**.
   - **Pass 4 / v4 (چیدمان مداری تک‌مسیره `Center-Stage One-Flow` + فونت‌های داخلی):** کد `f02cb29` | گزارش `d78958f` | CI `#47871080316` (`success` در `4m52s`، آرتیفکت `16081873858`). کاربر طراحی، چیدمان و فونت را پسندید و درخواست کرد **بدون حذف یا اضافه کردن هیچ عنصری، انیمیشن‌ها واقعاً `60 Hz`، نرم و روان شوند**.
   - **Pass 5 / v4.1 (همگام‌سازی سخت‌افزاری `VBlank` + روان‌سازی کامل انیمیشن‌ها):** کد `eb2d907` | گزارش `c944fa7` | CI `#47878158302` (`success` در `6m20s`، آرتیفکت `16086069392`). با رضایت کامل کاربر تأیید شد و درخواست افزودن **۱۰۰ پریست آماده استفاده خاص و متفاوت** ثبت گردید.
-  - **Pass 6 / v4.2 (نسخه فعلی — افزودن ۱۰۰ پریست کارخانه‌ای منحصربه‌فرد؛ مجموع ۱۱۲ پریست در ۱۳ دسته‌بندی):**
-    - کد: **`3a8a42f`** (`3a8a42f3309c3708798c56fbdc9083db7da2ad53`) — `4` فایل (`src/dsp/PresetLibrary.{h,cpp}`، `src/ui/PresetBrowserOverlay.cpp`، `tests/test_phase3.cpp`؛ `+620/-24`).
-- **CI نهایی v4.2 (Windows MSVC x64):** Run **[`#47884858264`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47884858264)** (**در اولین اجرا `success`** در `7m43s`، Job `146859067628`).
-- **آرتیفکت VST3:** **`RiseIt-Windows-x64-VST3`** — ID: **`16090260637`** (`4,945,221` بایت ≈ `4.72 MiB`، `/MT`).
-- **دانلود مستقیم آرتیفکت v4.2:** `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47884858264/artifacts/16090260637`
-- **وضعیت کلی:** **`PARTIAL`** *(تمامی بررسی‌های خودکار روی Windows MSVC x64 در اولین اجرا `PASS` شدند: `doctest` **`35/35`** / **`14,705/14,705`** assertion، تست رندر کامل **`112/112`** پریست روی Linux، بنچمارک **`16/16`**، ماتریس **`30/30 PASS`** و **`pluginval v1.0.4` سطح ۵**؛ در انتظار تأیید کاربر پس از تست پریست‌های جدید در FL Studio 26).*
+  - **Pass 6 / v4.2 (افزودن ۱۰۰ پریست کارخانه‌ای منحصربه‌فرد؛ مجموع ۱۱۲ پریست):** کد `3a8a42f` | گزارش `bb38f93` | CI `#47884858264` (`success` در `7m43s`، آرتیفکت `16090260637`).
+  - **Pass 7 / v4.3 (نسخه فعلی — یکپارچه‌سازی کامل Tooltipهای هاور، منوهای پاپ‌آپ/ورودی‌ها و پنجره `Settings` با تم اصلی):**
+    - کد: **`246cfb6`** (`246cfb6b1136e82c21c8b80722bc1af4c2a39694`) — `6` فایل (`src/ui/Theme.h`، `src/ui/HardwareWidgets.cpp`، `src/ui/SettingsOverlay.{h,cpp}`، `src/plugin/PluginEditor.{h,cpp}`؛ `+613/-136`).
+- **CI نهایی v4.3 (Windows MSVC x64):** Run **[`#47889114524`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524)** (**در اولین اجرا `success`** در `6m41s`، Job `146874192393`).
+- **آرتیفکت VST3:** **`RiseIt-Windows-x64-VST3`** — ID: **`16091179614`** (`4,953,176` بایت ≈ `4.72 MiB`، `/MT`).
+- **دانلود مستقیم آرتیفکت v4.3:** `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524/artifacts/16091179614`
+- **وضعیت کلی:** **`PARTIAL`** *(تمامی بررسی‌های خودکار روی Windows MSVC x64 در اولین اجرا `PASS` شدند: `doctest` **`35/35`** / **`14,705/14,705`** assertion، بنچمارک **`16/16`**، ماتریس **`30/30 PASS`** و **`pluginval v1.0.4` سطح ۵**؛ در انتظار تأیید نهایی کاربر در FL Studio 26).*
 
 > **تغییرناپذیری DSP و State:** فرمت `RSIT` v1 (FLAC + JSON `schemaVersion = 2`)، هسته `riseit_dsp`، `PluginProcessor`، تعداد پارامترهای میزبان (`0`) و پالت `PaletteTokens.h` در v4 کاملاً دست‌نخورده باقی ماندند.
 
@@ -119,8 +120,24 @@
 - **Windows MSVC x64 CI (v4.2 — کامیت `3a8a42f`) — Run [`#47884858264`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47884858264) (`success` در `7m43s`، Job `146859067628`):**
   - `Build`: **`PASS`** (`0` خطا/هشدار کد) | `doctest`: **`35/35`** (`14,705/14,705` assertion) | `riseit_bench`: **`16/16 PASS`** (`Peak RSS: 115.4 MB`؛ `Vocal Lift` `360.0 ms`) | `--matrix`: **`30/30 PASS`** (`Peak RSS: 26.7 MB`) | `pluginval v1.0.4` L5: **`SUCCESS`** | آرتیفکت: **`16090260637`** (`4,945,221` بایت ≈ `4.72 MiB`؛ تنها `+23.6 KB` افزایش حجم).
 
+## یکپارچه‌سازی Tooltipها، پاپ‌آپ‌ها و منوی `Settings` در v4.3 (`246cfb6`)
+- **Tooltipهای هاور هم‌تم با شیشه تیره اصلی (`RiseItLookAndFeel::drawTooltip` و `getTooltipBounds`):**
+  - غیرفعال کردن `setOpaque(true)` پیش‌فرض `juce::TooltipWindow` روی Direct2D ویندوز (حذف کامل گوشه‌های سیاه مربعی اطراف کادر گرد).
+  - کارت شیشه‌ای دودی `obsidian-sapphire` (`#141b2e → #090d17`) با سایه چندلایه نرم، هاله ملایم `cyan`، خط نور `specular` بالایی، نوار عمودی `cyan→indigo` در لبه چپ (هماهنگ با `PresetBrowserOverlay` و `PopupMenu`)، تایپوگرافی `Space Grotesk Medium` با چیدمان متوازن چندخطی (`createLayoutWithBalancedLineLengths`) و هایلایت خودکار میانبرها/راهنماهای داخل پرانتز به رنگ `accentText`.
+  - جای‌گذاری هوشمند (جابه‌جایی خودکار به بالا/چپ در لبه‌های پنجره برای جلوگیری از پوشاندن دکمه‌ها) و **انیمیشن fade-in نرم قفل‌شده روی `VBlank`** در `PluginEditor::advanceAnimationFrame`.
+- **یکپارچه‌سازی `PopupMenu` و `TextEditor` در کل پلاگین (`Theme.h`):**
+  - پیاده‌سازی `drawPopupMenuBackground` با گرادیان شیشه‌ای تیره و کادر ظریف (حذف کادر سفید تیز `LookAndFeel_V3` در منوهای راست‌کلیک و دراپ‌داون‌ها).
+  - پیاده‌سازی `fillTextEditorBackground` و `drawTextEditorOutline` با گوشه‌های گرد و هاله فوکوس `cyan` (اعمال خودکار روی مسیر Export در `Settings`، جستجو در مرورگر پریست و ویرایش عددی اسلایدرها).
+- **بازطراحی هماهنگ منوی تنظیمات (`SettingsOverlay.{h,cpp}`):**
+  - استفاده از دقیقاً همان گرادیان شاسی اصلی (`#111728 → #0f121c → #080b13`) با هاله ملایم `cyan` و قوس مداری محو پس‌زمینه.
+  - نوار هدر شیشه‌ای با آیکون چرخ‌دنده داخل کاشی تیره، نشان نسخه `V0.1.0` و دکمه بستن آیکونی `×` با انیمیشن `VBlank` (رفع `gap` آیکون تک در `AnimatedActionButton` داخل `HardwareWidgets.cpp`).
+  - دو کارت شیشه‌ای توکار: **۱)** `EXPORT FOLDER` با نمایشگر `JetBrains Mono` گرد، تگ `24-BIT PCM WAV` و دکمه‌های کپسولی `AnimatedActionButton` (`Browse...`, `Open Folder`, `Use Default`) + بنر هشدار کهربایی یکپارچه در صورت تشخیص OneDrive؛ **۲)** جایگزینی `ComboBox` قدیمی نرخ نمونه‌برداری با **`BacklitSegmentBar`** روان (`Follow DAW | 44.1 kHz | 48 kHz`) در کنار ردیف افقی **`UI SCALE`** (`100% | 125% | 150% | 200%`).
+  - سینی میانبرهای صفحه‌کلید (`P`, `Space`, `Enter`, `A`, `1-5`, `Esc`) کاملاً وسط‌چین با محاسبه دقیق عرض (`measureKeycapBadgeWidth`) و فوتر با نشانگر LED زنده ذخیره خودکار + دکمه اصلی `Done` درخشان `cyan`.
+- **Windows MSVC x64 CI (v4.3 — کامیت `246cfb6`) — Run [`#47889114524`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524) (`success` در `6m41s`، Job `146874192393`):**
+  - `Build`: **`PASS`** (`0` خطا/هشدار کد) | `doctest`: **`35/35`** (`14,705/14,705` assertion) | `riseit_bench`: **`16/16 PASS`** (`Peak RSS: 115.4 MB`؛ `Vocal Lift` `358.5 ms`) | `--matrix`: **`30/30 PASS`** (`Peak RSS: 26.7 MB`) | `pluginval v1.0.4` L5: **`SUCCESS`** | آرتیفکت: **`16091179614`** (`4,953,176` بایت ≈ `4.72 MiB`).
+
 ## چک‌لیست تست دستی کاربر در FL Studio 26 (Windows 11 x64)
-1. **نصب:** دانلود و استخراج آرتیفکت **`16090260637`** و جایگزینی `RiseIt.vst3`.
+1. **نصب:** دانلود و استخراج آرتیفکت **`16091179614`** و جایگزینی `RiseIt.vst3`.
 2. **تایپوگرافی جدید:** بررسی وضوح و زیبایی `Space Grotesk` در عنوان `RISEIT`، نام presetها، دکمه‌ها و overlayها، و هم‌عرض بودن بدون لرزش `JetBrains Mono` هنگام چرخاندن `INTENSITY` و ناب‌ها.
 3. **چیدمان مداری خلوت (`860 × 560`):**
    - انداختن یک فایل صوتی (یا کلیک روی بوم خالی) — ظاهر شدن `Replace` و `×` فقط پس از لود.
