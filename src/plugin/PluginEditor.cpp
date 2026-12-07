@@ -20,7 +20,7 @@ void styleSegment(juce::TextButton& btn, bool active, juce::Colour activeColour 
                   active ? activeColour.withAlpha(0.24f) : ui::colours::surfaceAlt);
     btn.setColour(juce::TextButton::buttonOnColourId, activeColour.withAlpha(0.28f));
     btn.setColour(juce::TextButton::textColourOffId,
-                  active ? activeColour.brighter(0.28f) : ui::colours::textMuted);
+                  active ? activeColour.brighter(0.22f) : ui::colours::textMuted);
     btn.setColour(juce::TextButton::textColourOnId, ui::colours::textPrimary);
     btn.setColour(juce::ComboBox::outlineColourId,
                   active ? activeColour : ui::colours::border);
@@ -41,10 +41,24 @@ void configureMiniSlider(juce::Slider& s,
     s.setRange(minV, maxV, step);
     s.setDoubleClickReturnValue(true, defV);
     s.setTextValueSuffix(suffix);
+    s.setWantsKeyboardFocus(true);
     s.setColour(juce::Slider::textBoxTextColourId, ui::colours::textPrimary);
     s.setColour(juce::Slider::textBoxBackgroundColourId, ui::colours::bg);
     s.setColour(juce::Slider::textBoxOutlineColourId, ui::colours::border);
-    s.setTooltip(tooltip);
+    s.setTooltip(tooltip + " (Double-click or right-click to reset.)");
+}
+
+void setSliderPresetNorm(juce::Slider& s, std::optional<double> value)
+{
+    if (!value.has_value())
+    {
+        s.getProperties().remove(ui::kPresetNormProp);
+        s.repaint();
+        return;
+    }
+    const double prop = s.valueToProportionOfLength(std::clamp(*value, s.getMinimum(), s.getMaximum()));
+    s.getProperties().set(ui::kPresetNormProp, prop);
+    s.repaint();
 }
 
 juce::String formatBytesCompact(std::size_t bytes)
@@ -54,6 +68,16 @@ juce::String formatBytesCompact(std::size_t bytes)
     if (bytes >= 1024U)
         return juce::String(static_cast<double>(bytes) / 1024.0, 0) + " KB";
     return juce::String(static_cast<int>(bytes)) + " B";
+}
+
+juce::String formatDurationClock(double sec)
+{
+    const double clamped = std::max(0.0, sec);
+    const int mins = static_cast<int>(clamped) / 60;
+    const double rem = clamped - static_cast<double>(mins * 60);
+    const juce::String mStr = (mins < 10 ? "0" : "") + juce::String(mins);
+    const juce::String sStr = (rem < 10.0 ? "0" : "") + juce::String(rem, 2);
+    return mStr + ":" + sStr;
 }
 
 int stutterRateToComboId(dsp::StutterRate r) noexcept
@@ -123,18 +147,31 @@ void VectorIconButton::paintButton(juce::Graphics& g,
     const auto area = getLocalBounds().toFloat().reduced(0.75f);
     juce::Colour bg = ui::colours::surfaceAlt;
     if (!isEnabled())
-        bg = ui::colours::surface.withAlpha(0.55f);
+        bg = ui::colours::surface.withAlpha(0.68f);
     else if (shouldDrawButtonAsDown)
-        bg = bg.brighter(0.18f);
+        bg = bg.brighter(0.16f);
     else if (shouldDrawButtonAsHighlighted)
         bg = ui::colours::surfaceHover;
 
     g.setColour(bg);
-    g.fillRoundedRectangle(area, 6.0f);
+    g.fillRoundedRectangle(area, 5.5f);
+    if (isEnabled() && !shouldDrawButtonAsDown)
+    {
+        g.setColour(juce::Colours::white.withAlpha(0.04f));
+        g.drawHorizontalLine(static_cast<int>(area.getY() + 1.0f),
+                             area.getX() + 4.0f, area.getRight() - 4.0f);
+    }
+
     g.setColour(shouldDrawButtonAsHighlighted && isEnabled()
                     ? ui::colours::borderLight
                     : ui::colours::border);
-    g.drawRoundedRectangle(area, 6.0f, 1.0f);
+    g.drawRoundedRectangle(area, 5.5f, 1.0f);
+
+    if (hasKeyboardFocus(true))
+    {
+        g.setColour(ui::colours::accent.withAlpha(0.85f));
+        g.drawRoundedRectangle(area.expanded(0.6f), 6.2f, 1.25f);
+    }
 
     if (drawFn_)
     {
@@ -147,6 +184,57 @@ void VectorIconButton::paintButton(juce::Graphics& g,
 }
 
 // ==============================================================================
+// ChevronToggleButton
+// ==============================================================================
+ChevronToggleButton::ChevronToggleButton(const juce::String& label)
+    : juce::Button(label), label_(label)
+{
+    setWantsKeyboardFocus(true);
+}
+
+void ChevronToggleButton::setExpanded(bool expanded)
+{
+    if (expanded_ == expanded)
+        return;
+    expanded_ = expanded;
+    repaint();
+}
+
+void ChevronToggleButton::paintButton(juce::Graphics& g,
+                                      bool shouldDrawButtonAsHighlighted,
+                                      bool shouldDrawButtonAsDown)
+{
+    const auto area = getLocalBounds().toFloat().reduced(0.75f);
+    juce::Colour bg = expanded_ ? ui::colours::accent.withAlpha(0.18f) : ui::colours::surfaceAlt;
+    if (shouldDrawButtonAsDown)
+        bg = bg.brighter(0.16f);
+    else if (shouldDrawButtonAsHighlighted)
+        bg = bg.brighter(0.08f);
+
+    g.setColour(bg);
+    g.fillRoundedRectangle(area, 5.5f);
+    g.setColour(expanded_ ? ui::colours::accent
+                          : (shouldDrawButtonAsHighlighted ? ui::colours::borderLight : ui::colours::border));
+    g.drawRoundedRectangle(area, 5.5f, expanded_ ? 1.25f : 1.0f);
+
+    if (hasKeyboardFocus(true))
+    {
+        g.setColour(ui::colours::accent.withAlpha(0.85f));
+        g.drawRoundedRectangle(area.expanded(0.6f), 6.2f, 1.25f);
+    }
+
+    auto inner = getLocalBounds().reduced(9, 0);
+    const auto chevRect = inner.removeFromRight(14).toFloat();
+    const auto fg = expanded_ ? ui::colours::accentText
+                              : (shouldDrawButtonAsHighlighted ? ui::colours::textPrimary : ui::colours::textMuted);
+    ui::drawChevronIcon(g, chevRect, expanded_, fg);
+
+    g.setColour(fg);
+    g.setFont(ui::makeFont(10.9f, true));
+    g.drawText(label_, inner, juce::Justification::centredLeft, false);
+}
+
+// ==============================================================================
 // MacroKnob
 // ==============================================================================
 MacroKnob::MacroKnob(const juce::String& labelText,
@@ -155,16 +243,20 @@ MacroKnob::MacroKnob(const juce::String& labelText,
                      double step,
                      double defaultVal,
                      FormatFn formatter,
-                     const juce::String& tooltipText)
+                     const juce::String& tooltipText,
+                     PresetValueFn presetValueGetter)
     : labelText_(labelText),
-      formatter_(std::move(formatter))
+      formatter_(std::move(formatter)),
+      contextMenu_(slider_, labelText, defaultVal, formatter_, std::move(presetValueGetter))
 {
     slider_.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     slider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     slider_.setRange(minVal, maxVal, step);
     slider_.setValue(defaultVal, juce::dontSendNotification);
     slider_.setDoubleClickReturnValue(true, defaultVal);
-    slider_.setTooltip(tooltipText + " (Double-click to reset.)");
+    slider_.setVelocityBasedMode(false);
+    slider_.setMouseDragSensitivity(145);
+    slider_.setTooltip(tooltipText + " (Double-click or right-click to reset; Shift for fine adjust.)");
     slider_.setWantsKeyboardFocus(true);
     slider_.onValueChange = [this]
     {
@@ -175,9 +267,10 @@ MacroKnob::MacroKnob(const juce::String& labelText,
     };
     addAndMakeVisible(slider_);
 
-    valueLabel_.setFont(ui::makeFont(11.2f, true));
+    valueLabel_.setFont(ui::makeFont(11.1f, true));
     valueLabel_.setColour(juce::Label::textColourId, ui::colours::textPrimary);
     valueLabel_.setJustificationType(juce::Justification::centred);
+    valueLabel_.setInterceptsMouseClicks(false, false);
     valueLabel_.setText(formatter_ ? formatter_(defaultVal) : juce::String(defaultVal, 1),
                         juce::dontSendNotification);
     addAndMakeVisible(valueLabel_);
@@ -198,20 +291,31 @@ void MacroKnob::setKnobEnabled(bool enabled)
     repaint();
 }
 
+void MacroKnob::setPresetReferenceValue(std::optional<double> presetValue)
+{
+    setSliderPresetNorm(slider_, presetValue);
+}
+
 void MacroKnob::resized()
 {
     auto r = getLocalBounds();
-    r.removeFromTop(18); // title painted at top
-    valueLabel_.setBounds(r.removeFromBottom(18));
+    r.removeFromTop(18); // uppercase tracked title
+    valueLabel_.setBounds(r.removeFromBottom(19));
     slider_.setBounds(r.reduced(2, 0));
 }
 
 void MacroKnob::paint(juce::Graphics& g)
 {
     auto top = getLocalBounds().removeFromTop(18);
-    g.setColour(slider_.isEnabled() ? ui::colours::textMuted : ui::colours::textDim);
-    g.setFont(ui::makeFont(10.8f, true));
+    g.setColour(slider_.isEnabled() ? ui::colours::textLabel : ui::colours::textDim);
+    g.setFont(ui::makeTrackedLabelFont(9.9f));
     g.drawText(labelText_, top, juce::Justification::centred, false);
+
+    // Subtle pill backdrop behind numeric readout for crisp legibility
+    const auto pill = valueLabel_.getBounds().toFloat().withSizeKeepingCentre(
+        juce::jmin(64.0f, static_cast<float>(getWidth() - 10)), 17.0f);
+    g.setColour(ui::colours::bg.withAlpha(0.55f));
+    g.fillRoundedRectangle(pill, 4.0f);
 }
 
 // ==============================================================================
@@ -226,9 +330,11 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                  { ui::drawFolderIcon(g, r, c); })
 {
     setLookAndFeel(&lookAndFeel_);
+    setWantsKeyboardFocus(true);
 
-    // Header: Preset dropdown + BPM numeric slider + Sync toggle + Settings button
-    presetBox_.setTooltip("Load a factory or user preset, or save/load preset JSON files.");
+    // Header: Preset dropdown + BPM numeric pill + Sync toggle + Settings gear
+    presetBox_.setTooltip("Load a factory or user preset, or save/load preset JSON files (Ctrl+S to save).");
+    presetBox_.setWantsKeyboardFocus(true);
     presetBox_.onChange = [this] { handlePresetSelection(); };
     addAndMakeVisible(presetBox_);
     rebuildPresetMenu();
@@ -239,18 +345,21 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     bpmSlider_.setDoubleClickReturnValue(true, kDefaultBpm);
     bpmSlider_.setNumDecimalPlacesToDisplay(1);
     bpmSlider_.setTextValueSuffix(" BPM");
+    bpmSlider_.setWantsKeyboardFocus(true);
     bpmSlider_.setColour(juce::Slider::trackColourId, ui::colours::surfaceAlt);
     bpmSlider_.setColour(juce::Slider::textBoxTextColourId, ui::colours::textPrimary);
-    bpmSlider_.setColour(juce::Slider::textBoxOutlineColourId, ui::colours::border);
-    bpmSlider_.setTooltip("Manual tempo used when Sync is off or host tempo is unavailable.");
+    bpmSlider_.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    bpmSlider_.setTooltip("Manual tempo used when Sync is off or host tempo is unavailable. Drag or double-click to edit.");
     bpmSlider_.onValueChange = [this] { processor_.setManualBpm(bpmSlider_.getValue()); };
     addAndMakeVisible(bpmSlider_);
+    attachContextMenu(bpmSlider_, "BPM", kDefaultBpm,
+                      [](double v) { return juce::String(v, 1) + " BPM"; });
 
-    bpmSyncBtn_.setTooltip("Sync riser duration automatically to FL Studio host BPM.");
+    bpmSyncBtn_.setTooltip("Sync riser duration automatically to FL Studio 26 host BPM.");
     bpmSyncBtn_.onClick = [this] { processor_.setSyncToHostBpm(!snapshot_.syncToHostBpm); };
     addAndMakeVisible(bpmSyncBtn_);
 
-    settingsBtn_.setTooltip("Global settings (persistent Export folder and sample rate).");
+    settingsBtn_.setTooltip("Global settings: Export folder, sample rate, and UI scale (100%-200%).");
     settingsBtn_.onClick = [this]
     {
         const auto snap = processor_.getUiSnapshot();
@@ -259,22 +368,32 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                                           RiseItAudioProcessor::getDefaultSettingsPath());
         settingsOverlay_.setVisible(true);
         settingsOverlay_.toFront(true);
+        settingsOverlay_.grabKeyboardFocus();
     };
     addAndMakeVisible(settingsBtn_);
 
     // Waveform & overlay file buttons
     waveformView_.onBrowseRequested = [this] { openBrowseDialog(); };
+    waveformView_.onClearRequested = [this] { processor_.clearSource(); };
+    waveformView_.onPreviewSourceRequested = [this]
+    {
+        if (snapshot_.hasSource && snapshot_.state != WorkflowState::Rendering)
+        {
+            processor_.togglePreview(/*forceRawSource=*/true);
+            updateActionBar();
+        }
+    };
     waveformView_.onRegionChanged = [this](double startSec, double endSec)
     {
         processor_.setRegion(startSec, endSec);
     };
     addAndMakeVisible(waveformView_);
 
-    browseBtn_.setTooltip("Browse for a WAV, AIFF, FLAC, or MP3 sample (max 60 s / 50 MB).");
+    browseBtn_.setTooltip("Browse for a WAV, AIFF, FLAC, or MP3 sample (Ctrl+O). Max 60 s / 50 MB.");
     browseBtn_.onClick = [this] { openBrowseDialog(); };
     addAndMakeVisible(browseBtn_);
 
-    clearBtn_.setTooltip("Remove the loaded sample.");
+    clearBtn_.setTooltip("Remove the currently loaded sample.");
     clearBtn_.onClick = [this] { processor_.clearSource(); };
     addAndMakeVisible(clearBtn_);
 
@@ -344,6 +463,13 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
             "Tail length changed. Re-render required.");
     };
     addAndMakeVisible(tailSlider_);
+    attachContextMenu(tailSlider_, "Ring Tail", 1.5,
+                      [](double v) { return juce::String(v, 1) + " s"; },
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->tailSec;
+                          return std::nullopt;
+                      });
 
     // Structure bar: 4) Noise (Off / On)
     noiseToggleBtn_.setTooltip("Toggle deterministic filtered noise wash (type & level in Advanced).");
@@ -361,7 +487,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     intensitySlider_.setRange(0.0, 100.0, 1.0);
     intensitySlider_.setValue(80.0, juce::dontSendNotification);
     intensitySlider_.setDoubleClickReturnValue(true, 80.0);
-    intensitySlider_.setTooltip("Scales the overall sweep depth of all riser lanes simultaneously. (Double-click to reset.)");
+    intensitySlider_.setWantsKeyboardFocus(true);
+    intensitySlider_.setTooltip("Scales the overall sweep depth of all riser lanes simultaneously. (Double-click or right-click to reset.)");
     intensitySlider_.onValueChange = [this]
     {
         const double pct = intensitySlider_.getValue();
@@ -370,9 +497,16 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([pct](dsp::RenderParams& p) { p.intensity = pct * 0.01; });
     };
     addAndMakeVisible(intensitySlider_);
+    attachContextMenu(intensitySlider_, "Intensity", 80.0,
+                      [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->intensity * 100.0;
+                          return std::nullopt;
+                      });
 
-    intensityValLabel_.setFont(ui::makeFont(12.5f, true));
-    intensityValLabel_.setColour(juce::Label::textColourId, ui::colours::accent.brighter(0.2f));
+    intensityValLabel_.setFont(ui::makeFont(12.4f, true));
+    intensityValLabel_.setColour(juce::Label::textColourId, ui::colours::accentText);
     intensityValLabel_.setJustificationType(juce::Justification::centredRight);
     intensityValLabel_.setText("80%", juce::dontSendNotification);
     addAndMakeVisible(intensityValLabel_);
@@ -385,7 +519,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
             const juce::String sign = (v > 0.05) ? "+" : "";
             return sign + juce::String(v, std::abs(v - std::round(v)) < 0.05 ? 0 : 1) + " st";
         },
-        "Target pitch offset at the drop (-24 to +24 semitones).");
+        "Target pitch offset at the drop (-24 to +24 semitones).",
+        [this]() -> std::optional<double>
+        {
+            if (auto pp = getActiveFactoryPresetParams()) return pp->pitchEndSemitones;
+            return std::nullopt;
+        });
     pitchKnob_->onValueChanged = [this](double v)
     {
         processor_.mutateParams([v](dsp::RenderParams& p) { p.pitchEndSemitones = v; });
@@ -399,7 +538,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
             if (v <= 1.0) return juce::String("Off");
             return juce::String(static_cast<int>(std::llround(v))) + "%";
         },
-        "Quantized stepped grid acceleration (1/4 up to max rate in Advanced).");
+        "Quantized stepped grid acceleration (1/4 up to max rate in Advanced).",
+        [this]() -> std::optional<double>
+        {
+            if (auto pp = getActiveFactoryPresetParams()) return pp->stutterAmount * 100.0;
+            return std::nullopt;
+        });
     stutterKnob_->onValueChanged = [this](double v)
     {
         processor_.mutateParams([v](dsp::RenderParams& p) { p.stutterAmount = v * 0.01; });
@@ -409,7 +553,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     filterKnob_ = std::make_unique<MacroKnob>(
         "FILTER", 0.0, 100.0, 1.0, 56.0,
         [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
-        "Series HP + LP ZDF filter sweep depth (frequencies & resonance in Advanced).");
+        "Series HP + LP ZDF filter sweep depth (frequencies & resonance in Advanced).",
+        [this]() -> std::optional<double>
+        {
+            if (auto pp = getActiveFactoryPresetParams()) return pp->filterAmount * 100.0;
+            return std::nullopt;
+        });
     filterKnob_->onValueChanged = [this](double v)
     {
         processor_.mutateParams([v](dsp::RenderParams& p) { p.filterAmount = v * 0.01; });
@@ -423,7 +572,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
             if (v <= 0.5) return juce::String("Off");
             return juce::String(static_cast<int>(std::llround(v))) + "%";
         },
-        "Increasing Hadamard FDN Reverb + tempo-synced ping-pong Delay send.");
+        "Increasing Hadamard FDN Reverb + tempo-synced ping-pong Delay send.",
+        [this]() -> std::optional<double>
+        {
+            if (auto pp = getActiveFactoryPresetParams()) return pp->spaceAmount * 100.0;
+            return std::nullopt;
+        });
     spaceKnob_->onValueChanged = [this](double v)
     {
         processor_.mutateParams([v](dsp::RenderParams& p) { p.spaceAmount = v * 0.01; });
@@ -437,7 +591,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
             if (v <= 0.5) return juce::String("Neutral");
             return juce::String(static_cast<int>(std::llround(v))) + "%";
         },
-        "Mid/Side stereo width bloom with 120 Hz low-end mono safety.");
+        "Mid/Side stereo width bloom with 120 Hz low-end mono safety.",
+        [this]() -> std::optional<double>
+        {
+            if (auto pp = getActiveFactoryPresetParams()) return pp->widthAmount * 100.0;
+            return std::nullopt;
+        });
     widthKnob_->onValueChanged = [this](double v)
     {
         processor_.mutateParams([v](dsp::RenderParams& p) { p.widthAmount = v * 0.01; });
@@ -447,7 +606,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     levelKnob_ = std::make_unique<MacroKnob>(
         "LEVEL", 0.0, 200.0, 1.0, 96.0,
         [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
-        "Pre-limiter gain into the downward-only -1.0 dBTP safety ceiling.");
+        "Pre-limiter gain into the downward-only -1.0 dBTP safety ceiling.",
+        [this]() -> std::optional<double>
+        {
+            if (auto pp = getActiveFactoryPresetParams()) return pp->level * 100.0;
+            return std::nullopt;
+        });
     levelKnob_->onValueChanged = [this](double v)
     {
         processor_.mutateParams([v](dsp::RenderParams& p) { p.level = v * 0.01; });
@@ -455,16 +619,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addAndMakeVisible(*levelKnob_);
 
     // Info strip: Advanced toggle + Batch count (1x / 3x / 5x)
-    advancedToggleBtn_.setTooltip("Show or hide curve, filter, stutter, noise, space, and mono-safety controls.");
-    advancedToggleBtn_.onClick = [this]
-    {
-        advancedOpen_ = !advancedOpen_;
-        advancedToggleBtn_.setButtonText(advancedOpen_ ? "Advanced [-]" : "Advanced [+]");
-        const int targetH = advancedOpen_ ? kExpandedHeight : kCollapsedHeight;
-        setSize(getWidth(), targetH);
-        resized();
-        repaint();
-    };
+    advancedToggleBtn_.setTooltip("Show or hide curve, filter, stutter, noise, space, and mono-safety controls (shortcut: A).");
+    advancedToggleBtn_.onClick = [this] { toggleAdvancedDrawer(); };
     addAndMakeVisible(advancedToggleBtn_);
 
     for (std::size_t i = 0; i < kAllowedBatchCounts.size(); ++i)
@@ -472,7 +628,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         const int cVal = kAllowedBatchCounts[i];
         auto& btn = batchButtons_[i];
         btn.setButtonText(juce::String(cVal) + "x");
-        btn.setTooltip(cVal == 1 ? "Render a single WAV file."
+        btn.setTooltip(cVal == 1 ? "Render a single 24-bit WAV file."
                                  : "Render " + juce::String(cVal) + " deterministic variations in one batch.");
         btn.onClick = [this, cVal]
         {
@@ -489,6 +645,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     curveBox_.addItem("Linear", 2);
     curveBox_.addItem("S-Curve", 3);
     curveBox_.setSelectedId(1, juce::dontSendNotification);
+    curveBox_.setWantsKeyboardFocus(true);
     curveBox_.setTooltip("Automation shape for Pitch, Filter, Space, Width, Noise, and Amp sweeps.");
     curveBox_.onChange = [this]
     {
@@ -500,13 +657,20 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addChildComponent(curveBox_);
 
-    configureMiniSlider(bendSlider_, -1.0, 1.0, 0.02, 0.0, "", "Automation curve bend (-1 to +1).", 42);
+    configureMiniSlider(bendSlider_, -1.0, 1.0, 0.02, 0.0, "", "Automation curve bend (-1 earlier to +1 later).", 42);
     bendSlider_.onValueChange = [this]
     {
         const double v = bendSlider_.getValue();
         processor_.mutateParams([v](dsp::RenderParams& p) { p.curveBend = v; });
     };
     addChildComponent(bendSlider_);
+    attachContextMenu(bendSlider_, "Curve Bend", 0.0,
+                      [](double v) { return juce::String(v, 2); },
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->curveBend;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(pitchStartSlider_, -24.0, 24.0, 0.5, 0.0, " st", "Starting pitch offset in semitones.", 46);
     pitchStartSlider_.onValueChange = [this]
@@ -515,6 +679,13 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.pitchStartSemitones = v; });
     };
     addChildComponent(pitchStartSlider_);
+    attachContextMenu(pitchStartSlider_, "Pitch Start", 0.0,
+                      [](double v) { return juce::String(v, 1) + " st"; },
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->pitchStartSemitones;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(resonanceSlider_, 0.0, 88.0, 1.0, 18.0, "%", "Gain-compensated filter resonance (max 88%).", 40);
     resonanceSlider_.setNumDecimalPlacesToDisplay(0);
@@ -524,6 +695,13 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.resonance = v * 0.01; });
     };
     addChildComponent(resonanceSlider_);
+    attachContextMenu(resonanceSlider_, "Resonance", 18.0,
+                      [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; },
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->resonance * 100.0;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(seedSlider_, 1.0, 999.0, 1.0, 1.0, "", "Deterministic PRNG seed for noise and batch variations.", 38);
     seedSlider_.setNumDecimalPlacesToDisplay(0);
@@ -536,13 +714,15 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
             /*markPresetModified=*/false);
     };
     addChildComponent(seedSlider_);
+    attachContextMenu(seedSlider_, "Batch / Noise Seed", 1.0,
+                      [](double v) { return juce::String(static_cast<int>(std::llround(v))); });
 
     seedRandBtn_.setTooltip("Pick a new deterministic seed (1-999).");
     seedRandBtn_.onClick = [this]
     {
         const auto now = static_cast<std::uint64_t>(
             std::chrono::steady_clock::now().time_since_epoch().count());
-        SplitMix64 rng(now ^ 0x9e3779b97f4a7c15ULL);
+        SplitMix64 rng(now ^ static_cast<std::uint64_t>(0x9e3779b97f4a7c15ULL));
         const auto nextSeed = static_cast<std::uint32_t>((rng.nextU64() % 999ULL) + 1ULL);
         processor_.mutateParams(
             [nextSeed](dsp::RenderParams& p) { p.seed = nextSeed; },
@@ -552,6 +732,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addChildComponent(seedRandBtn_);
 
     // ---- Advanced Drawer Row 2: HP Start/End, LP Start/End, Stutter Rate, Stutter Src ----
+    const auto hzFmt = [](double v) { return juce::String(static_cast<int>(std::llround(v))) + " Hz"; };
+
     configureMiniSlider(hpStartSlider_, 20.0, 2000.0, 1.0, 85.0, " Hz", "High-pass start frequency.", 50);
     hpStartSlider_.setSkewFactorFromMidPoint(200.0);
     hpStartSlider_.onValueChange = [this]
@@ -560,6 +742,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.hpStartHz = v; });
     };
     addChildComponent(hpStartSlider_);
+    attachContextMenu(hpStartSlider_, "HP Start", 85.0, hzFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->hpStartHz;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(hpEndSlider_, 20.0, 2000.0, 1.0, 760.0, " Hz", "High-pass end frequency.", 50);
     hpEndSlider_.setSkewFactorFromMidPoint(300.0);
@@ -569,6 +757,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.hpEndHz = v; });
     };
     addChildComponent(hpEndSlider_);
+    attachContextMenu(hpEndSlider_, "HP End", 760.0, hzFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->hpEndHz;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(lpStartSlider_, 200.0, 20000.0, 10.0, 1800.0, " Hz", "Low-pass start frequency.", 54);
     lpStartSlider_.setSkewFactorFromMidPoint(2000.0);
@@ -578,6 +772,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.lpStartHz = v; });
     };
     addChildComponent(lpStartSlider_);
+    attachContextMenu(lpStartSlider_, "LP Start", 1800.0, hzFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->lpStartHz;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(lpEndSlider_, 200.0, 20000.0, 10.0, 19000.0, " Hz", "Low-pass end frequency.", 54);
     lpEndSlider_.setSkewFactorFromMidPoint(4000.0);
@@ -587,6 +787,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.lpEndHz = v; });
     };
     addChildComponent(lpEndSlider_);
+    attachContextMenu(lpEndSlider_, "LP End", 19000.0, hzFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->lpEndHz;
+                          return std::nullopt;
+                      });
 
     stutterRateBox_.addItem("1/4", 1);
     stutterRateBox_.addItem("1/8", 2);
@@ -594,6 +800,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     stutterRateBox_.addItem("1/32", 4);
     stutterRateBox_.addItem("1/64", 5);
     stutterRateBox_.setSelectedId(5, juce::dontSendNotification);
+    stutterRateBox_.setWantsKeyboardFocus(true);
     stutterRateBox_.setTooltip("Maximum quantized stutter division reached before the drop.");
     stutterRateBox_.onChange = [this]
     {
@@ -602,7 +809,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addChildComponent(stutterRateBox_);
 
-    stutterSrcBtn_.setTooltip("Toggle Stutter slice source: Moving playhead vs Frozen transient slice.");
+    stutterSrcBtn_.setTooltip("Toggle Stutter slice source: Moving playhead (with transient guard) vs Frozen slice.");
     stutterSrcBtn_.onClick = [this]
     {
         processor_.mutateParams([](dsp::RenderParams& p)
@@ -615,6 +822,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addChildComponent(stutterSrcBtn_);
 
     // ---- Advanced Drawer Row 3: Noise Type/Amt, Space Bal, Decay, Delay Div/FB, Mono <120Hz ----
+    const auto pctFmt = [](double v) { return juce::String(static_cast<int>(std::llround(v))) + "%"; };
+
     noiseTypeBtn_.setTooltip("Switch noise generator between White and Paul-Kellet Pink noise.");
     noiseTypeBtn_.onClick = [this]
     {
@@ -635,6 +844,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.noiseAmount = v * 0.01; });
     };
     addChildComponent(noiseAmtSlider_);
+    attachContextMenu(noiseAmtSlider_, "Noise Amount", 20.0, pctFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->noiseAmount * 100.0;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(spaceBalSlider_, 0.0, 100.0, 1.0, 45.0, "%", "Space mix balance: 0% Reverb only, 100% Delay only.", 38);
     spaceBalSlider_.setNumDecimalPlacesToDisplay(0);
@@ -644,6 +859,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.spaceMixBalance = v * 0.01; });
     };
     addChildComponent(spaceBalSlider_);
+    attachContextMenu(spaceBalSlider_, "Reverb / Delay Balance", 45.0, pctFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->spaceMixBalance * 100.0;
+                          return std::nullopt;
+                      });
 
     configureMiniSlider(reverbDecaySlider_, 10.0, 100.0, 1.0, 65.0, "%", "FDN Reverb decay (RT60 ~1.2 s to 5.2 s).", 38);
     reverbDecaySlider_.setNumDecimalPlacesToDisplay(0);
@@ -653,11 +874,18 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.reverbDecay = v * 0.01; });
     };
     addChildComponent(reverbDecaySlider_);
+    attachContextMenu(reverbDecaySlider_, "Reverb Decay", 65.0, pctFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->reverbDecay * 100.0;
+                          return std::nullopt;
+                      });
 
     delayDivBox_.addItem("1/8d", 1);
     delayDivBox_.addItem("1/4", 2);
     delayDivBox_.addItem("1/8", 3);
     delayDivBox_.setSelectedId(1, juce::dontSendNotification);
+    delayDivBox_.setWantsKeyboardFocus(true);
     delayDivBox_.setTooltip("Tempo-synced delay note division.");
     delayDivBox_.onChange = [this]
     {
@@ -674,8 +902,14 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         processor_.mutateParams([v](dsp::RenderParams& p) { p.delayFeedback = v * 0.01; });
     };
     addChildComponent(delayFbSlider_);
+    attachContextMenu(delayFbSlider_, "Delay Feedback", 42.0, pctFmt,
+                      [this]() -> std::optional<double>
+                      {
+                          if (auto pp = getActiveFactoryPresetParams()) return pp->delayFeedback * 100.0;
+                          return std::nullopt;
+                      });
 
-    monoSafetyBtn_.setTooltip("24 dB/oct Side channel high-pass at 120 Hz for clean low-end mono compatibility.");
+    monoSafetyBtn_.setTooltip("24 dB/oct Side HPF at 120 Hz + adaptive mono-compatibility guard.");
     monoSafetyBtn_.onClick = [this]
     {
         processor_.mutateParams([](dsp::RenderParams& p) { p.lowEndMonoSafety = !p.lowEndMonoSafety; });
@@ -688,12 +922,13 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         const int idx = static_cast<int>(i);
         auto& btn = varSelectBtns_[i];
         btn.setButtonText("#" + juce::String(idx + 1));
-        btn.setTooltip("Select batch variation #" + juce::String(idx + 1) + " for preview or single drag.");
+        btn.setTooltip("Select batch variation #" + juce::String(idx + 1)
+                       + " for preview or single drag (shortcut: key " + juce::String(idx + 1) + ").");
         btn.onClick = [this, idx] { processor_.setSelectedVariation(idx); };
         addChildComponent(btn);
     }
 
-    varSingleDragBtn_.setTooltip("Drag only the selected batch variation WAV to the Playlist.");
+    varSingleDragBtn_.setTooltip("Drag only the selected batch variation WAV to the Playlist (right-click to reveal/copy path).");
     varSingleDragBtn_.onDragStarted = [this]
     {
         isDraggingOut_ = true;
@@ -704,10 +939,11 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         isDraggingOut_ = false;
         repaint(statusRect_);
     };
+    varSingleDragBtn_.onRevealRequested = [this] { revealExportsInExplorer(); };
     addChildComponent(varSingleDragBtn_);
 
     // Workflow Action Bar
-    previewBtn_.setTooltip("Audition raw trimmed region (Loaded/Stale) or rendered riser (Ready). Shift+Click for raw source.");
+    previewBtn_.setTooltip("Audition raw trimmed region (Loaded/Stale) or rendered riser (Ready). Space to toggle; Shift for raw source.");
     previewBtn_.onClick = [this]
     {
         const bool shiftHeld = juce::ModifierKeys::getCurrentModifiers().isShiftDown();
@@ -716,7 +952,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addAndMakeVisible(previewBtn_);
 
-    previewSrcToggleBtn_.setTooltip("Toggle auditioning the raw source region while in Ready state.");
+    previewSrcToggleBtn_.setTooltip("Switch Preview between rendered riser and raw source region while Ready.");
     previewSrcToggleBtn_.onClick = [this]
     {
         previewSourceOverride_ = !previewSourceOverride_;
@@ -725,7 +961,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addAndMakeVisible(previewSrcToggleBtn_);
 
-    renderBtn_.setTooltip("Render offline to a persistent 24-bit WAV file (never overwrites existing vNN files).");
+    renderBtn_.setTooltip("Render offline to a persistent 24-bit WAV (shortcut: Enter; never overwrites vNN files).");
     renderBtn_.onClick = [this]
     {
         if (snapshot_.state == WorkflowState::Rendering)
@@ -735,7 +971,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addAndMakeVisible(renderBtn_);
 
-    dragOutBtn_.setTooltip("Drag rendered 24-bit WAV file(s) straight onto the FL Studio 26 Playlist.");
+    dragOutBtn_.setTooltip("Drag rendered 24-bit WAV file(s) straight onto the FL Studio 26 Playlist. Right-click to reveal or copy path.");
     dragOutBtn_.onDragStarted = [this]
     {
         isDraggingOut_ = true;
@@ -746,11 +982,23 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         isDraggingOut_ = false;
         repaint(statusRect_);
     };
+    dragOutBtn_.onRevealRequested = [this] { revealExportsInExplorer(); };
     addAndMakeVisible(dragOutBtn_);
 
     revealBtn_.setTooltip("Reveal exported WAV file (or Export folder) in Windows Explorer.");
     revealBtn_.onClick = [this] { revealExportsInExplorer(); };
     addAndMakeVisible(revealBtn_);
+
+    // Inline error recovery button inside status bar (visible ONLY in WorkflowState::Error)
+    errorActionBtn_.setTooltip("Recover from the error by retrying render or picking another sample.");
+    errorActionBtn_.onClick = [this]
+    {
+        if (snapshot_.hasSource)
+            processor_.startRender();
+        else
+            openBrowseDialog();
+    };
+    addChildComponent(errorActionBtn_);
 
     // Non-modal Settings overlay
     settingsOverlay_.onApply = [this](const GlobalSettings& updated)
@@ -758,6 +1006,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         std::string err;
         processor_.updateGlobalSettings(updated, err);
         const auto snap = processor_.getUiSnapshot();
+        applyUserScalePercent(snap.settings.uiScalePercent);
         settingsOverlay_.syncFromSettings(snap.settings,
                                           snap.resolvedExportDir,
                                           RiseItAudioProcessor::getDefaultSettingsPath());
@@ -771,19 +1020,27 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                                           RiseItAudioProcessor::getDefaultSettingsPath());
     };
     settingsOverlay_.onOpenExportDir = [this] { revealExportsInExplorer(); };
-    settingsOverlay_.onClose = [this] { settingsOverlay_.setVisible(false); };
+    settingsOverlay_.onClose = [this]
+    {
+        settingsOverlay_.setVisible(false);
+        grabKeyboardFocus();
+    };
     addChildComponent(settingsOverlay_);
 
     // TooltipWindow MUST be created after all child controls.
-    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 420);
+    tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 380);
 
     // Sync snapshot before sizing.
     syncUiFromProcessor(/*force=*/true);
 
-    // Call setSize() ONLY AFTER all child components are allocated (Phase 0 guard).
-    setResizeLimits(760, 500, 1360, 940);
+    // Call setSize() ONLY AFTER all child components are allocated (Phase 0 guard 9549d47).
+    setResizeLimits(kMinWidth, kMinCollapsedHeight, 1440, 980);
     setResizable(true, true);
-    setSize(820, kCollapsedHeight);
+    setSize(kDefaultWidth, kCollapsedHeight);
+
+    // Apply saved manual DPI multiplier if user previously selected 125/150/200%.
+    if (snapshot_.settings.uiScalePercent != 100)
+        applyUserScalePercent(snapshot_.settings.uiScalePercent);
 
     startTimerHz(20);
 }
@@ -792,6 +1049,188 @@ RiseItAudioProcessorEditor::~RiseItAudioProcessorEditor()
 {
     stopTimer();
     setLookAndFeel(nullptr);
+}
+
+void RiseItAudioProcessorEditor::setScaleFactor(float newScale)
+{
+    if (applyingScale_)
+    {
+        AudioProcessorEditor::setScaleFactor(newScale);
+        return;
+    }
+
+    hostScale_ = std::clamp(newScale, 0.5f, 4.0f);
+    applyingScale_ = true;
+    AudioProcessorEditor::setScaleFactor(std::clamp(hostScale_ * userScale_, 0.5f, 4.0f));
+    applyingScale_ = false;
+}
+
+void RiseItAudioProcessorEditor::applyUserScalePercent(int scalePercent)
+{
+    const int safePct = (scalePercent == 125 || scalePercent == 150 || scalePercent == 200)
+                            ? scalePercent
+                            : 100;
+    const float nextUserScale = static_cast<float>(safePct) * 0.01f;
+    if (std::abs(nextUserScale - userScale_) < 1e-4f)
+        return;
+
+    userScale_ = nextUserScale;
+    applyingScale_ = true;
+    AudioProcessorEditor::setScaleFactor(std::clamp(hostScale_ * userScale_, 0.5f, 4.0f));
+    applyingScale_ = false;
+}
+
+bool RiseItAudioProcessorEditor::isTextInputFocused()
+{
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    return dynamic_cast<juce::TextEditor*>(focused) != nullptr;
+}
+
+bool RiseItAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey)
+    {
+        if (settingsOverlay_.isVisible())
+        {
+            settingsOverlay_.setVisible(false);
+            return true;
+        }
+        if (snapshot_.state == WorkflowState::Rendering)
+        {
+            processor_.cancelRender();
+            return true;
+        }
+        if (processor_.isPreviewPlaying())
+        {
+            processor_.stopPreview();
+            updateActionBar();
+            return true;
+        }
+        return false;
+    }
+
+    if (settingsOverlay_.isVisible() || isTextInputFocused())
+        return false;
+
+    const auto mods = key.getModifiers();
+    const int code = key.getKeyCode();
+
+    if (mods.isCommandDown() && (code == 'O' || code == 'o'))
+    {
+        openBrowseDialog();
+        return true;
+    }
+    if (mods.isCommandDown() && (code == 'S' || code == 's'))
+    {
+        openSavePresetDialog();
+        return true;
+    }
+
+    if (key == juce::KeyPress::spaceKey || (code == juce::KeyPress::spaceKey && mods.isShiftDown()))
+    {
+        if (snapshot_.hasSource && snapshot_.state != WorkflowState::Rendering)
+        {
+            processor_.togglePreview(previewSourceOverride_ || mods.isShiftDown());
+            updateActionBar();
+            return true;
+        }
+        return false;
+    }
+
+    if (code == juce::KeyPress::returnKey && !mods.isAltDown())
+    {
+        if (snapshot_.hasSource && snapshot_.state != WorkflowState::Rendering)
+        {
+            processor_.startRender();
+            return true;
+        }
+        return false;
+    }
+
+    if (!mods.isAnyModifierKeyDown())
+    {
+        const auto ch = key.getTextCharacter();
+        if (ch == 'a' || ch == 'A')
+        {
+            toggleAdvancedDrawer();
+            return true;
+        }
+        if (ch >= '1' && ch <= '5'
+            && snapshot_.state == WorkflowState::Ready
+            && snapshot_.variations.size() > 1U)
+        {
+            const int idx = static_cast<int>(ch - '1');
+            if (idx < static_cast<int>(snapshot_.variations.size()))
+            {
+                processor_.setSelectedVariation(idx);
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+void RiseItAudioProcessorEditor::toggleAdvancedDrawer()
+{
+    advancedOpen_ = !advancedOpen_;
+    advancedToggleBtn_.setExpanded(advancedOpen_);
+
+    const int minH = advancedOpen_ ? kMinExpandedHeight : kMinCollapsedHeight;
+    setResizeLimits(kMinWidth, minH, 1440, 1040);
+
+    const int delta = kExpandedHeight - kCollapsedHeight;
+    const int targetH = advancedOpen_
+                            ? std::max(kExpandedHeight, getHeight() + delta)
+                            : std::max(kCollapsedHeight, getHeight() - delta);
+    setSize(getWidth(), targetH);
+    resized();
+    repaint();
+}
+
+std::optional<dsp::RenderParams> RiseItAudioProcessorEditor::getActiveFactoryPresetParams() const
+{
+    const int idx = dsp::findFactoryPresetIndex(snapshot_.params.presetName);
+    if (idx < 0)
+        return std::nullopt;
+    const auto& factories = dsp::getFactoryPresets();
+    if (static_cast<std::size_t>(idx) >= factories.size())
+        return std::nullopt;
+    return factories[static_cast<std::size_t>(idx)].params;
+}
+
+void RiseItAudioProcessorEditor::attachContextMenu(juce::Slider& slider,
+                                                   const juce::String& label,
+                                                   double defaultVal,
+                                                   ui::SliderContextMenu::FormatFn formatter,
+                                                   ui::SliderContextMenu::PresetValueFn presetGetter)
+{
+    sliderMenus_.push_back(std::make_unique<ui::SliderContextMenu>(
+        slider, label, defaultVal, std::move(formatter), std::move(presetGetter)));
+}
+
+void RiseItAudioProcessorEditor::updatePresetReferenceTicks()
+{
+    const auto pp = getActiveFactoryPresetParams();
+    if (!pp.has_value())
+    {
+        setSliderPresetNorm(intensitySlider_, std::nullopt);
+        if (pitchKnob_ != nullptr)   pitchKnob_->setPresetReferenceValue(std::nullopt);
+        if (stutterKnob_ != nullptr) stutterKnob_->setPresetReferenceValue(std::nullopt);
+        if (filterKnob_ != nullptr)  filterKnob_->setPresetReferenceValue(std::nullopt);
+        if (spaceKnob_ != nullptr)   spaceKnob_->setPresetReferenceValue(std::nullopt);
+        if (widthKnob_ != nullptr)   widthKnob_->setPresetReferenceValue(std::nullopt);
+        if (levelKnob_ != nullptr)   levelKnob_->setPresetReferenceValue(std::nullopt);
+        return;
+    }
+
+    setSliderPresetNorm(intensitySlider_, pp->intensity * 100.0);
+    if (pitchKnob_ != nullptr)   pitchKnob_->setPresetReferenceValue(pp->pitchEndSemitones);
+    if (stutterKnob_ != nullptr) stutterKnob_->setPresetReferenceValue(pp->stutterAmount * 100.0);
+    if (filterKnob_ != nullptr)  filterKnob_->setPresetReferenceValue(pp->filterAmount * 100.0);
+    if (spaceKnob_ != nullptr)   spaceKnob_->setPresetReferenceValue(pp->spaceAmount * 100.0);
+    if (widthKnob_ != nullptr)   widthKnob_->setPresetReferenceValue(pp->widthAmount * 100.0);
+    if (levelKnob_ != nullptr)   levelKnob_->setPresetReferenceValue(pp->level * 100.0);
 }
 
 void RiseItAudioProcessorEditor::rebuildPresetMenu()
@@ -870,46 +1309,52 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawHorizontalLine(headerRect_.getBottom() - 1, 0.0f, static_cast<float>(getWidth()));
 
     auto hLeft = headerRect_.reduced(16, 0);
-    g.setColour(ui::colours::textPrimary);
-    g.setFont(ui::makeFont(19.0f, true));
-    g.drawText("RiseIt", hLeft.removeFromLeft(66), juce::Justification::centredLeft, false);
+    const auto brandBox = hLeft.removeFromLeft(24).withSizeKeepingCentre(24, 24).toFloat();
+    ui::drawBrandMark(g, brandBox);
+    hLeft.removeFromLeft(9);
 
-    const auto verPill = juce::Rectangle<int>(hLeft.getX(), headerRect_.getCentreY() - 9, 46, 18);
+    g.setColour(ui::colours::textPrimary);
+    g.setFont(ui::makeFont(18.0f, true));
+    g.drawText("RiseIt", hLeft.removeFromLeft(60), juce::Justification::centredLeft, false);
+
+    const auto verPill = juce::Rectangle<int>(hLeft.getX(), headerRect_.getCentreY() - 9, 44, 18);
     g.setColour(ui::colours::surfaceAlt);
     g.fillRoundedRectangle(verPill.toFloat(), 4.0f);
     g.setColour(ui::colours::border);
     g.drawRoundedRectangle(verPill.toFloat(), 4.0f, 0.9f);
-    g.setColour(ui::colours::textMuted);
-    g.setFont(ui::makeFont(10.0f, true));
+    g.setColour(ui::colours::textLabel);
+    g.setFont(ui::makeFont(9.6f, true));
     g.drawText("v" + juce::String(std::string(kPluginVersion)), verPill, juce::Justification::centred, false);
 
-    g.setColour(ui::colours::textDim);
-    g.setFont(ui::makeFont(9.6f, true));
-    g.drawText("PRESET", presetBox_.getX() - 48, headerRect_.getY(), 44, headerRect_.getHeight(),
+    g.setColour(ui::colours::textLabel);
+    g.setFont(ui::makeTrackedLabelFont(9.2f));
+    g.drawText("PRESET", presetBox_.getX() - 56, headerRect_.getY(), 50, headerRect_.getHeight(),
                juce::Justification::centredRight, false);
 
     // Subtle host time signature + active export sample rate readout
     const int srInt = static_cast<int>(std::llround(processor_.getEffectiveExportSampleRate()));
     const juce::String hostMeta = juce::String(processor_.getHostTimeSigNumerator())
                                   + "/" + juce::String(processor_.getHostTimeSigDenominator())
-                                  + " | " + juce::String(srInt / 1000.0, (srInt % 1000 == 0) ? 0 : 1) + " kHz";
+                                  + "  |  " + juce::String(srInt / 1000.0, (srInt % 1000 == 0) ? 0 : 1) + " kHz";
     const int metaRight = bpmSlider_.getX() - 10;
     const int metaLeft = presetBox_.getRight() + 8;
-    if (metaRight - metaLeft > 70)
+    if (metaRight - metaLeft > 72)
     {
         g.setColour(ui::colours::textMuted);
-        g.setFont(ui::makeFont(10.8f));
+        g.setFont(ui::makeFont(10.6f));
         g.drawText(hostMeta, metaLeft, headerRect_.getY(), metaRight - metaLeft, headerRect_.getHeight(),
                    juce::Justification::centredRight, true);
     }
 
     // 2. Structure section labels (4 compact switches: BARS, MODE, END, NOISE)
-    g.setColour(ui::colours::textDim);
-    g.setFont(ui::makeFont(9.8f, true));
-    g.drawText("BARS", structureRect_.getX(), structureRect_.getY() - 14, 160, 12, juce::Justification::centredLeft, false);
-    g.drawText("MODE", modeStretchBtn_.getX(), structureRect_.getY() - 14, 120, 12, juce::Justification::centredLeft, false);
-    g.drawText("END", endCutBtn_.getX(), structureRect_.getY() - 14, 120, 12, juce::Justification::centredLeft, false);
-    g.drawText("NOISE", noiseToggleBtn_.getX(), structureRect_.getY() - 14, 72, 12, juce::Justification::centredLeft, false);
+    g.setColour(ui::colours::textLabel);
+    g.setFont(ui::makeTrackedLabelFont(9.3f));
+    g.drawText("BARS", structureRect_.getX(), structureRect_.getY() - 15, 160, 12, juce::Justification::centredLeft, false);
+    g.drawText("MODE", modeStretchBtn_.getX(), structureRect_.getY() - 15, 120, 12, juce::Justification::centredLeft, false);
+    g.drawText("END", endCutBtn_.getX(), structureRect_.getY() - 15, 120, 12, juce::Justification::centredLeft, false);
+    if (tailSlider_.isVisible())
+        g.drawText("TAIL", tailSlider_.getX(), structureRect_.getY() - 15, 64, 12, juce::Justification::centredLeft, false);
+    g.drawText("NOISE", noiseToggleBtn_.getX(), structureRect_.getY() - 15, 72, 12, juce::Justification::centredLeft, false);
 
     // 3. Macro surface card
     g.setColour(ui::colours::surface);
@@ -917,22 +1362,22 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(ui::colours::border);
     g.drawRoundedRectangle(macroCardRect_.toFloat(), 8.0f, 1.0f);
 
-    g.setColour(ui::colours::textMuted);
-    g.setFont(ui::makeFont(11.0f, true));
+    g.setColour(ui::colours::textLabel);
+    g.setFont(ui::makeTrackedLabelFont(10.0f));
     g.drawText("INTENSITY",
-               macroCardRect_.getX() + 14, macroCardRect_.getY() + 10, 82, 22,
+               macroCardRect_.getX() + 14, macroCardRect_.getY() + 11, 86, 22,
                juce::Justification::centredLeft, false);
 
     g.setColour(ui::colours::border.withAlpha(0.6f));
-    g.drawHorizontalLine(macroCardRect_.getY() + 42,
+    g.drawHorizontalLine(macroCardRect_.getY() + 44,
                          static_cast<float>(macroCardRect_.getX() + 14),
                          static_cast<float>(macroCardRect_.getRight() - 14));
 
-    // 4. Info strip (Advanced + Batch label + Target readout)
+    // 4. Info strip (Advanced chevron + Batch label + Target readout)
     {
-        g.setColour(ui::colours::textDim);
-        g.setFont(ui::makeFont(9.6f, true));
-        g.drawText("BATCH", batchButtons_[0].getX() - 44, infoStripRect_.getY(), 40, infoStripRect_.getHeight(),
+        g.setColour(ui::colours::textLabel);
+        g.setFont(ui::makeTrackedLabelFont(9.2f));
+        g.drawText("BATCH", batchButtons_[0].getX() - 50, infoStripRect_.getY(), 44, infoStripRect_.getHeight(),
                    juce::Justification::centredRight, false);
 
         auto infoArea = infoStripRect_.withLeft(batchButtons_.back().getRight() + 12);
@@ -951,19 +1396,19 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
             summary += "Region " + juce::String(rs, 2) + "-" + juce::String(re, 2)
                        + "s (" + juce::String(std::max(0.0, re - rs), 2) + "s)  |  ";
         }
-        summary += "Out " + juce::String(buildSec, 2) + "s";
+        summary += "Out " + formatDurationClock(buildSec);
         if (tailSec > 0.0)
             summary += " +" + juce::String(tailSec, 1) + "s tail";
-        summary += " (" + juce::String(snapshot_.params.bars)
+        summary += "  (" + juce::String(snapshot_.params.bars)
                    + (snapshot_.params.bars == 1 ? " bar @ " : " bars @ ")
                    + juce::String(effBpm, 1) + " BPM)";
 
         g.setColour(ui::colours::textMuted);
-        g.setFont(ui::makeFont(10.8f));
+        g.setFont(ui::makeFont(10.6f));
         g.drawText(summary, infoArea, juce::Justification::centredRight, true);
     }
 
-    // 5. Optional Advanced Drawer card & mini labels (3 organized rows)
+    // 5. Optional Advanced Drawer card, row dividers & mini labels (3 organized rows)
     if (advancedOpen_ && !advancedRect_.isEmpty())
     {
         g.setColour(ui::colours::surface);
@@ -971,11 +1416,33 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(ui::colours::border);
         g.drawRoundedRectangle(advancedRect_.toFloat(), 8.0f, 1.0f);
 
+        // Soft horizontal separators between the 3 rows
+        const float lx = static_cast<float>(advancedRect_.getX() + 12);
+        const float rx = static_cast<float>(advancedRect_.getRight() - 12);
+        g.setColour(ui::colours::border.withAlpha(0.40f));
+        g.drawHorizontalLine(hpStartSlider_.getY() - 17, lx, rx);
+        g.drawHorizontalLine(noiseTypeBtn_.getY() - 17, lx, rx);
+
+        // Subtle vertical group dividers
+        auto drawVDiv = [&](int xPos, int topY, int botY)
+        {
+            g.setColour(ui::colours::border.withAlpha(0.55f));
+            g.drawVerticalLine(xPos, static_cast<float>(topY), static_cast<float>(botY));
+        };
+        drawVDiv((resonanceSlider_.getRight() + seedSlider_.getX()) / 2,
+                 seedSlider_.getY() - 11, seedSlider_.getBottom());
+        drawVDiv((lpEndSlider_.getRight() + stutterRateBox_.getX()) / 2,
+                 stutterRateBox_.getY() - 11, stutterRateBox_.getBottom());
+        drawVDiv((noiseAmtSlider_.getRight() + spaceBalSlider_.getX()) / 2,
+                 spaceBalSlider_.getY() - 11, spaceBalSlider_.getBottom());
+        drawVDiv((delayFbSlider_.getRight() + monoSafetyBtn_.getX()) / 2,
+                 monoSafetyBtn_.getY() - 11, monoSafetyBtn_.getBottom());
+
         auto drawLabel = [&](const juce::String& text, const juce::Component& comp)
         {
-            g.setColour(ui::colours::textDim);
-            g.setFont(ui::makeFont(9.2f, true));
-            g.drawText(text, comp.getX(), comp.getY() - 12, std::max(56, comp.getWidth()), 11,
+            g.setColour(ui::colours::textLabel);
+            g.setFont(ui::makeTrackedLabelFont(8.9f));
+            g.drawText(text, comp.getX(), comp.getY() - 12, std::max(60, comp.getWidth()), 11,
                        juce::Justification::centredLeft, false);
         };
         // Row 1
@@ -1001,7 +1468,7 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         drawLabel("SIDE HPF", monoSafetyBtn_);
     }
 
-    // 6. Optional Batch variation strip background
+    // 6. Optional Batch variation strip background + active variation metrics
     if (!batchRowRect_.isEmpty() && snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U)
     {
         g.setColour(ui::colours::surface);
@@ -1009,11 +1476,29 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(ui::colours::border);
         g.drawRoundedRectangle(batchRowRect_.toFloat(), 6.0f, 1.0f);
 
-        g.setColour(ui::colours::textMuted);
-        g.setFont(ui::makeFont(10.6f, true));
+        g.setColour(ui::colours::textLabel);
+        g.setFont(ui::makeTrackedLabelFont(9.4f));
         g.drawText("VARIATIONS",
-                   batchRowRect_.getX() + 10, batchRowRect_.getY(), 78, batchRowRect_.getHeight(),
+                   batchRowRect_.getX() + 10, batchRowRect_.getY(), 86, batchRowRect_.getHeight(),
                    juce::Justification::centredLeft, false);
+
+        const auto selIdx = static_cast<std::size_t>(
+            std::clamp(snapshot_.selectedVariationIndex, 0,
+                       static_cast<int>(snapshot_.variations.size()) - 1));
+        const auto& v = snapshot_.variations[selIdx];
+        const int lastBtnRight = varSelectBtns_[std::min(varSelectBtns_.size(), snapshot_.variations.size()) - 1U].getRight();
+        const int metaLeftX = lastBtnRight + 12;
+        const int metaRightX = varSingleDragBtn_.getX() - 10;
+        if (metaRightX - metaLeftX > 90)
+        {
+            const juce::String vMeta = "Seed " + juce::String(v.seed)
+                                       + "  |  TP " + juce::String(v.safety.truePeakDbtp, 1) + " dBTP"
+                                       + "  |  " + formatDurationClock(v.totalDurationSec);
+            g.setColour(ui::colours::textMuted);
+            g.setFont(ui::makeFont(10.3f));
+            g.drawText(vMeta, metaLeftX, batchRowRect_.getY(), metaRightX - metaLeftX,
+                       batchRowRect_.getHeight(), juce::Justification::centredLeft, true);
+        }
     }
 
     // 7. Rendering progress bar
@@ -1024,7 +1509,7 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.fillRoundedRectangle(pb, 2.5f);
         const float prog = static_cast<float>(std::clamp(processor_.getRenderProgress(), 0.0, 1.0));
         g.setColour(ui::colours::accent);
-        g.fillRoundedRectangle(pb.withWidth(pb.getWidth() * prog), 2.5f);
+        g.fillRoundedRectangle(pb.withWidth(juce::jmax(6.0f, pb.getWidth() * prog)), 2.5f);
     }
 
     // 8. Status bar
@@ -1050,20 +1535,22 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
             case WorkflowState::Empty:
                 badgeLabel = "EMPTY";
                 badgeCol = ui::colours::textDim;
+                if (statusText.isEmpty())
+                    statusText = "Drop a WAV/AIFF/FLAC/MP3 sample here, or click Browse.";
                 break;
             case WorkflowState::Loaded:
                 badgeLabel = "LOADED";
                 badgeCol = ui::colours::accent;
                 if (snapshot_.embeddedBytes > 0U)
-                    statusText += "  [State: " + juce::String(snapshot_.embeddedEncoding).toUpperCase()
-                                  + " " + formatBytesCompact(snapshot_.embeddedBytes) + "]";
+                    statusText += "  |  State: " + juce::String(snapshot_.embeddedEncoding).toUpperCase()
+                                  + " " + formatBytesCompact(snapshot_.embeddedBytes);
                 break;
             case WorkflowState::Rendering:
             {
                 const int pct = static_cast<int>(std::llround(processor_.getRenderProgress() * 100.0));
                 badgeLabel = "RENDERING";
                 badgeCol = ui::colours::accent;
-                statusText = "Rendering offline (" + juce::String(pct) + "%)... Click Cancel to abort.";
+                statusText = "Rendering offline (" + juce::String(pct) + "%)... Press Esc or click Cancel to abort.";
                 break;
             }
             case WorkflowState::Ready:
@@ -1078,20 +1565,22 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
                     const auto& v = snapshot_.variations[idx];
                     const int sr = static_cast<int>(std::llround(snapshot_.lastRenderedSampleRate));
                     statusText = juce::String::fromUTF8(snapshot_.params.presetName.c_str())
-                                 + " | " + juce::String(snapshot_.lastRenderedBars)
+                                 + "  |  " + juce::String(snapshot_.lastRenderedBars)
                                  + (snapshot_.lastRenderedBars == 1 ? " bar" : " bars")
-                                 + " | " + juce::String(sr) + " Hz/24-bit | "
-                                 + juce::String(v.totalDurationSec, 2) + " s | TP "
-                                 + juce::String(v.safety.truePeakDbtp, 1) + " dBTP | "
-                                 + juce::String(static_cast<int>(std::llround(snapshot_.lastWallTimeMs))) + " ms";
+                                 + "  |  " + juce::String(sr / 1000.0, (sr % 1000 == 0) ? 0 : 1) + " kHz/24-bit"
+                                 + "  |  " + formatDurationClock(v.totalDurationSec)
+                                 + "  |  TP " + juce::String(v.safety.truePeakDbtp, 1) + " dBTP"
+                                 + "  |  " + juce::String(static_cast<int>(std::llround(snapshot_.lastWallTimeMs))) + " ms";
                     if (snapshot_.variations.size() > 1U)
-                        statusText += " | " + juce::String(static_cast<int>(snapshot_.variations.size())) + " WAVs";
+                        statusText += "  |  " + juce::String(static_cast<int>(snapshot_.variations.size())) + " WAVs";
                 }
                 break;
             }
             case WorkflowState::Stale:
                 badgeLabel = "STALE";
                 badgeCol = ui::colours::warn;
+                if (statusText.isEmpty())
+                    statusText = "Parameters changed. Re-render required.";
                 break;
             case WorkflowState::Error:
                 badgeLabel = "ERROR";
@@ -1102,47 +1591,58 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     }
 
     auto stArea = statusRect_.reduced(14, 0);
-    const auto pill = stArea.removeFromLeft(78).withSizeKeepingCentre(74, 18);
+    const auto pill = stArea.removeFromLeft(80).withSizeKeepingCentre(76, 18);
     g.setColour(badgeCol.withAlpha(0.18f));
     g.fillRoundedRectangle(pill.toFloat(), 4.0f);
     g.setColour(badgeCol);
     g.drawRoundedRectangle(pill.toFloat(), 4.0f, 0.9f);
-    g.setFont(ui::makeFont(9.6f, true));
+    g.setFont(ui::makeTrackedLabelFont(8.8f));
     g.drawText(badgeLabel, pill, juce::Justification::centred, false);
 
-    stArea.removeFromLeft(8);
+    if (errorActionBtn_.isVisible())
+        stArea.removeFromRight(errorActionBtn_.getWidth() + 8);
+
+    stArea.removeFromLeft(9);
     g.setColour(snapshot_.state == WorkflowState::Error
-                    ? ui::colours::danger.brighter(0.2f)
-                    : (snapshot_.state == WorkflowState::Stale ? ui::colours::warn.brighter(0.2f)
+                    ? ui::colours::danger
+                    : (snapshot_.state == WorkflowState::Stale ? ui::colours::warn
                                                                : ui::colours::textMuted));
-    g.setFont(ui::makeFont(11.1f));
+    g.setFont(ui::makeFont(10.9f));
     g.drawText(statusText, stArea, juce::Justification::centredLeft, true);
 }
 
 void RiseItAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds();
-    headerRect_ = area.removeFromTop(48);
-    statusRect_ = area.removeFromBottom(28);
+    headerRect_ = area.removeFromTop(50);
+    statusRect_ = area.removeFromBottom(29);
+
+    // Inline error recovery button inside status bar
+    const bool showErrBtn = (snapshot_.state == WorkflowState::Error);
+    errorActionBtn_.setVisible(showErrBtn);
+    if (showErrBtn)
+    {
+        errorActionBtn_.setBounds(statusRect_.getRight() - 88, statusRect_.getY() + 4, 74, 21);
+    }
 
     // Header right controls: [BPM] [Sync] [Gear]
-    auto hRight = headerRect_.reduced(14, 10);
+    auto hRight = headerRect_.reduced(14, 11);
     settingsBtn_.setBounds(hRight.removeFromRight(28));
     hRight.removeFromRight(7);
-    bpmSyncBtn_.setBounds(hRight.removeFromRight(50));
+    bpmSyncBtn_.setBounds(hRight.removeFromRight(52));
     hRight.removeFromRight(6);
     bpmSlider_.setBounds(hRight.removeFromRight(98));
 
-    // Header preset dropdown placed after RiseIt + version pill
-    const int presetX = 192;
-    const int presetW = std::clamp(bpmSlider_.getX() - presetX - 110, 170, 260);
-    presetBox_.setBounds(presetX, headerRect_.getY() + 10, presetW, 28);
+    // Header preset dropdown placed after RiseIt mark + wordmark + version pill
+    const int presetX = 224;
+    const int presetW = std::clamp(bpmSlider_.getX() - presetX - 114, 168, 280);
+    presetBox_.setBounds(presetX, headerRect_.getY() + 11, presetW, 28);
 
     auto content = area.reduced(16, 12);
 
     // Reserve bottom action row + sleek progress strip
-    auto actionRow = content.removeFromBottom(46);
-    content.removeFromBottom(6);
+    auto actionRow = content.removeFromBottom(48);
+    content.removeFromBottom(5);
     progressBarRect_ = content.removeFromBottom(5);
     content.removeFromBottom(6);
 
@@ -1150,13 +1650,13 @@ void RiseItAudioProcessorEditor::resized()
     const bool showBatch = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
     if (showBatch)
     {
-        batchRowRect_ = content.removeFromBottom(32);
+        batchRowRect_ = content.removeFromBottom(33);
         content.removeFromBottom(8);
 
         auto br = batchRowRect_.reduced(6, 4);
-        br.removeFromLeft(84);
+        br.removeFromLeft(90);
         varSingleDragBtn_.setVisible(true);
-        varSingleDragBtn_.setBounds(br.removeFromRight(142));
+        varSingleDragBtn_.setBounds(br.removeFromRight(136));
         br.removeFromRight(8);
 
         const std::size_t count = std::min(varSelectBtns_.size(), snapshot_.variations.size());
@@ -1165,7 +1665,7 @@ void RiseItAudioProcessorEditor::resized()
             if (i < count)
             {
                 varSelectBtns_[i].setVisible(true);
-                varSelectBtns_[i].setBounds(br.removeFromLeft(44));
+                varSelectBtns_[i].setBounds(br.removeFromLeft(42));
                 br.removeFromLeft(5);
             }
             else
@@ -1185,12 +1685,12 @@ void RiseItAudioProcessorEditor::resized()
     // Action row: [Preview] [Src]   [Render / Cancel]   [Drag WAV to Playlist] [Reveal]
     revealBtn_.setBounds(actionRow.removeFromRight(46));
     actionRow.removeFromRight(8);
-    const int dragW = std::max(220, actionRow.getWidth() * 44 / 100);
+    const int dragW = std::max(236, actionRow.getWidth() * 44 / 100);
     dragOutBtn_.setBounds(actionRow.removeFromRight(dragW));
     actionRow.removeFromRight(10);
 
     const bool showSrcToggle = (snapshot_.state == WorkflowState::Ready);
-    previewBtn_.setBounds(actionRow.removeFromLeft(showSrcToggle ? 116 : 138));
+    previewBtn_.setBounds(actionRow.removeFromLeft(showSrcToggle ? 118 : 142));
     if (showSrcToggle)
     {
         actionRow.removeFromLeft(4);
@@ -1204,21 +1704,22 @@ void RiseItAudioProcessorEditor::resized()
     actionRow.removeFromLeft(10);
     renderBtn_.setBounds(actionRow);
 
-    // Optional Advanced drawer (3 clean rows, total height 146 px)
+    // Optional Advanced drawer (3 clean visually grouped rows, height 152 px)
     if (advancedOpen_)
     {
-        advancedRect_ = content.removeFromBottom(146);
+        advancedRect_ = content.removeFromBottom(152);
         content.removeFromBottom(8);
 
         auto adv = advancedRect_.reduced(12, 8);
-        const int gap = 8;
+        const int gap = 10;
+        const int groupGap = 16;
 
-        // Row 1: Curve | Bend | Pitch Start | Resonance | Seed + Rand
+        // Row 1: Curve | Bend | Pitch Start | Resonance || Seed + Rand
         auto r1 = adv.removeFromTop(38);
         r1.removeFromTop(13);
         const int r1CurveW = 108;
-        const int r1SeedRandW = 44;
-        const int r1Rem = r1.getWidth() - r1CurveW - r1SeedRandW - gap * 4 - 4;
+        const int r1SeedRandW = 46;
+        const int r1Rem = r1.getWidth() - r1CurveW - r1SeedRandW - gap * 3 - groupGap - 4;
         const int r1Col = r1Rem / 4;
         curveBox_.setBounds(r1.removeFromLeft(r1CurveW));
         r1.removeFromLeft(gap);
@@ -1227,19 +1728,19 @@ void RiseItAudioProcessorEditor::resized()
         pitchStartSlider_.setBounds(r1.removeFromLeft(r1Col));
         r1.removeFromLeft(gap);
         resonanceSlider_.setBounds(r1.removeFromLeft(r1Col));
-        r1.removeFromLeft(gap);
+        r1.removeFromLeft(groupGap);
         seedRandBtn_.setBounds(r1.removeFromRight(r1SeedRandW));
         r1.removeFromRight(4);
         seedSlider_.setBounds(r1);
 
-        adv.removeFromTop(8);
+        adv.removeFromTop(11);
 
-        // Row 2: HP Start | HP End | LP Start | LP End | Stut Max | Stut Src
+        // Row 2: HP Start | HP End | LP Start | LP End || Stut Max | Stut Src
         auto r2 = adv.removeFromTop(38);
         r2.removeFromTop(13);
         const int r2RateW = 64;
-        const int r2SrcW = 64;
-        const int r2FilterW = (r2.getWidth() - r2RateW - r2SrcW - gap * 5) / 4;
+        const int r2SrcW = 66;
+        const int r2FilterW = (r2.getWidth() - r2RateW - r2SrcW - gap * 4 - groupGap) / 4;
         hpStartSlider_.setBounds(r2.removeFromLeft(r2FilterW));
         r2.removeFromLeft(gap);
         hpEndSlider_.setBounds(r2.removeFromLeft(r2FilterW));
@@ -1247,24 +1748,24 @@ void RiseItAudioProcessorEditor::resized()
         lpStartSlider_.setBounds(r2.removeFromLeft(r2FilterW));
         r2.removeFromLeft(gap);
         lpEndSlider_.setBounds(r2.removeFromLeft(r2FilterW));
-        r2.removeFromLeft(gap);
+        r2.removeFromLeft(groupGap);
         stutterRateBox_.setBounds(r2.removeFromLeft(r2RateW));
         r2.removeFromLeft(gap);
         stutterSrcBtn_.setBounds(r2);
 
-        adv.removeFromTop(8);
+        adv.removeFromTop(11);
 
-        // Row 3: Noise Type | Noise Amt | Rev/Dly Bal | Rev Decay | Delay Div | Delay FB | Mono <120Hz
+        // Row 3: Noise Type | Noise Amt || Rev/Dly Bal | Rev Decay | Delay Div | Delay FB || Mono <120Hz
         auto r3 = adv.removeFromTop(38);
         r3.removeFromTop(13);
         const int r3NTypeW = 56;
         const int r3DivW = 58;
         const int r3MonoW = 92;
-        const int r3SlW = (r3.getWidth() - r3NTypeW - r3DivW - r3MonoW - gap * 6) / 4;
+        const int r3SlW = (r3.getWidth() - r3NTypeW - r3DivW - r3MonoW - gap * 4 - groupGap * 2) / 4;
         noiseTypeBtn_.setBounds(r3.removeFromLeft(r3NTypeW));
         r3.removeFromLeft(gap);
         noiseAmtSlider_.setBounds(r3.removeFromLeft(r3SlW));
-        r3.removeFromLeft(gap);
+        r3.removeFromLeft(groupGap);
         spaceBalSlider_.setBounds(r3.removeFromLeft(r3SlW));
         r3.removeFromLeft(gap);
         reverbDecaySlider_.setBounds(r3.removeFromLeft(r3SlW));
@@ -1272,7 +1773,7 @@ void RiseItAudioProcessorEditor::resized()
         delayDivBox_.setBounds(r3.removeFromLeft(r3DivW));
         r3.removeFromLeft(gap);
         delayFbSlider_.setBounds(r3.removeFromLeft(r3SlW));
-        r3.removeFromLeft(gap);
+        r3.removeFromLeft(groupGap);
         monoSafetyBtn_.setBounds(r3);
     }
     else
@@ -1300,11 +1801,11 @@ void RiseItAudioProcessorEditor::resized()
     delayFbSlider_.setVisible(advancedOpen_);
     monoSafetyBtn_.setVisible(advancedOpen_);
 
-    // Info strip: [Advanced +]   BATCH [1x][3x][5x]   Region/Out summary
-    infoStripRect_ = content.removeFromBottom(24);
+    // Info strip: [Advanced v]   BATCH [1x][3x][5x]   Region/Out summary
+    infoStripRect_ = content.removeFromBottom(25);
     auto isr = infoStripRect_;
-    advancedToggleBtn_.setBounds(isr.removeFromLeft(104));
-    isr.removeFromLeft(56); // headroom for "BATCH" uppercase label
+    advancedToggleBtn_.setBounds(isr.removeFromLeft(102));
+    isr.removeFromLeft(62); // headroom for tracked "BATCH" label
     for (std::size_t i = 0; i < batchButtons_.size(); ++i)
     {
         batchButtons_[i].setBounds(isr.removeFromLeft(34));
@@ -1314,15 +1815,16 @@ void RiseItAudioProcessorEditor::resized()
     content.removeFromBottom(8);
 
     // Top waveform box
-    const int waveH = std::clamp(content.getHeight() * 44 / 100, 112, 220);
+    const int waveH = std::clamp(content.getHeight() * 44 / 100, 114, 226);
     auto waveArea = content.removeFromTop(waveH);
     waveformView_.setBounds(waveArea);
 
-    clearBtn_.setBounds(waveArea.getRight() - 62, waveArea.getY() + 4, 52, 20);
-    browseBtn_.setBounds(clearBtn_.getX() - 72, waveArea.getY() + 4, 66, 20);
+    clearBtn_.setBounds(waveArea.getRight() - 62, waveArea.getY() + 3, 52, 20);
+    browseBtn_.setBounds(snapshot_.hasSource ? (clearBtn_.getX() - 72) : (waveArea.getRight() - 76),
+                         waveArea.getY() + 3, 66, 20);
     clearBtn_.setVisible(snapshot_.hasSource);
 
-    content.removeFromTop(22); // space for uppercase labels (BARS / MODE / END / NOISE)
+    content.removeFromTop(23); // space for uppercase tracked labels (BARS / MODE / END / NOISE)
 
     // Structure bar (4 compact switches: BARS, MODE, END [+Tail], NOISE)
     structureRect_ = content.removeFromTop(28);
@@ -1342,16 +1844,16 @@ void RiseItAudioProcessorEditor::resized()
     endRingBtn_.setBounds(sr.removeFromLeft(48));
 
     // Noise switch pinned neatly on the right edge
-    noiseToggleBtn_.setBounds(sr.removeFromRight(86));
+    noiseToggleBtn_.setBounds(sr.removeFromRight(88));
 
     // Tail slider sits cleanly beside Ring when End == Ring
     const bool showTail = (snapshot_.params.endBehavior == EndBehavior::Ring);
     tailSlider_.setVisible(showTail);
     if (showTail)
     {
-        sr.removeFromLeft(8);
-        sr.removeFromRight(12);
-        tailSlider_.setBounds(sr.withWidth(std::min(148, std::max(0, sr.getWidth()))));
+        sr.removeFromLeft(10);
+        sr.removeFromRight(14);
+        tailSlider_.setBounds(sr.withWidth(std::min(156, std::max(0, sr.getWidth()))));
     }
 
     content.removeFromTop(10);
@@ -1360,19 +1862,19 @@ void RiseItAudioProcessorEditor::resized()
     macroCardRect_ = content;
     auto mc = macroCardRect_.reduced(14, 10);
     auto intRow = mc.removeFromTop(24);
-    intRow.removeFromLeft(84);
+    intRow.removeFromLeft(88);
     intensityValLabel_.setBounds(intRow.removeFromRight(46));
     intRow.removeFromRight(6);
     intensitySlider_.setBounds(intRow);
 
-    mc.removeFromTop(16); // divider padding
+    mc.removeFromTop(18); // divider + breathing room
     const int knobW = mc.getWidth() / 6;
-    if (pitchKnob_ != nullptr)   pitchKnob_->setBounds(mc.removeFromLeft(knobW).reduced(3, 0));
-    if (stutterKnob_ != nullptr) stutterKnob_->setBounds(mc.removeFromLeft(knobW).reduced(3, 0));
-    if (filterKnob_ != nullptr)  filterKnob_->setBounds(mc.removeFromLeft(knobW).reduced(3, 0));
-    if (spaceKnob_ != nullptr)   spaceKnob_->setBounds(mc.removeFromLeft(knobW).reduced(3, 0));
-    if (widthKnob_ != nullptr)   widthKnob_->setBounds(mc.removeFromLeft(knobW).reduced(3, 0));
-    if (levelKnob_ != nullptr)   levelKnob_->setBounds(mc.reduced(3, 0));
+    if (pitchKnob_ != nullptr)   pitchKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (stutterKnob_ != nullptr) stutterKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (filterKnob_ != nullptr)  filterKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (spaceKnob_ != nullptr)   spaceKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (widthKnob_ != nullptr)   widthKnob_->setBounds(mc.removeFromLeft(knobW).reduced(4, 0));
+    if (levelKnob_ != nullptr)   levelKnob_->setBounds(mc.reduced(4, 0));
 
     // Settings overlay covers entire editor when open
     settingsOverlay_.setBounds(getLocalBounds());
@@ -1466,6 +1968,8 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     const bool prevBatchVisible = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
     const bool prevTailVisible = (snapshot_.params.endBehavior == EndBehavior::Ring);
     const bool prevReady = (snapshot_.state == WorkflowState::Ready);
+    const bool prevError = (snapshot_.state == WorkflowState::Error);
+    const bool prevHasSrc = snapshot_.hasSource;
 
     snapshot_ = processor_.getUiSnapshot();
     lastRevision_ = rev;
@@ -1520,7 +2024,7 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     styleSegment(bpmSyncBtn_, snapshot_.syncToHostBpm,
                  processor_.hasHostBpm() ? ui::colours::ok : ui::colours::accent);
 
-    // Waveform source & region
+    // Waveform source, region, and live curve overlay preview
     if (snapshot_.hasSource && snapshot_.sourceAudio != nullptr)
     {
         waveformView_.setSource(snapshot_.sourceAudio, snapshot_.sourceMeta);
@@ -1530,10 +2034,12 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     {
         waveformView_.clearSource();
     }
+    waveformView_.setCurvePreview(snapshot_.params.curve,
+                                  snapshot_.params.curveBend,
+                                  snapshot_.params.intensity);
     clearBtn_.setVisible(snapshot_.hasSource);
 
-    // Primary 7 sound macros (allowed to tweak even before loading a sample?
-    // Keep enabled whenever not Rendering so user can browse/inspect presets anytime!)
+    // Primary 7 sound macros
     const bool controlsActive = (snapshot_.state != WorkflowState::Rendering);
 
     const double intPct = snapshot_.params.intensity * 100.0;
@@ -1572,6 +2078,8 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
         levelKnob_->setValueSilently(snapshot_.params.level * 100.0);
         levelKnob_->setKnobEnabled(controlsActive);
     }
+
+    updatePresetReferenceTicks();
 
     // Advanced drawer controls
     const int curveId = (snapshot_.params.curve == dsp::CurveType::Linear) ? 2
@@ -1623,8 +2131,15 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     const bool nowBatchVisible = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
     const bool nowTailVisible = (snapshot_.params.endBehavior == EndBehavior::Ring);
     const bool nowReady = (snapshot_.state == WorkflowState::Ready);
-    if (getWidth() > 0 && (prevBatchVisible != nowBatchVisible || prevTailVisible != nowTailVisible || prevReady != nowReady))
+    const bool nowError = (snapshot_.state == WorkflowState::Error);
+    if (getWidth() > 0 && (prevBatchVisible != nowBatchVisible
+                           || prevTailVisible != nowTailVisible
+                           || prevReady != nowReady
+                           || prevError != nowError
+                           || prevHasSrc != snapshot_.hasSource))
+    {
         resized();
+    }
 
     repaint();
 }
@@ -1716,7 +2231,15 @@ void RiseItAudioProcessorEditor::updateActionBar()
 
     styleSegment(previewSrcToggleBtn_, previewSourceOverride_, ui::colours::accent);
 
-    // Render / Cancel button
+    // Inline error recovery button inside status bar
+    if (st == WorkflowState::Error)
+    {
+        errorActionBtn_.setButtonText(snapshot_.hasSource ? "Retry" : "Browse...");
+        styleSegment(errorActionBtn_, true, ui::colours::danger);
+    }
+
+    // Render / Cancel button - clear single-primary visual hierarchy per state:
+    //   Loaded -> cyan hero | Stale -> amber hero | Rendering -> crimson Cancel | Ready -> calm secondary
     if (st == WorkflowState::Rendering)
     {
         renderBtn_.setEnabled(true);
@@ -1726,8 +2249,19 @@ void RiseItAudioProcessorEditor::updateActionBar()
     else if (st == WorkflowState::Stale)
     {
         renderBtn_.setEnabled(snapshot_.hasSource);
-        renderBtn_.setButtonText("Re-Render");
+        renderBtn_.setButtonText(snapshot_.params.batchCount > 1
+                                     ? ("Re-Render " + juce::String(snapshot_.params.batchCount))
+                                     : "Re-Render");
         styleSegment(renderBtn_, true, ui::colours::warn);
+    }
+    else if (st == WorkflowState::Ready)
+    {
+        renderBtn_.setEnabled(snapshot_.hasSource);
+        renderBtn_.setButtonText(snapshot_.params.batchCount > 1
+                                     ? ("Re-Render " + juce::String(snapshot_.params.batchCount))
+                                     : "Re-Render");
+        styleSegment(renderBtn_, false);
+        renderBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::textPrimary);
     }
     else
     {
@@ -1755,13 +2289,11 @@ void RiseItAudioProcessorEditor::updateActionBar()
         {
             dragOutBtn_.setReadyState(true,
                                       "Drag " + juce::String(allPaths.size()) + " WAVs to Playlist",
-                                      "Batch drop | or select #1..#" + juce::String(allPaths.size()) + " above");
+                                      "Batch drop  |  or drag #" + juce::String(snapshot_.selectedVariationIndex + 1) + " above");
 
             const int sel = std::clamp(snapshot_.selectedVariationIndex, 0, allPaths.size() - 1);
             varSingleDragBtn_.setDragFiles({ allPaths[sel] });
-            varSingleDragBtn_.setReadyState(true,
-                                            "Drag #" + juce::String(sel + 1) + " (seed "
-                                                + juce::String(snapshot_.variations[static_cast<std::size_t>(sel)].seed) + ")");
+            varSingleDragBtn_.setReadyState(true, "Drag #" + juce::String(sel + 1) + " WAV");
         }
     }
     else
@@ -1771,7 +2303,7 @@ void RiseItAudioProcessorEditor::updateActionBar()
         varSingleDragBtn_.setReadyState(false, "Drag Selected");
 
         if (st == WorkflowState::Stale)
-            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Re-render required (Stale)");
+            dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Re-render required", /*isStaleLocked=*/true);
         else if (st == WorkflowState::Rendering)
             dragOutBtn_.setReadyState(false, "Drag WAV to Playlist", "Rendering...");
         else if (st == WorkflowState::Loaded)

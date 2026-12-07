@@ -41,6 +41,7 @@ struct WaveformBucket
     float minVal = 0.0f;
     float maxVal = 0.0f;
     float peakAbs = 0.0f;
+    float rms = 0.0f;
 };
 
 struct SourceLoadResult

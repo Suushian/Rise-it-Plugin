@@ -30,6 +30,7 @@ include(cmake/Dependencies.cmake)
 # ==============================================================================
 add_library(riseit_common STATIC
     src/common/RiseItConfig.h
+    src/common/PaletteTokens.h
     src/common/DeterministicRng.h
     src/common/Timing.h
     src/common/ExportNaming.h
@@ -191,7 +192,7 @@ if(RISEIT_BUILD_TESTS)
     )
 
     if(RISEIT_FETCH_SIGNALSMITH)
-        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp tests/test_phase3.cpp)
+        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp tests/test_phase3.cpp tests/test_phase4.cpp)
         target_link_libraries(riseit_tests PRIVATE riseit_dsp)
         target_compile_definitions(riseit_tests PRIVATE RISEIT_HAS_SIGNALSMITH=1)
     endif()

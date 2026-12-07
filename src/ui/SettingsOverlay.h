@@ -4,6 +4,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -12,6 +13,7 @@ namespace riseit::ui
 {
 
 // Non-modal in-window Settings overlay editing %APPDATA%/RiseIt/settings.json.
+// Configures Export Folder, Export Sample Rate, and UI Scale (100/125/150/200%).
 class SettingsOverlay final : public juce::Component
 {
 public:
@@ -29,9 +31,13 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent& event) override;
+    bool keyPressed(const juce::KeyPress& key) override;
 
 private:
     void browseExportFolder();
+    void updateScaleButtonStyles();
+
+    static constexpr std::array<int, 4> kScalePercents { 100, 125, 150, 200 };
 
     GlobalSettings current_;
     std::filesystem::path resolvedDir_;
@@ -44,6 +50,7 @@ private:
     juce::TextButton openBtn_ { "Open Folder" };
     juce::TextButton resetBtn_ { "Use Default" };
     juce::ComboBox sampleRateBox_;
+    std::array<juce::TextButton, 4> scaleButtons_;
     juce::TextButton closeBtn_ { "Done" };
     juce::Label feedbackLabel_;
 

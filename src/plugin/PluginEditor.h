@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace riseit
@@ -35,11 +36,33 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VectorIconButton)
 };
 
-// Labeled rotary macro knob with numeric readout and double-click reset.
+// Minimal toggle button with pure-vector expand/collapse chevron (for Advanced drawer).
+class ChevronToggleButton final : public juce::Button
+{
+public:
+    explicit ChevronToggleButton(const juce::String& label);
+
+    void setExpanded(bool expanded);
+    bool isExpanded() const noexcept { return expanded_; }
+
+    void paintButton(juce::Graphics& g,
+                     bool shouldDrawButtonAsHighlighted,
+                     bool shouldDrawButtonAsDown) override;
+
+private:
+    juce::String label_;
+    bool expanded_ = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChevronToggleButton)
+};
+
+// Labeled rotary macro knob with numeric readout, double-click reset,
+// optional preset reference tick, and right-click Reset / Copy context menu.
 class MacroKnob final : public juce::Component
 {
 public:
     using FormatFn = std::function<juce::String(double)>;
+    using PresetValueFn = ui::SliderContextMenu::PresetValueFn;
 
     MacroKnob(const juce::String& labelText,
               double minVal,
@@ -47,10 +70,12 @@ public:
               double step,
               double defaultVal,
               FormatFn formatter,
-              const juce::String& tooltipText);
+              const juce::String& tooltipText,
+              PresetValueFn presetValueGetter = {});
 
     void setValueSilently(double value);
     void setKnobEnabled(bool enabled);
+    void setPresetReferenceValue(std::optional<double> presetValue);
 
     std::function<void(double)> onValueChanged;
 
@@ -62,6 +87,8 @@ private:
     FormatFn formatter_;
     juce::Slider slider_;
     juce::Label valueLabel_;
+    // Declared AFTER slider_ so destructor detaches MouseListener safely first.
+    ui::SliderContextMenu contextMenu_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroKnob)
 };
@@ -71,6 +98,8 @@ private:
 //   - 7 sound macros (Intensity bar + Pitch, Stutter, Filter, Space, Width, Level)
 //   - 4 compact structure switches (Bars, Mode, End, Noise)
 //   - Header Preset menu (12 factory presets + User preset Save/Load)
+//   - Full keyboard shortcuts, WCAG AA contrast, right-click Reset/Copy menus,
+//     and DPI scale multiplier support (100% / 125% / 150% / 200%).
 class RiseItAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          public juce::FileDragAndDropTarget,
                                          private juce::Timer
@@ -81,6 +110,8 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress& key) override;
+    void setScaleFactor(float newScale) override;
 
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void fileDragEnter(const juce::StringArray& files, int posX, int posY) override;
@@ -92,6 +123,15 @@ private:
     void syncUiFromProcessor(bool force = false);
     void rebuildPresetMenu();
     void handlePresetSelection();
+    void toggleAdvancedDrawer();
+    void applyUserScalePercent(int scalePercent);
+    void updatePresetReferenceTicks();
+    std::optional<dsp::RenderParams> getActiveFactoryPresetParams() const;
+    void attachContextMenu(juce::Slider& slider,
+                           const juce::String& label,
+                           double defaultVal,
+                           ui::SliderContextMenu::FormatFn formatter = {},
+                           ui::SliderContextMenu::PresetValueFn presetGetter = {});
     void openBrowseDialog();
     void openSavePresetDialog();
     void openLoadPresetDialog();
@@ -99,13 +139,18 @@ private:
     void updateSegmentedStyles();
     void updateActionBar();
     static bool hasSupportedAudioExtension(const juce::File& file);
+    static bool isTextInputFocused();
 
     static constexpr int kPresetFactoryBaseId = 100;
     static constexpr int kPresetUserBaseId = 1000;
     static constexpr int kPresetSaveActionId = 9001;
     static constexpr int kPresetLoadActionId = 9002;
-    static constexpr int kCollapsedHeight = 548;
-    static constexpr int kExpandedHeight = 702;
+    static constexpr int kDefaultWidth = 836;
+    static constexpr int kMinWidth = 768;
+    static constexpr int kCollapsedHeight = 556;
+    static constexpr int kExpandedHeight = 716;
+    static constexpr int kMinCollapsedHeight = 516;
+    static constexpr int kMinExpandedHeight = 676;
 
     RiseItAudioProcessor& processor_;
     ui::RiseItLookAndFeel lookAndFeel_;
@@ -117,6 +162,10 @@ private:
     bool lastPreviewPlaying_ = false;
     bool isDraggingOut_ = false;
     bool updatingPresetBox_ = false;
+
+    float hostScale_ = 1.0f;
+    float userScale_ = 1.0f;
+    bool applyingScale_ = false;
 
     std::vector<juce::File> userPresetFiles_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
@@ -151,11 +200,11 @@ private:
     std::unique_ptr<MacroKnob> widthKnob_;
     std::unique_ptr<MacroKnob> levelKnob_;
 
-    // Strip controls (Advanced toggle + compact Batch 1x/3x/5x)
-    juce::TextButton advancedToggleBtn_ { "Advanced [+]" };
+    // Strip controls (Advanced chevron toggle + compact Batch 1x/3x/5x)
+    ChevronToggleButton advancedToggleBtn_ { "Advanced" };
     std::array<juce::TextButton, 3> batchButtons_; // 1, 3, 5
 
-    // Expandable Advanced drawer (3 organized rows)
+    // Expandable Advanced drawer (3 organized rows with visual group dividers)
     // Row 1: Curve, Bend, Pitch Start, Resonance, Seed + Rand
     juce::ComboBox curveBox_;
     juce::Slider bendSlider_;
@@ -192,8 +241,14 @@ private:
     ui::ExternalDragButton dragOutBtn_ { "Drag WAV to Playlist", "Load a sample first", false };
     VectorIconButton revealBtn_;
 
+    // Inline status-bar recovery button visible in Error state (04-ux-spec.md)
+    juce::TextButton errorActionBtn_ { "Retry" };
+
     // Settings overlay (non-modal)
     ui::SettingsOverlay settingsOverlay_;
+
+    // Declared AFTER all sliders so MouseListeners detach before sliders destruct.
+    std::vector<std::unique_ptr<ui::SliderContextMenu>> sliderMenus_;
 
     // Tooltip window kept last in z-order
     std::unique_ptr<juce::TooltipWindow> tooltipWindow_;
