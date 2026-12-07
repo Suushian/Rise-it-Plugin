@@ -1,52 +1,71 @@
 #pragma once
 
 #include "plugin/PluginProcessor.h"
+#include "ui/ExternalDragButton.h"
+#include "ui/SettingsOverlay.h"
+#include "ui/Theme.h"
+#include "ui/WaveformView.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <memory>
 
 namespace riseit
 {
 
-// Reusable external file drag card for single and batch WAV drag-out spikes.
-class ExternalDragCard final : public juce::Component,
-                               public juce::SettableTooltipClient
+// Minimal vector-icon button (gear / folder) avoiding non-ASCII emoji glyphs.
+class VectorIconButton final : public juce::Button
 {
 public:
-    ExternalDragCard(juce::String titleText, juce::String subtitleText, bool primaryStyle);
+    using DrawFn = std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)>;
 
-    void setFiles(const juce::StringArray& files);
-    void setReady(bool isReady, const juce::String& updatedTitle = {}, const juce::String& updatedSubtitle = {});
-    bool isReady() const noexcept { return ready_; }
+    VectorIconButton(const juce::String& name, DrawFn drawFn);
 
-    std::function<void(const juce::StringArray&)> onDragStarted;
-    std::function<void(bool)> onDragFinished;
-
-    void paint(juce::Graphics& g) override;
-    void mouseEnter(const juce::MouseEvent& event) override;
-    void mouseExit(const juce::MouseEvent& event) override;
-    void mouseDown(const juce::MouseEvent& event) override;
-    void mouseDrag(const juce::MouseEvent& event) override;
-    void mouseUp(const juce::MouseEvent& event) override;
+    void paintButton(juce::Graphics& g,
+                     bool shouldDrawButtonAsHighlighted,
+                     bool shouldDrawButtonAsDown) override;
 
 private:
-    juce::String title_;
-    juce::String subtitle_;
-    juce::StringArray files_;
-    bool primary_ = true;
-    bool ready_ = false;
-    bool hovered_ = false;
-    bool dragging_ = false;
-    bool dragDispatched_ = false;
+    DrawFn drawFn_;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ExternalDragCard)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VectorIconButton)
 };
 
-// Minimal dark English-only Phase 0 spike UI (AD-11).
+// Labeled rotary macro knob with numeric readout and double-click reset.
+class MacroKnob final : public juce::Component
+{
+public:
+    using FormatFn = std::function<juce::String(double)>;
+
+    MacroKnob(const juce::String& labelText,
+              double minVal,
+              double maxVal,
+              double step,
+              double defaultVal,
+              FormatFn formatter,
+              const juce::String& tooltipText);
+
+    void setValueSilently(double value);
+    void setKnobEnabled(bool enabled);
+
+    std::function<void(double)> onValueChanged;
+
+    void resized() override;
+    void paint(juce::Graphics& g) override;
+
+private:
+    juce::String labelText_;
+    FormatFn formatter_;
+    juce::Slider slider_;
+    juce::Label valueLabel_;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroKnob)
+};
+
+// Phase 2 minimal dark English-only VST3 Editor (AD-11, AD-12, 04-ux-spec.md).
 class RiseItAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          public juce::FileDragAndDropTarget,
                                          private juce::Timer
@@ -58,7 +77,6 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    // FileDragAndDropTarget (Explorer drag-in spike).
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void fileDragEnter(const juce::StringArray& files, int posX, int posY) override;
     void fileDragExit(const juce::StringArray& files) override;
@@ -66,51 +84,89 @@ public:
 
 private:
     void timerCallback() override;
+    void syncUiFromProcessor(bool force = false);
     void openBrowseDialog();
-    void inspectInputFile(const juce::File& file, const juce::String& sourceTag);
-    void generateSpikeFiles();
-    void updateBarButtons();
-    void markSpikeStale(const juce::String& reason);
-    void appendLog(const juce::String& line);
-    void copyReportToClipboard();
+    void revealExportsInExplorer();
+    void updateSegmentedStyles();
+    void updateActionBar();
     static bool hasSupportedAudioExtension(const juce::File& file);
 
     RiseItAudioProcessor& processor_;
-    juce::AudioFormatManager formatManager_;
+    ui::RiseItLookAndFeel lookAndFeel_;
+
+    UiStateSnapshot snapshot_;
+    std::uint64_t lastRevision_ = 0;
+    bool advancedOpen_ = false;
+    bool previewSourceOverride_ = false;
+    bool lastPreviewPlaying_ = false;
+    bool isDraggingOut_ = false;
+
     std::unique_ptr<juce::FileChooser> fileChooser_;
 
-    // State
-    bool fileDragHover_ = false;
-    bool spikeReady_ = false;
-    bool spikeStale_ = false;
-    double lastRenderedBpm_ = kDefaultBpm;
-    int lastRenderedBars_ = 4;
-    int lastSyncedBars_ = 4;
-    juce::File exportDir_;
-    juce::File singleSpikeFile_;
-    juce::StringArray batchSpikeFiles_;
-    juce::String droppedSummary_ { "No file loaded yet. Drop a WAV/AIFF/FLAC/MP3 from Windows Explorer or click Browse." };
-    juce::String statusLine_ { "Status: Ready to generate Phase 0 spike WAVs." };
-    juce::StringArray eventLog_;
+    // Header controls
+    juce::Slider bpmSlider_;
+    juce::TextButton bpmSyncBtn_ { "Sync" };
+    VectorIconButton settingsBtn_;
 
-    // Controls
-    juce::TextButton browseButton_ { "Browse..." };
-    std::array<juce::TextButton, 3> barButtons_; // 1, 2, 4 bars for quick spike testing
-    juce::TextButton generateButton_ { "Generate Spike WAVs" };
-    juce::TextButton revealButton_ { "Reveal in Explorer" };
-    juce::TextButton copyLogButton_ { "Copy Spike Log" };
+    // Waveform + file actions
+    ui::WaveformView waveformView_;
+    juce::TextButton browseBtn_ { "Browse" };
+    juce::TextButton clearBtn_ { "Clear" };
 
-    ExternalDragCard singleDragCard_ { "Drag 1 WAV to Playlist", "Generate spike files first", true };
-    ExternalDragCard batchDragCard_ { "Drag 3 WAVs to Playlist (Batch)", "Tests FL Studio 26 multi-file drop", false };
-    std::array<std::unique_ptr<ExternalDragCard>, 3> batchItemCards_;
+    // Structure bar
+    std::array<juce::TextButton, 5> barButtons_;   // 1, 2, 4, 8, 16
+    juce::TextButton modeStretchBtn_ { "Stretch" };
+    juce::TextButton modeTapeBtn_ { "Tape" };
+    juce::TextButton endCutBtn_ { "Cut" };
+    juce::TextButton endRingBtn_ { "Ring" };
+    juce::Slider tailSlider_;
+    std::array<juce::TextButton, 3> batchButtons_; // 1, 3, 5
 
-    juce::TextEditor logView_;
+    // Primary sound macros (Phase 2 active DSP controls)
+    juce::Slider intensitySlider_;
+    juce::Label intensityValLabel_;
+    std::unique_ptr<MacroKnob> pitchKnob_;
+    std::unique_ptr<MacroKnob> filterKnob_;
+    std::unique_ptr<MacroKnob> resonanceKnob_;
+    std::unique_ptr<MacroKnob> levelKnob_;
+
+    // Expandable Advanced drawer
+    juce::TextButton advancedToggleBtn_ { "Advanced [+]" };
+    juce::ComboBox curveBox_;
+    juce::Slider bendSlider_;
+    juce::Slider hpStartSlider_;
+    juce::Slider hpEndSlider_;
+    juce::Slider lpStartSlider_;
+    juce::Slider lpEndSlider_;
+    juce::Slider seedSlider_;
+    juce::TextButton seedRandBtn_ { "Rand" };
+
+    // Batch variation selector strip (visible when Ready & batchCount > 1)
+    std::array<juce::TextButton, 5> varSelectBtns_;
+    ui::ExternalDragButton varSingleDragBtn_ { "Drag Selected", "", true };
+
+    // Workflow action bar
+    juce::TextButton previewBtn_ { "Preview Source" };
+    juce::TextButton previewSrcToggleBtn_ { "Src" };
+    juce::TextButton renderBtn_ { "Render" };
+    ui::ExternalDragButton dragOutBtn_ { "Drag WAV to Playlist", "Load a sample first", false };
+    VectorIconButton revealBtn_;
+
+    // Settings overlay (non-modal)
+    ui::SettingsOverlay settingsOverlay_;
+
+    // Tooltip window kept last in z-order
     std::unique_ptr<juce::TooltipWindow> tooltipWindow_;
 
-    // Layout rects cached for paint()
-    juce::Rectangle<int> dropZoneRect_;
+    // Cached layout rectangles for paint()
     juce::Rectangle<int> headerRect_;
+    juce::Rectangle<int> structureRect_;
+    juce::Rectangle<int> macroCardRect_;
+    juce::Rectangle<int> advancedRect_;
+    juce::Rectangle<int> batchRowRect_;
+    juce::Rectangle<int> progressBarRect_;
     juce::Rectangle<int> statusRect_;
+    juce::Rectangle<int> infoStripRect_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RiseItAudioProcessorEditor)
 };

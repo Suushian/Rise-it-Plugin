@@ -1,6 +1,6 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** **فاز ۰ و فاز ۱ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md) و [reports/phase-1.md](reports/phase-1.md)). آماده شروع **فاز ۲ (اتصال VST3 و workflow حداقلی قابل استفاده)**. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **فاز ۰، فاز ۱ و فاز ۲ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md) و [reports/phase-2.md](reports/phase-2.md)). آماده شروع **فاز ۳ (کاربردی‌سازی موزیکال و presetها)**. پایان هر فاز گزارش جداگانه دارد.
 
 ## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
 **هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
@@ -48,26 +48,26 @@
 - [x] تست‌های واحد پایه پاس شوند (`17/17`, `8830/8830`).
 - [x] UI هنوز الزاماً کامل نیست (اتصال در فاز ۲).
 
-## فاز ۲ — اتصال VST3 و workflow حداقلی قابل استفاده
+## فاز ۲ — اتصال VST3 و workflow حداقلی قابل استفاده *(تکمیل‌شده — `PASS`)*
 **هدف:** اولین نسخه واقعاً قابل استفاده در FL Studio.
 
 کارها:
-- `PluginProcessor`: audio pass-through، خواندن `AudioPlayHead` با `std::atomic`، و **state باینری versioned** (FLAC بدون Base64 + `gainScale` برای `32-bit float`؛ `AD-05`).
-- `SettingsManager` برای ذخیره سراسری مسیر پوشه Export (`%APPDATA%/RiseIt/settings.json`).
-- UI حداقلی (متن‌های انگلیسی یکدست؛ `AD-11`): drop/browse، waveform، region markers، bars، BPM، ماکروهای اصلی.
-- پخش **Preview** برای هر دو حالت منبع خام (`Loaded`/`Stale`) و خروجی رندرشده (`Ready`).
-- جریان `Render → Export (atomic, vNN) → Drag WAV` (+ `Reveal in Explorer`).
-- مدیریت دقیق وضعیت `Stale` (غیرفعال شدن Drag پس از تغییر پارامتر/BPM؛ `AD-12`).
-- تست دستی save/load پروژه `.flp` روی FL Studio کاربر (شامل حذف فایل اصلی و تست عدم overwrite فایل قفل‌شده).
+- [x] `PluginProcessor`: audio pass-through، خواندن `AudioPlayHead` با `std::atomic`، و **state باینری versioned** (`RSIT` v1 با FLAC 24-bit بدون Base64 + `gainScale` برای `32-bit float`؛ `AD-05`).
+- [x] `SettingsManager` برای ذخیره سراسری مسیر پوشه Export (`%APPDATA%/RiseIt/settings.json`) با تشخیص مسیر OneDrive.
+- [x] UI حداقلی (متن‌های انگلیسی یکدست و pure ASCII؛ `AD-11`): drop/browse، waveform، region markers قابل درگ، `Bars`/`BPM`/`Sync`/`Mode`/`End`/`Batch`، ماکروهای اصلی (`Intensity`, `Pitch`, `Filter`, `Resonance`, `Level`) و کشوی `Advanced`.
+- [x] پخش **Preview** lock-free برای هر دو حالت منبع خام (`Loaded`/`Stale`) و خروجی رندرشده (`Ready`) + سوییچ سریع `Src`.
+- [x] جریان `Render → Export (atomic, vNN) → Drag WAV` (تکی و Batch `3x/5x`) + `Reveal in Explorer`.
+- [x] مدیریت دقیق وضعیت `Stale` (غیرفعال شدن Drag پس از تغییر پارامتر/BPM؛ `AD-12`).
+- [x] تست دستی save/load پروژه `.flp` و workflow کامل روی **FL Studio 26** کاربر — تأییدشده (`PASS`).
 
 خروجی:
-- build `.vst3` قابل استفاده شخصی (از CI ویندوز).
-- گزارش `docs/reports/phase-2.md` همراه با چک‌لیست تست دستی FL.
+- build `.vst3` قابل استفاده شخصی (CI Run `#47816093615`، Artifact ID `16058740597`، `pluginval v1.0.4` سطح ۵ `SUCCESS`).
+- گزارش نهایی [reports/phase-2.md](reports/phase-2.md) (`PASS`).
 
 شرط پایان:
-- سناریوی end-to-end در FL پاس شود.
-- پروژه save/load شود و سمپل (از جمله `32-bit float`) سالم بماند.
-- drag-out یا fallback تأییدشده کار کند.
+- [x] سناریوی end-to-end در FL Studio 26 پاس شود.
+- [x] پروژه `.flp` save/load شود و سمپل (با FLAC 24-bit + `gainScale` برای `32-bit float`) سالم بماند.
+- [x] drag-out (تکی و Batch) و fallback `Reveal in Explorer` کار کنند.
 
 ## فاز ۳ — کاربردی‌سازی موزیکال و presetها
 **هدف:** رسیدن به معیار پوشش ۹۰٪ سناریوهای نماینده.
