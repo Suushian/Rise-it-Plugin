@@ -1174,7 +1174,9 @@ void RiseItAudioProcessorEditor::setScaleFactor(float newScale)
 
 void RiseItAudioProcessorEditor::applyUserScalePercent(int scalePercent)
 {
-    const int sanitized = sanitizeUiScalePercent(scalePercent);
+    GlobalSettings tmp;
+    tmp.uiScalePercent = scalePercent;
+    const int sanitized = SettingsManager::sanitize(tmp).uiScalePercent;
     const float nextUser = static_cast<float>(sanitized) / 100.0f;
     if (std::abs(nextUser - userScale_) < 0.005f)
         return;

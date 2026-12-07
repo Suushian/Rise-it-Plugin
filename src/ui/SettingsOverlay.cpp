@@ -53,7 +53,6 @@ SettingsOverlay::SettingsOverlay()
     sampleRateBox_.addItem("Follow DAW (Recommended)", 1);
     sampleRateBox_.addItem("44,100 Hz", 44100);
     sampleRateBox_.addItem("48,000 Hz", 48000);
-    sampleRateBox_.addItem("96,000 Hz", 96000);
     sampleRateBox_.setTooltip("Output WAV sample rate. 'Follow DAW' matches FL Studio's current rate.");
     sampleRateBox_.onChange = [this]
     {
@@ -145,14 +144,12 @@ void SettingsOverlay::syncFromSettings(const GlobalSettings& settings,
 
     pathField_.setText(pathToJuce(resolvedExportDir), juce::dontSendNotification);
 
-    const int srId = (settings.exportSampleRate == 44100
-                      || settings.exportSampleRate == 48000
-                      || settings.exportSampleRate == 96000)
+    const int srId = (settings.exportSampleRate == 44100 || settings.exportSampleRate == 48000)
                          ? settings.exportSampleRate
                          : 1;
     sampleRateBox_.setSelectedId(srId, juce::dontSendNotification);
 
-    const int sanitized = sanitizeUiScalePercent(settings.uiScalePercent);
+    const int sanitized = SettingsManager::sanitize(settings).uiScalePercent;
     int scaleIdx = 0;
     for (int i = 0; i < static_cast<int>(kScalePercents.size()); ++i)
         if (kScalePercents[static_cast<std::size_t>(i)] == sanitized)
@@ -177,7 +174,7 @@ void SettingsOverlay::browseExportFolder()
             return;
 
         const auto utf8 = selected.getFullPathName().toRawUTF8();
-        current_.exportDirectoryUtf8 = utf8;
+        current_.exportDirectory = utf8;
         resolvedDir_ = std::filesystem::path(
             reinterpret_cast<const char8_t*>(utf8));
         isOneDrive_ = SettingsManager::isLikelyOneDrivePath(resolvedDir_);
