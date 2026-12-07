@@ -1,6 +1,6 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** **فاز ۰ تکمیل و با وضعیت `PASS` بسته شد** (رک. [reports/phase-0.md](reports/phase-0.md)). آماده شروع **فاز ۱ (موتور DSP آفلاین)**. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **فاز ۰ و فاز ۱ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md) و [reports/phase-1.md](reports/phase-1.md)). آماده شروع **فاز ۲ (اتصال VST3 و workflow حداقلی قابل استفاده)**. پایان هر فاز گزارش جداگانه دارد.
 
 ## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
 **هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
@@ -26,27 +26,27 @@
 - drag-out (تکی و batch) تأیید شود یا fallback رسمی مستند شود.
 - build دستورالعمل تکرارپذیر داشته باشد.
 
-## فاز ۱ — موتور آفلاین و خروجی WAV
+## فاز ۱ — موتور آفلاین و خروجی WAV *(تکمیل‌شده — `PASS`)*
 **هدف:** ساخت هسته DSP مستقل از UI و قابل تست خودکار روی Linux و Windows.
 
 کارها:
-- `SourceManager` برای decode (شامل `32-bit float` با `gainScale`)، trim و waveform data.
-- `RenderEngine` با worker thread، snapshot immutable، progress و cancel.
-- پیاده‌سازی اولیه `Stretch` (Signalsmith با **جبران latency/pre-roll**)، `Tape` (با **انتگرال عددی منحنی سرعت** و loop crossfade)، `Filter`، `Amp` و `Safety` (DC remove، micro-fades، ceiling کاهنده `-1.0 dBTP` با oversampling 4×، TPDF dither با silence auto-mute).
-- PRNG مستقل از پلتفرم (`AD-15`).
-- `ExportManager`: نوشتن atomic WAV 24-bit با نسخه‌گذاری افزایشی `vNN` (بدون overwrite).
-- تست‌های واحد برای طول، grid، latency compensation، انتگرال Tape در `+24 st`، true-peak، silence، click و determinism.
-- benchmark اولیه روی منبع ۶۰ ثانیه‌ای.
+- [x] `SourceManager` برای decode (WAV/AIFF شامل `32-bit float` با `gainScale` و `loadFromBuffer`)، trim، resample و waveform data.
+- [x] `RenderEngine` با worker thread، snapshot immutable، progress، cancel و batch (`1 / 3 / 5`).
+- [x] پیاده‌سازی اولیه `Stretch` (Signalsmith با **جبران latency/pre-roll دقیق `delta = 0`**)، `Tape` (با **انتگرال عددی منحنی سرعت** و loop crossfade zero-copy)، `Filter` (Cytomic ZDF SVF)، `Amp` + `Dry Gate` (`AD-10`) و `Safety` (DC remove با حفظ سکوت انتهایی، micro-fades، ceiling کاهنده `-1.0 dBTP` با oversampling 4×، TPDF dither با silence auto-mute).
+- [x] PRNG مستقل از پلتفرم (`SplitMix64` — `AD-15`).
+- [x] `ExportNaming` / `writeFileAtomic`: نوشتن atomic WAV 24-bit با نسخه‌گذاری افزایشی `vNN` (بدون overwrite) و retry/backoff کران‌دار برای قفل‌های گذرای OneDrive/AV.
+- [x] تست‌های واحد (`17/17` case، `8830/8830` assertion) برای طول، grid، latency compensation، انتگرال Tape در `+24 st`، true-peak، silence، click، rapid cancel و determinism روی Linux GCC و Windows MSVC CI (`#47811470308`).
+- [x] benchmark اولیه روی منابع `1s / 10s / 60s` (`tools/riseit_bench.cpp` — `~272–300 ms` برای `4 bar @ 128 BPM` و `115.2 MB` peak RSS روی Windows MSVC).
 
 خروجی:
-- کتابخانه/ماژول render قابل تست (پاس‌شده روی Linux و Windows MSVC CI).
-- چند fixture صوتی ساختگی/آزاد.
-- گزارش `docs/reports/phase-1.md` با benchmark و known artifacts.
+- کتابخانه/ماژول `riseit_dsp` قابل تست (پاس‌شده روی Linux و Windows MSVC CI + `pluginval v1.0.4` سطح ۵).
+- fixtureهای صوتی ساختگی/آزاد در `src/dsp/Fixtures.h`.
+- گزارش [reports/phase-1.md](reports/phase-1.md) با جدول benchmark دوپلتفرمی و محدودیت‌های شناخته‌شده.
 
 شرط پایان:
-- یک سمپل ورودی به riser چهار bar دقیق روی bar line تبدیل و WAV معتبر تولید شود.
-- تست‌های واحد پایه پاس شوند.
-- UI هنوز الزاماً کامل نیست.
+- [x] یک سمپل ورودی به riser چهار bar دقیق روی bar line تبدیل و WAV معتبر تولید شود.
+- [x] تست‌های واحد پایه پاس شوند (`17/17`, `8830/8830`).
+- [x] UI هنوز الزاماً کامل نیست (اتصال در فاز ۲).
 
 ## فاز ۲ — اتصال VST3 و workflow حداقلی قابل استفاده
 **هدف:** اولین نسخه واقعاً قابل استفاده در FL Studio.

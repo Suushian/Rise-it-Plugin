@@ -9,6 +9,7 @@ on:
       - "cmake/**"
       - "src/**"
       - "tests/**"
+      - "tools/riseit_bench.cpp"
       - ".github/workflows/windows-build.yml"
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "cmake/**"
       - "src/**"
       - "tests/**"
+      - "tools/riseit_bench.cpp"
       - ".github/workflows/windows-build.yml"
   workflow_dispatch:
     inputs:
@@ -53,13 +55,14 @@ jobs:
             -DRISEIT_BUILD_PLUGIN=ON `
             -DRISEIT_BUILD_STANDALONE=$standalone `
             -DRISEIT_BUILD_TESTS=ON `
+            -DRISEIT_BUILD_BENCH=ON `
             -DRISEIT_FETCH_SIGNALSMITH=ON `
             -DRISEIT_COPY_PLUGIN_AFTER_BUILD=OFF
 
-      - name: Build VST3 and Unit Tests (Release)
+      - name: Build VST3, Unit Tests, and Benchmark (Release)
         shell: pwsh
         run: |
-          $targets = @("RiseIt_VST3", "riseit_tests")
+          $targets = @("RiseIt_VST3", "riseit_tests", "riseit_bench")
           if ("${{ inputs.build_standalone }}" -eq "true") {
             $targets += "RiseIt_Standalone"
           }
@@ -68,7 +71,31 @@ jobs:
       - name: Run Unit Tests (doctest)
         shell: pwsh
         run: |
-          ctest --test-dir build -C Release --output-on-failure
+          $testOut = & build/Release/riseit_tests.exe 2>&1
+          $code = $LASTEXITCODE
+          $testOut | ForEach-Object { Write-Host $_ }
+          $summary = ($testOut | Where-Object { $_ -match "test cases:|assertions:|Status:|ERROR:|FAILED" } | Select-Object -Last 8) -join " | "
+          if ($code -ne 0) {
+            Write-Host "::error title=doctest FAIL (exit $code)::$summary"
+            exit $code
+          }
+          Write-Host "::notice title=doctest PASS::$summary"
+
+      - name: Run Offline DSP Benchmark (Release)
+        shell: pwsh
+        run: |
+          $benchOut = & build/Release/riseit_bench.exe 2>&1
+          $code = $LASTEXITCODE
+          $benchOut | ForEach-Object { Write-Host $_ }
+          $summary = ($benchOut | Where-Object { $_ -match "src\s*\||hot\s*\||Peak process RSS" }) -join " | "
+          if ($summary.Length -gt 1400) {
+            $summary = $summary.Substring(0, 1400)
+          }
+          if ($code -ne 0) {
+            Write-Host "::error title=riseit_bench FAIL (exit $code)::$summary"
+            exit $code
+          }
+          Write-Host "::notice title=riseit_bench PASS::$summary"
 
       - name: Validate RiseIt.vst3 with pluginval (incl. Editor & State tests)
         shell: pwsh

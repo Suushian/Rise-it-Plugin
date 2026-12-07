@@ -3,7 +3,7 @@
 > **نام محصول:** **RiseIt** (ریپو: `Rise-it-Plugin` — نهایی‌شده، رک. `AD-16`)  
 > **ریپو:** `https://github.com/Suushian/Rise-it-Plugin`  
 > **سیستم و میزبان هدف:** **Windows 11 x64** + **FL Studio 26**  
-> **وضعیت:** **فاز ۰ تکمیل‌شده (`PASS`) — آماده شروع فاز ۱ (موتور DSP آفلاین)**. اسکلت VST3 (`JUCE 9.0.6`)، CI ویندوز + `pluginval` سطح ۵، و تست واقعی در FL Studio 26 پاس شده‌اند.
+> **وضعیت:** **فاز ۰ و فاز ۱ تکمیل‌شده (`PASS`) — آماده شروع فاز ۲ (اتصال VST3 و workflow قابل استفاده)**. موتور DSP آفلاین (`riseit_dsp`)، تست‌های واحد (`17/17`, `8830/8830` assertion)، بنچمارک ۶۰ ثانیه‌ای (`~272 ms`، `115.2 MB` peak RSS) و CI ویندوز + `pluginval v1.0.4` سطح ۵ پاس شده‌اند.
 
 ## هدف محصول
 یک پلاگین **VST3** برای **FL Studio 26** (Windows x64) که از یک لوپ یا سمپل ورودی، Riser آماده‌ی استفاده (تکی یا **Batch Variation** با ۳/۵ واریاسیون) بسازد و خروجی WAV 24-bit را بتوان مستقیم به Playlist درگ کرد.
@@ -35,7 +35,8 @@
 | [docs/decisions.md](docs/decisions.md) | تصمیم‌های معماری ثبت‌شده (`AD-01` تا `AD-18`) |
 | [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی فاز ۰ |
 | [docs/reports/phase-0.md](docs/reports/phase-0.md) | گزارش نهایی فاز ۰ (`PASS`) |
+| [docs/reports/phase-1.md](docs/reports/phase-1.md) | گزارش نهایی فاز ۱ (`PASS` — موتور DSP آفلاین و benchmark) |
 
 ## اقدام بعدی
-1. شروع **فاز ۱** طبق [docs/05-roadmap.md](docs/05-roadmap.md): ساخت هسته DSP آفلاین (`SourceManager`, `RenderEngine`, `Stretch`/`Tape`, `Filter`, `Amp`, `Safety` با true-peak 4× و retry برای پوشه OneDrive).
-2. ثبت گزارش پایان فاز ۱ در `docs/reports/phase-1.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
+1. شروع **فاز ۲** طبق [docs/05-roadmap.md](docs/05-roadmap.md): اتصال `riseit_dsp` به `PluginProcessor` / `PluginEditor`، state باینری `RSIT` v1 (FLAC + `gainScale`)، `SettingsManager` (`%APPDATA%/RiseIt/settings.json`)، پخش **Preview** (`Loaded`/`Stale`/`Ready`) و جریان کامل `Render → Export → Drag` در FL Studio 26.
+2. ثبت گزارش پایان فاز ۲ در `docs/reports/phase-2.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
