@@ -1,9 +1,9 @@
-# Phase 4 Report — RiseIt (v4 Orbital Center-Stage Layout & Embedded Typography)
+# Phase 4 Report — RiseIt (v4.3 Final — Orbital UI, VBlank, 112 Presets & Unified Glass Theme)
 
 ## خلاصه
 - **فاز:** فاز ۴ — بازطراحی و صیقل UI/UX پرچم‌دار (`docs/05-roadmap.md` و `docs/04-ux-spec.md`)
 - **تاریخ:** `2026-12-07`
-- **branch:** `arena/3608123c-rise-it-plugin`
+- **branch:** `arena/3608123c-rise-it-plugin` (ادغام‌شده به `main` از طریق Pull Request #6)
 - **تاریخچه نسخه‌های فاز ۴:**
   - **Pass 1 (تأیید عملکردی):** کد `95b334e` | گزارش `59232b4` | CI `#47841533105` (`success` در `5m32s`، آرتیفکت `16070071369`). تأیید صحت عملکرد در FL Studio 26 و درخواست بازطراحی بصری سخت‌افزاری.
   - **Pass 2 / v2 (بازطراحی پرچم‌دار):** کد `15b5166` (پس از `d9ea812`, `0e3ac30`) | گزارش `3f79dc5` | CI `#47856821793` (`success` در `5m44s`، آرتیفکت `16075483300`). درخواست مدرن‌تر و مینیمال‌تر شدن، انیمیشن‌های بیشتر و حذف دایره آبی حین drag ناب‌ها.
@@ -11,17 +11,17 @@
   - **Pass 4 / v4 (چیدمان مداری تک‌مسیره `Center-Stage One-Flow` + فونت‌های داخلی):** کد `f02cb29` | گزارش `d78958f` | CI `#47871080316` (`success` در `4m52s`، آرتیفکت `16081873858`). کاربر طراحی، چیدمان و فونت را پسندید و درخواست کرد **بدون حذف یا اضافه کردن هیچ عنصری، انیمیشن‌ها واقعاً `60 Hz`، نرم و روان شوند**.
   - **Pass 5 / v4.1 (همگام‌سازی سخت‌افزاری `VBlank` + روان‌سازی کامل انیمیشن‌ها):** کد `eb2d907` | گزارش `c944fa7` | CI `#47878158302` (`success` در `6m20s`، آرتیفکت `16086069392`). با رضایت کامل کاربر تأیید شد و درخواست افزودن **۱۰۰ پریست آماده استفاده خاص و متفاوت** ثبت گردید.
   - **Pass 6 / v4.2 (افزودن ۱۰۰ پریست کارخانه‌ای منحصربه‌فرد؛ مجموع ۱۱۲ پریست):** کد `3a8a42f` | گزارش `bb38f93` | CI `#47884858264` (`success` در `7m43s`، آرتیفکت `16090260637`).
-  - **Pass 7 / v4.3 (نسخه فعلی — یکپارچه‌سازی کامل Tooltipهای هاور، منوهای پاپ‌آپ/ورودی‌ها و پنجره `Settings` با تم اصلی):**
+  - **Pass 7 / v4.3 (نسخه نهایی — یکپارچه‌سازی کامل Tooltipهای هاور، منوهای پاپ‌آپ/ورودی‌ها و پنجره `Settings` با تم اصلی):**
     - کد: **`246cfb6`** (`246cfb6b1136e82c21c8b80722bc1af4c2a39694`) — `6` فایل (`src/ui/Theme.h`، `src/ui/HardwareWidgets.cpp`، `src/ui/SettingsOverlay.{h,cpp}`، `src/plugin/PluginEditor.{h,cpp}`؛ `+613/-136`).
 - **CI نهایی v4.3 (Windows MSVC x64):** Run **[`#47889114524`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524)** (**در اولین اجرا `success`** در `6m41s`، Job `146874192393`).
-- **آرتیفکت VST3:** **`RiseIt-Windows-x64-VST3`** — ID: **`16091179614`** (`4,953,176` بایت ≈ `4.72 MiB`، `/MT`).
-- **دانلود مستقیم آرتیفکت v4.3:** `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524/artifacts/16091179614`
-- **وضعیت کلی:** **`PARTIAL`** *(تمامی بررسی‌های خودکار روی Windows MSVC x64 در اولین اجرا `PASS` شدند: `doctest` **`35/35`** / **`14,705/14,705`** assertion، بنچمارک **`16/16`**، ماتریس **`30/30 PASS`** و **`pluginval v1.0.4` سطح ۵**؛ در انتظار تأیید نهایی کاربر در FL Studio 26).*
+- **آرتیفکت VST3 نهایی فاز ۴:** **`RiseIt-Windows-x64-VST3`** — ID: **`16091179614`** (`4,953,176` بایت ≈ `4.72 MiB`، `/MT`).
+- **دانلود مستقیم آرتیفکت نهایی فاز ۴ (v4.3):** `https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524/artifacts/16091179614`
+- **وضعیت کلی:** **`PASS`** *(تمامی بررسی‌های خودکار روی Windows MSVC x64 با موفقیت پاس شدند — `doctest` **`35/35`** / **`14,705/14,705`** assertion، تست رندر کامل **`112/112`** پریست، بنچمارک **`16/16`** با `Peak RSS: 115.4 MB`، ماتریس **`30/30 PASS`** و **`pluginval v1.0.4` سطح ۵** — و **کاربر در FL Studio 26 روی Windows 11 x64 نسخه نهایی را تأیید کرد**: «الان عالیه»).*
 
-> **تغییرناپذیری DSP و State:** فرمت `RSIT` v1 (FLAC + JSON `schemaVersion = 2`)، هسته `riseit_dsp`، `PluginProcessor`، تعداد پارامترهای میزبان (`0`) و پالت `PaletteTokens.h` در v4 کاملاً دست‌نخورده باقی ماندند.
+> **تغییرناپذیری DSP و State:** فرمت `RSIT` v1 (FLAC + JSON `schemaVersion = 2`)، الگوریتم‌های هسته `riseit_dsp`، ۱۲ پریست کلاسیک اولیه (`#001..#012`)، `PluginProcessor`، تعداد پارامترهای میزبان (`0`) و پالت `PaletteTokens.h` (WCAG 2.1 AA+/AAA) کاملاً سازگار با نسخه‌های قبل حفظ شدند.
 
 ## محیط تست
-- **Windows CI Build (v4):** GitHub Actions `windows-latest`، Visual Studio x64 / MSVC (`/W4 /permissive- /utf-8 /MT`، Release)، Run [`#47871080316`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47871080316).
+- **Windows CI Build (نهایی v4.3):** GitHub Actions `windows-latest`، Visual Studio x64 / MSVC (`/W4 /permissive- /utf-8 /MT`، Release)، Run [`#47889114524`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524).
 - **وابستگی‌های پین‌شده:** `JUCE 9.0.6` (`654bdbc7`)، `signalsmith-stretch 1.4.0` (`a670068d`)، `signalsmith-linear 0.6.4` (`de55e6a5`)، `doctest v2.5.3` (`2d0a9359`).
 - **فونت‌های داخلی جدید (`assets/fonts/`، مجوز `SIL OFL 1.1`):**
   - `SpaceGroteskRegular.ttf` (`114,428` B)
@@ -136,19 +136,25 @@
 - **Windows MSVC x64 CI (v4.3 — کامیت `246cfb6`) — Run [`#47889114524`](https://github.com/Suushian/Rise-it-Plugin/actions/runs/47889114524) (`success` در `6m41s`، Job `146874192393`):**
   - `Build`: **`PASS`** (`0` خطا/هشدار کد) | `doctest`: **`35/35`** (`14,705/14,705` assertion) | `riseit_bench`: **`16/16 PASS`** (`Peak RSS: 115.4 MB`؛ `Vocal Lift` `358.5 ms`) | `--matrix`: **`30/30 PASS`** (`Peak RSS: 26.7 MB`) | `pluginval v1.0.4` L5: **`SUCCESS`** | آرتیفکت: **`16091179614`** (`4,953,176` بایت ≈ `4.72 MiB`).
 
-## چک‌لیست تست دستی کاربر در FL Studio 26 (Windows 11 x64)
-1. **نصب:** دانلود و استخراج آرتیفکت **`16091179614`** و جایگزینی `RiseIt.vst3`.
-2. **تایپوگرافی جدید:** بررسی وضوح و زیبایی `Space Grotesk` در عنوان `RISEIT`، نام presetها، دکمه‌ها و overlayها، و هم‌عرض بودن بدون لرزش `JetBrains Mono` هنگام چرخاندن `INTENSITY` و ناب‌ها.
-3. **چیدمان مداری خلوت (`860 × 560`):**
-   - انداختن یک فایل صوتی (یا کلیک روی بوم خالی) — ظاهر شدن `Replace` و `×` فقط پس از لود.
-   - کشیدن گوی بزرگ مرکزی **`INTENSITY`** و مشاهده روشن شدن ملایم خطوط مسیریابی سیگنال به ناب‌های پیرامونی (و **نبود دایره آبی خط‌دار**).
-   - تغییر `Cut | Ring` و بررسی ظاهر شدن کپسول `1.5s` بدون تکان خوردن ناب‌ها.
-4. **جریان تک‌دکمه‌ای (Single-Flow CTA):**
-   - `Loaded` → یک کلیک روی **`Render Riser`** → مشاهده نوار پیشرفت زنده داخل دکمه و گوی مرکزی → تبدیل خودکار به **`Drag WAV to Playlist →`**.
-   - زدن `Preview Riser` (`Space`) و مشاهده **هاله صوتی استریوی زنده `L/R`** دور گوی مرکزی `INTENSITY` + تست دکمه A/B **`Src`**.
-   - تغییر یک ناب در حالت `Ready` → تبدیل دکمه به **`Re-Render Riser`** کهربایی و قفل شدن کامل Drag (`AD-12`).
-5. **کشوی `More ▾` (`A`)، مرورگر `Preset` (`P`) و `Settings`:** تست `Batch 1x|3x|5x` داخل `More` (و نشانگر `3x`/`5x` پس از بستن)، بررسی نمایش نسخه `RiseIt v0.1.0` در هدر `Settings` و تست مقیاس DPI (`100% / 125% / 150% / 200%`).
+## بررسی نهایی (Final Audit) و چک‌لیست تأیید فاز ۴
+- **ممیزی استاتیک کل کد در پایان فاز ۴:**
+  - `AD-11` (ASCII خالص در کل `src/plugin/`، `src/ui/`، `PaletteTokens.h`، `PresetLibrary.{h,cpp}`، `test_phase3.cpp`، `test_phase4.cpp`): **`PASS`** (`20` فایل، `0` کاراکتر غیر-ASCII).
+  - توازن کامل `{}` و `()` در کل codebase (`63` فایل `.h/.cpp`): **`PASS`**.
+  - پوشش کامل `CMakeLists.txt` برای همه فایل‌های `.cpp` و ۴ فونت `assets/fonts/*.ttf` (`617,464` B + مجوزهای `SIL OFL 1.1`): **`PASS`** (`0` فایل یتیم).
+  - خطوط دیباگ/موقت (`TODO/FIXME/HACK/DBG/printf/std::cout`) در diff فاز ۴: **`0`**.
+  - ترتیب طول عمر و تخریب اعضای `PluginEditor` (`lookAndFeel_ < sliderMenus_ < vblankAttachment_ < tooltipWindow_` + پاک‌سازی صریح در destructor پیش از `setLookAndFeel(nullptr)`): **`PASS`**.
+  - سازگاری ادغام با `origin/main` (`67d94fe`): **`0` تعارض (conflict)**.
+- **چک‌لیست تست عملی کاربر در FL Studio 26 (Windows 11 x64) — همگی تأییدشده (`PASS`):**
+  - [x] نصب و اجرای پایدار `RiseIt.vst3` (`16091179614`، `/MT`).
+  - [x] تایپوگرافی داخلی `Space Grotesk` + اعداد هم‌عرض `JetBrains Mono` بدون لرزش.
+  - [x] چیدمان مداری خلوت (`860 × 560` / بازشده `860 × 724`) و نبود دایره آبی مزاحم حین drag ناب‌ها.
+  - [x] انیمیشن‌های روان همگام با `VBlank` سخت‌افزاری نمایشگر.
+  - [x] جریان تک‌دکمه‌ای (`Render Riser` → `Drag WAV to Playlist →` → `Re-Render Riser` و قفل `AD-12`).
+  - [x] مرورگر ۳ ستونه پریست (`P`) با **۱۱۲ پریست کارخانه‌ای** یکتا در ۱۳ دسته‌بندی + اسکرول روان (`row culling`).
+  - [x] هم‌تم شدن کامل **Tooltipهای هاور**، منوهای `PopupMenu`، فیلدهای `TextEditor` و پنجره **`Settings`**.
 
 ## محدودیت‌های شناخته‌شده و مرحله بعد
-- وضعیت فاز ۴ تا زمان **تأیید نهایی شما در FL Studio 26** به‌صورت **`PARTIAL`** باقی می‌ماند؛ ادغام (merge) فاز ۴ یا شروع **فاز ۵** تنها پس از تأیید صریح شما انجام خواهد شد.
-- هشدار غیرمسدودکننده GitHub Actions بابت deprecated شدن Node.js 20 در `actions/{checkout,cache,upload-artifact}@v4` همچنان بدون اثر روی خروجی است.
+- فاز ۴ با وضعیت **`PASS`** بسته و از طریق **PR #6** در `main` ادغام شد.
+- چند کاراکتر `—` قدیمی در کامنت‌های فاز ۰/۱ (`src/common/` و `src/dsp/`، خارج از رشته‌های UI) وجود دارد که کامپایل `/utf-8` بدون هشدار آنها را می‌پذیرد و اثری روی رابط کاربری ندارد.
+- هشدار غیرمسدودکننده GitHub Actions بابت deprecated شدن Node.js 20 در `actions/{checkout,cache,upload-artifact}@v4` بدون اثر روی خروجی است (در فاز ۵ قابل ارتقا به نسخه جدیدتر actionها).
+- **مرحله بعد:** آماده شروع **فاز ۵ — پایداری، تست استرس، بسته‌بندی شخصی و تحویل نهایی** پس از دستور کاربر.

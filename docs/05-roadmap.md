@@ -1,6 +1,6 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** **فاز ۰، فاز ۱، فاز ۲ و فاز ۳ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md)، [reports/phase-2.md](reports/phase-2.md) و [reports/phase-3.md](reports/phase-3.md)). آماده شروع **فاز ۴ (صیقل UI/UX مینیمال و حرفه‌ای)**. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **فاز ۰، فاز ۱، فاز ۲، فاز ۳ و فاز ۴ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md)، [reports/phase-2.md](reports/phase-2.md)، [reports/phase-3.md](reports/phase-3.md) و [reports/phase-4.md](reports/phase-4.md)). آماده شروع **فاز ۵ (پایداری، بسته‌بندی شخصی و تحویل نهایی)**. پایان هر فاز گزارش جداگانه دارد.
 
 ## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
 **هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
@@ -91,26 +91,27 @@
 - [x] خروجی‌ها از نظر level (`≤ -1.0 dBTP`)، timing، mono compatibility (`corr ≥ +0.22`) و tail قابل استفاده باشند.
 - [x] artifactهای کشف‌شده اصلاح و مستند شوند.
 
-## فاز ۴ — صیقل UI/UX مینیمال و حرفه‌ای
+## فاز ۴ — صیقل UI/UX مینیمال و حرفه‌ای *(تکمیل‌شده — `PASS`)*
 **هدف:** محصول از نظر ظاهر و تجربه استفاده به استاندارد شخصی کاربر برسد.
 
 کارها:
-- بازطراحی/صیقل layout طبق [04-ux-spec.md](04-ux-spec.md).
-- typography، spacing، رنگ‌بندی، waveform، و drag affordance.
-- keyboard navigation، tooltipهای انگلیسی، double-click reset و context menu.
-- تست DPI scale (`100% / 125% / 150% / 200%`) روی ویندوز کاربر.
-- بازبینی همه ۷ state (`Empty`, `Loaded`, `Rendering`, `Ready`, `Stale`, `Error`, `Dragging`).
-- تأیید خلوت بودن سطح اول (۷ ماکروی صدا + ۴ سوئیچ compact).
-- تست usability کوتاه با چند سمپل واقعی (معیار زیر ۳۰ ثانیه برای اولین خروجی).
+- [x] بازطراحی/صیقل layout طبق [04-ux-spec.md](04-ux-spec.md) (چیدمان مداری تک‌مسیره `Center-Stage One-Flow` در `860 × 560` / بازشده `860 × 724`).
+- [x] typography داخلی (`Space Grotesk` + `JetBrains Mono`، SIL OFL 1.1)، پالت WCAG 2.1 AA+/AAA، waveform دسته‌بندی‌شده (`RectangleList`)، انیمیشن‌های همگام با `VBlank` سخت‌افزاری، و drag affordance.
+- [x] keyboard navigation، tooltipهای شیشه‌ای انگلیسی هم‌تم، `PopupMenu` و `TextEditor` یکپارچه، پنجره `Settings` بازطراحی‌شده، double-click reset و context menu.
+- [x] افزودن **۱۰۰ preset کارخانه‌ای یکتا و متمایز** در کنار ۱۲ preset کلاسیک (مجموع **۱۱۲ preset** در ۱۳ دسته‌بندی) + مرورگر ۳ ستونه جستجوپذیر با `row culling`.
+- [x] تست DPI scale (`100% / 125% / 150% / 200%`) روی ویندوز کاربر.
+- [x] بازبینی همه ۷ state (`Empty`, `Loaded`, `Rendering`, `Ready`, `Stale`, `Error`, `Dragging`).
+- [x] تأیید خلوت بودن سطح اول (گوی مرکزی `INTENSITY` + ۶ ماکروی پیرامونی + سوئیچ‌های compact).
+- [x] تأیید نهایی کاربر در **FL Studio 26** (Windows 11 x64).
 
 خروجی:
-- UI نهایی نسخه شخصی.
-- گزارش `docs/reports/phase-4.md` با اسکرین‌شات/چک‌لیست.
+- UI نهایی نسخه شخصی (`v4.3`، آرتیفکت `16091179614`، CI `#47889114524`).
+- گزارش [docs/reports/phase-4.md](reports/phase-4.md) با تاریخچه کامل Pass 1–7 و چک‌لیست نهایی (`PASS`).
 
 شرط پایان:
-- workflow اصلی بدون راهنما قابل انجام باشد.
-- هیچ کنترل شکسته یا متن ناخوانا در scaleهای هدف نباشد.
-- ظاهر با اصول مینیمال تعیین‌شده سازگار باشد.
+- [x] workflow اصلی بدون راهنما قابل انجام باشد.
+- [x] هیچ کنترل شکسته یا متن ناخوانا در scaleهای هدف نباشد.
+- [x] ظاهر با اصول مینیمال تعیین‌شده سازگار باشد.
 
 ## فاز ۵ — پایداری، بسته‌بندی شخصی و تحویل نهایی
 **هدف:** نسخه قابل اتکا برای استفاده روزمره.
