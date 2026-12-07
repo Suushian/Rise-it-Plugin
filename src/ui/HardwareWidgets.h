@@ -13,8 +13,8 @@ namespace riseit::ui
 
 // ==============================================================================
 // BacklitSegmentBar - Recessed dark glass trough with a smoothly gliding
-// frosted electric-cyan illuminated LED block (inspired by image-2.png).
-// Supports keyboard Left/Right navigation, focus rings, and per-item tooltips.
+// frosted electric-cyan illuminated LED block featuring subtle velocity-stretch
+// physics and smooth cursor-tracking hover spotlight.
 // ==============================================================================
 class BacklitSegmentBar final : public juce::Component,
                                 public juce::SettableTooltipClient
@@ -29,7 +29,7 @@ public:
     void setSegmentLabel(int index, const juce::String& label);
     void setBarEnabled(bool enabled);
 
-    // Advances smooth sliding glow animation; returns true while still animating.
+    // Advances smooth sliding pill, velocity stretch, and hover spotlight.
     bool tickAnimation(float dtSec);
 
     std::function<void(int index)> onSelectionChanged;
@@ -50,15 +50,56 @@ private:
     bool enabled_ = true;
 
     float animIndex_ = 0.0f;
+    float animVelStretch_ = 0.0f;
     float hoverGlow_ = 0.0f;
+    float hoverSpotIdx_ = 0.0f;
+    float hoverSpotAlpha_ = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BacklitSegmentBar)
 };
 
 // ==============================================================================
+// AnimatedActionButton - Sleek modern hardware action button with smooth 60 FPS
+// hover bloom, tactile press depth, optional pure-vector leading icon, and
+// optional periodic sweeping diagonal light sheen for primary hero CTAs.
+// ==============================================================================
+class AnimatedActionButton final : public juce::Button
+{
+public:
+    using IconDrawFn = std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)>;
+
+    explicit AnimatedActionButton(const juce::String& text = {});
+
+    void setVisualStyle(juce::Colour accentColour,
+                        bool heroFilled,
+                        bool showSheen,
+                        juce::Colour textColour = colours::textPrimary);
+    void setIcon(IconDrawFn drawFn);
+
+    bool tickAnimation(float dtSec);
+
+    void paintButton(juce::Graphics& g,
+                     bool shouldDrawButtonAsHighlighted,
+                     bool shouldDrawButtonAsDown) override;
+
+private:
+    juce::Colour accentColour_ { colours::borderLight };
+    juce::Colour textColour_ { colours::textPrimary };
+    bool heroFilled_ = false;
+    bool showSheen_ = false;
+    IconDrawFn iconFn_;
+
+    float hoverAnim_ = 0.0f;
+    float pressAnim_ = 0.0f;
+    float sheenCycle_ = 0.0f;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AnimatedActionButton)
+};
+
+// ==============================================================================
 // IntensityCapsule - Tall recessed stadium-pill hardware module combining a
-// glowing 7-segment LED numeral readout with a massive sculpted Big Knob
-// (inspired by image-3.png + luminous cyan LED collar of image-2.png).
+// dynamic-backlight glowing 7-segment LED readout with a massive sculpted
+// conical-brushed Big Knob (zero mouse-click focus ring!).
 // ==============================================================================
 class IntensityCapsule final : public juce::Component
 {
@@ -70,8 +111,9 @@ public:
     void setValueSilently(double percent0To100, bool animate = true);
     void setCapsuleEnabled(bool enabled);
     void setPresetReferenceValue(std::optional<double> percent0To100);
+    void triggerResetRipple();
 
-    // Advances smooth motorized knob morphing & hover bloom; returns true if dirty.
+    // Advances smooth motorized knob morphing, hover/drag bloom & ripple.
     bool tickAnimation(float dtSec);
 
     std::function<void(double percent0To100)> onValueChanged;
@@ -87,15 +129,17 @@ private:
     float animNorm_ = 0.8f;
     float targetNorm_ = 0.8f;
     float hoverAnim_ = 0.0f;
+    float dragAnim_ = 0.0f;
+    float rippleAnim_ = 0.0f;
+    bool rippleActive_ = false;
     bool enabled_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IntensityCapsule)
 };
 
 // ==============================================================================
-// MiniVuMeter - Recessed glass analog-arc VU & True-Peak meter (image-3 inspired).
-// Shows live animated stereo needle + L/R micro bars during Preview playback,
-// live rise arc during Rendering, and last rendered True-Peak readout when Ready.
+// MiniVuMeter - Recessed sapphire-glass analog-arc VU & True-Peak meter with
+// phosphor needle trail, segmented stereo L/R micro-LED ladders, and live dBTP.
 // ==============================================================================
 class MiniVuMeter final : public juce::Component,
                           public juce::SettableTooltipClient
@@ -106,7 +150,7 @@ public:
     void setLastTruePeak(std::optional<double> truePeakDbtp);
     void setRenderMode(bool rendering, double progress0To1);
 
-    // Advances ballistic VU needle & peak hold; returns true if repaint occurred.
+    // Advances ballistic VU needle, phosphor trail & peak hold.
     bool tickMeter(float livePeakL, float livePeakR, bool isPlaying, float dtSec);
 
     void paint(juce::Graphics& g) override;
@@ -115,6 +159,7 @@ private:
     float meterL_ = 0.0f;
     float meterR_ = 0.0f;
     float needleNorm_ = 0.0f;
+    float needleTrailNorm_ = 0.0f;
     float peakHoldNorm_ = 0.0f;
     float peakHoldTimer_ = 0.0f;
     bool playing_ = false;

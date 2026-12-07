@@ -23,17 +23,19 @@ SettingsOverlay::SettingsOverlay()
     setWantsKeyboardFocus(true);
 
     pathField_.setReadOnly(true);
-    pathField_.setFont(makeFont(12.0f));
+    pathField_.setFont(makeFont(11.8f));
     pathField_.setColour(juce::TextEditor::backgroundColourId, colours::well);
-    pathField_.setColour(juce::TextEditor::outlineColourId, colours::border);
+    pathField_.setColour(juce::TextEditor::outlineColourId, colours::border.withAlpha(0.65f));
     pathField_.setColour(juce::TextEditor::textColourId, colours::textPrimary);
     pathField_.setTooltip("Rendered WAV files are saved in this folder before dragging to FL Studio.");
     addAndMakeVisible(pathField_);
 
+    browseBtn_.setMouseClickGrabsKeyboardFocus(false);
     browseBtn_.setTooltip("Choose a custom local folder for rendered WAV files.");
     browseBtn_.onClick = [this] { browseExportFolder(); };
     addAndMakeVisible(browseBtn_);
 
+    openBtn_.setMouseClickGrabsKeyboardFocus(false);
     openBtn_.setTooltip("Open the current Export folder in Windows Explorer.");
     openBtn_.onClick = [this]
     {
@@ -42,6 +44,7 @@ SettingsOverlay::SettingsOverlay()
     };
     addAndMakeVisible(openBtn_);
 
+    resetBtn_.setMouseClickGrabsKeyboardFocus(false);
     resetBtn_.setTooltip("Restore the default local Documents/RiseIt/Exports folder.");
     resetBtn_.onClick = [this]
     {
@@ -50,6 +53,7 @@ SettingsOverlay::SettingsOverlay()
     };
     addAndMakeVisible(resetBtn_);
 
+    sampleRateBox_.setMouseClickGrabsKeyboardFocus(false);
     sampleRateBox_.addItem("Follow DAW (Recommended)", 1);
     sampleRateBox_.addItem("44,100 Hz", 44100);
     sampleRateBox_.addItem("48,000 Hz", 48000);
@@ -79,14 +83,15 @@ SettingsOverlay::SettingsOverlay()
     };
     addAndMakeVisible(scaleBar_);
 
-    closeBtn_.setColour(juce::TextButton::buttonColourId, colours::accent.withAlpha(0.24f));
-    closeBtn_.setColour(juce::ComboBox::outlineColourId, colours::accent.withAlpha(0.75f));
+    closeBtn_.setMouseClickGrabsKeyboardFocus(false);
+    closeBtn_.setColour(juce::TextButton::buttonColourId, colours::accent.withAlpha(0.22f));
+    closeBtn_.setColour(juce::ComboBox::outlineColourId, colours::accent.withAlpha(0.72f));
     closeBtn_.setColour(juce::TextButton::textColourOffId, colours::accentText);
     closeBtn_.setTooltip("Close Settings (Esc).");
     closeBtn_.onClick = [this] { closeAnimated(); };
     addAndMakeVisible(closeBtn_);
 
-    feedbackLabel_.setFont(makeFont(11.0f));
+    feedbackLabel_.setFont(makeFont(10.8f));
     feedbackLabel_.setColour(juce::Label::textColourId, colours::textMuted);
     addAndMakeVisible(feedbackLabel_);
 }
@@ -113,7 +118,7 @@ bool SettingsOverlay::tickAnimation(float dtSec)
 {
     bool dirty = scaleBar_.tickAnimation(dtSec);
     const float target = openTarget_ ? 1.0f : 0.0f;
-    const float next = dampTowards(openAnim_, target, openTarget_ ? 20.0f : 24.0f, dtSec);
+    const float next = dampTowards(openAnim_, target, openTarget_ ? 21.0f : 25.0f, dtSec);
     if (next != openAnim_)
     {
         openAnim_ = next;
@@ -190,88 +195,93 @@ void SettingsOverlay::browseExportFolder()
 
 void SettingsOverlay::resized()
 {
-    const int cardW = juce::jlimit(280, 568, getWidth() - 56);
-    const int cardH = 382;
-    const int slideOffset = static_cast<int>(std::round((1.0f - openAnim_) * -16.0f));
-    cardRect_ = getLocalBounds().withSizeKeepingCentre(cardW, cardH).translated(0, slideOffset);
+    const float ease = 1.0f - (1.0f - openAnim_) * (1.0f - openAnim_);
+    const int baseW = juce::jlimit(280, 578, getWidth() - 56);
+    const int baseH = 418;
+    const int shrink = static_cast<int>(std::round((1.0f - ease) * 16.0f));
+    const int slideY = static_cast<int>(std::round((1.0f - ease) * -12.0f));
+    cardRect_ = getLocalBounds().withSizeKeepingCentre(baseW - shrink, baseH - shrink / 2).translated(0, slideY);
 
     auto inner = cardRect_.reduced(24, 20);
-    inner.removeFromTop(42); // title & subtitle
+    inner.removeFromTop(42);
 
-    inner.removeFromTop(18); // "EXPORT FOLDER" label
+    inner.removeFromTop(18);
     auto pathRow = inner.removeFromTop(30);
-    browseBtn_.setBounds(pathRow.removeFromRight(92));
+    browseBtn_.setBounds(pathRow.removeFromRight(90));
     pathRow.removeFromRight(8);
     pathField_.setBounds(pathRow);
 
     inner.removeFromTop(8);
     auto btnRow = inner.removeFromTop(27);
-    openBtn_.setBounds(btnRow.removeFromLeft(110));
+    openBtn_.setBounds(btnRow.removeFromLeft(108));
     btnRow.removeFromLeft(8);
-    resetBtn_.setBounds(btnRow.removeFromLeft(110));
+    resetBtn_.setBounds(btnRow.removeFromLeft(108));
 
     inner.removeFromTop(isOneDrive_ ? 34 : 18);
 
-    inner.removeFromTop(18); // "EXPORT SAMPLE RATE" label
-    sampleRateBox_.setBounds(inner.removeFromTop(28).removeFromLeft(252));
+    inner.removeFromTop(18);
+    sampleRateBox_.setBounds(inner.removeFromTop(28).removeFromLeft(248));
 
-    inner.removeFromTop(16);
-    inner.removeFromTop(18); // "UI SCALE" label
-    scaleBar_.setBounds(inner.removeFromTop(32).removeFromLeft(280));
+    inner.removeFromTop(14);
+    inner.removeFromTop(18);
+    scaleBar_.setBounds(inner.removeFromTop(32).removeFromLeft(276));
 
-    auto footer = cardRect_.reduced(24, 18).removeFromBottom(30);
-    closeBtn_.setBounds(footer.removeFromRight(92));
+    auto footer = cardRect_.reduced(24, 16).removeFromBottom(30);
+    closeBtn_.setBounds(footer.removeFromRight(90));
     feedbackLabel_.setBounds(footer.withTrimmedRight(12));
 }
 
 void SettingsOverlay::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(0xc805070e));
+    const auto full = getLocalBounds().toFloat();
+    juce::ColourGradient vig(juce::Colour(0xc204060d), full.getCentreX(), full.getCentreY(),
+                             juce::Colour(0xe2020308), full.getX(), full.getY(), true);
+    g.setGradientFill(vig);
+    g.fillRect(full);
 
     const auto card = cardRect_.toFloat();
-    drawSoftGlowRect(g, card, 12.0f, colours::accent, 0.30f, 12.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.72f));
-    g.fillRoundedRectangle(card.translated(0.0f, 8.0f), 12.0f);
+    drawSoftGlowRect(g, card, 13.0f, colours::accent, 0.28f, 14.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.76f));
+    g.fillRoundedRectangle(card.translated(0.0f, 10.0f), 13.0f);
 
-    juce::ColourGradient cardGrad(colours::surface.brighter(0.04f), card.getX(), card.getY(),
+    juce::ColourGradient cardGrad(colours::surface.brighter(0.03f), card.getX(), card.getY(),
                                   colours::bg, card.getX(), card.getBottom(), false);
     g.setGradientFill(cardGrad);
-    g.fillRoundedRectangle(card, 11.0f);
-    g.setColour(colours::borderLight.withAlpha(0.85f));
-    g.drawRoundedRectangle(card, 11.0f, 1.15f);
+    g.fillRoundedRectangle(card, 12.0f);
+    drawSpecularTopEdge(g, card, 18.0f, 0.14f);
+    g.setColour(colours::borderLight.withAlpha(0.68f));
+    g.drawRoundedRectangle(card, 12.0f, 1.0f);
 
     auto inner = cardRect_.reduced(24, 20);
     auto hdr = inner.removeFromTop(42);
 
-    // Subtle gear emblem next to Settings heading
     drawGearIcon(g, { static_cast<float>(hdr.getX()), static_cast<float>(hdr.getY() + 2), 18.0f, 18.0f },
                  colours::accentText);
     g.setColour(colours::textPrimary);
     g.setFont(makeFont(16.0f, true));
     g.drawText("Settings", hdr.withTrimmedLeft(25).removeFromTop(22), juce::Justification::centredLeft);
 
-    g.setColour(colours::textMuted);
-    g.setFont(makeFont(10.8f));
-    g.drawText("Persistent configuration  |  " + settingsPathText_,
-               hdr.withTrimmedTop(22), juce::Justification::centredLeft, true);
+    g.setColour(colours::textDim);
+    g.setFont(makeFont(10.3f));
+    g.drawText(settingsPathText_, hdr.withTrimmedTop(22), juce::Justification::centredLeft, true);
 
-    g.setColour(colours::border);
+    g.setColour(colours::border.withAlpha(0.55f));
     g.drawHorizontalLine(hdr.getBottom() - 2, card.getX() + 24.0f, card.getRight() - 24.0f);
 
     g.setColour(colours::textLabel);
-    g.setFont(makeTrackedLabelFont(9.4f, true));
-    g.drawText("EXPORT FOLDER (24-BIT PCM WAV)", inner.removeFromTop(18), juce::Justification::bottomLeft);
+    g.setFont(makeTrackedLabelFont(8.9f, true));
+    g.drawText("EXPORT FOLDER  (24-BIT PCM WAV)", inner.removeFromTop(18), juce::Justification::bottomLeft);
     inner.removeFromTop(30 + 8 + 27);
 
     if (isOneDrive_)
     {
         auto warnBox = inner.removeFromTop(28).reduced(0, 3).toFloat();
-        g.setColour(colours::warn.withAlpha(0.13f));
-        g.fillRoundedRectangle(warnBox, 5.0f);
-        g.setColour(colours::warn.withAlpha(0.55f));
-        g.drawRoundedRectangle(warnBox, 5.0f, 1.0f);
+        g.setColour(colours::warn.withAlpha(0.11f));
+        g.fillRoundedRectangle(warnBox, 5.5f);
+        g.setColour(colours::warn.withAlpha(0.45f));
+        g.drawRoundedRectangle(warnBox, 5.5f, 0.85f);
         g.setColour(colours::warn);
-        g.setFont(makeFont(10.3f));
+        g.setFont(makeFont(10.1f));
         g.drawText("Tip: OneDrive path detected. A local folder avoids sync locks during DAW playback.",
                    warnBox.reduced(8.0f, 0.0f), juce::Justification::centredLeft, true);
         inner.removeFromTop(6);
@@ -282,14 +292,31 @@ void SettingsOverlay::paint(juce::Graphics& g)
     }
 
     g.setColour(colours::textLabel);
-    g.setFont(makeTrackedLabelFont(9.4f, true));
+    g.setFont(makeTrackedLabelFont(8.9f, true));
     g.drawText("EXPORT SAMPLE RATE", inner.removeFromTop(18), juce::Justification::bottomLeft);
-    inner.removeFromTop(28 + 16);
+    inner.removeFromTop(28 + 14);
 
-    g.drawText("UI SCALE (HIDPI / 4K)", inner.removeFromTop(18), juce::Justification::bottomLeft);
+    g.drawText("UI SCALE  (HIDPI / 4K)", inner.removeFromTop(18), juce::Justification::bottomLeft);
 
-    g.setColour(colours::border.withAlpha(0.75f));
-    g.drawHorizontalLine(cardRect_.getBottom() - 56, card.getX() + 24.0f, card.getRight() - 24.0f);
+    // Compact minimalist keyboard shortcut keycap guide tucked cleanly inside Settings
+    const float guideY = static_cast<float>(cardRect_.getBottom() - 94);
+    const juce::Rectangle<float> guideBox(card.getX() + 24.0f, guideY, card.getWidth() - 48.0f, 30.0f);
+    g.setColour(colours::well.withAlpha(0.68f));
+    g.fillRoundedRectangle(guideBox, 6.0f);
+    g.setColour(colours::border.withAlpha(0.42f));
+    g.drawRoundedRectangle(guideBox, 6.0f, 0.75f);
+
+    float kx = guideBox.getX() + 10.0f;
+    const float kcy = guideBox.getCentreY();
+    kx += drawKeycapBadge(g, kx, kcy, "P", "Presets");
+    kx += drawKeycapBadge(g, kx, kcy, "Space", "Preview");
+    kx += drawKeycapBadge(g, kx, kcy, "Enter", "Render");
+    kx += drawKeycapBadge(g, kx, kcy, "A", "Advanced");
+    kx += drawKeycapBadge(g, kx, kcy, "1-5", "Bars");
+    drawKeycapBadge(g, kx, kcy, "Esc", "Close");
+
+    g.setColour(colours::border.withAlpha(0.50f));
+    g.drawHorizontalLine(cardRect_.getBottom() - 54, card.getX() + 24.0f, card.getRight() - 24.0f);
 }
 
 void SettingsOverlay::mouseDown(const juce::MouseEvent& event)

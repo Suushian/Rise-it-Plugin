@@ -3,27 +3,50 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
-#include <sstream>
+#include <numbers>
 
 namespace riseit::ui
 {
+
+namespace
+{
+void drawThinScrollbar(juce::Graphics& g,
+                       juce::Rectangle<int> listArea,
+                       float scrollY,
+                       float contentH)
+{
+    const float viewH = static_cast<float>(listArea.getHeight());
+    if (contentH <= viewH + 2.0f)
+        return;
+    const float ratio = viewH / contentH;
+    const float thumbH = std::max(22.0f, viewH * ratio);
+    const float maxScroll = contentH - viewH;
+    const float frac = std::clamp(scrollY / std::max(1.0f, maxScroll), 0.0f, 1.0f);
+    const float ty = static_cast<float>(listArea.getY()) + frac * (viewH - thumbH);
+    const float tx = static_cast<float>(listArea.getRight()) - 5.0f;
+
+    g.setColour(colours::borderLight.withAlpha(0.45f));
+    g.fillRoundedRectangle(tx, ty + 2.0f, 3.0f, thumbH - 4.0f, 1.5f);
+}
+} // namespace
 
 PresetBrowserOverlay::PresetBrowserOverlay()
 {
     setWantsKeyboardFocus(true);
 
-    searchBox_.setFont(makeFont(12.2f));
-    searchBox_.setTextToShowWhenEmpty("Search presets, categories, tags...", colours::textDim);
+    searchBox_.setFont(makeFont(12.0f));
+    searchBox_.setTextToShowWhenEmpty("Search presets, styles, tags...", colours::textDim);
     searchBox_.setIndents(28, 6);
     searchBox_.setColour(juce::TextEditor::backgroundColourId, colours::well.brighter(0.05f));
-    searchBox_.setColour(juce::TextEditor::outlineColourId, colours::border);
-    searchBox_.setColour(juce::TextEditor::focusedOutlineColourId, colours::accent);
+    searchBox_.setColour(juce::TextEditor::outlineColourId, colours::border.withAlpha(0.65f));
+    searchBox_.setColour(juce::TextEditor::focusedOutlineColourId, colours::accent.withAlpha(0.85f));
     searchBox_.onTextChange = [this] { rebuildFilteredLists(); };
     searchBox_.onEscapeKey = [this] { closeAnimated(); };
     addAndMakeVisible(searchBox_);
 
     favToggleBtn_.setButtonText({});
     favToggleBtn_.setClickingTogglesState(true);
+    favToggleBtn_.setMouseClickGrabsKeyboardFocus(false);
     favToggleBtn_.setTooltip("Show favorite presets only.");
     favToggleBtn_.onClick = [this]
     {
@@ -32,9 +55,10 @@ PresetBrowserOverlay::PresetBrowserOverlay()
     };
     addAndMakeVisible(favToggleBtn_);
 
+    saveBtn_.setMouseClickGrabsKeyboardFocus(false);
     saveBtn_.setTooltip("Save current riser settings as a reusable JSON preset.");
-    saveBtn_.setColour(juce::TextButton::buttonColourId, colours::accent.withAlpha(0.20f));
-    saveBtn_.setColour(juce::ComboBox::outlineColourId, colours::accent.withAlpha(0.65f));
+    saveBtn_.setColour(juce::TextButton::buttonColourId, colours::accent.withAlpha(0.18f));
+    saveBtn_.setColour(juce::ComboBox::outlineColourId, colours::accent.withAlpha(0.58f));
     saveBtn_.setColour(juce::TextButton::textColourOffId, colours::accentText);
     saveBtn_.onClick = [this]
     {
@@ -43,6 +67,7 @@ PresetBrowserOverlay::PresetBrowserOverlay()
     };
     addAndMakeVisible(saveBtn_);
 
+    loadBtn_.setMouseClickGrabsKeyboardFocus(false);
     loadBtn_.setTooltip("Load a user preset JSON file from disk.");
     loadBtn_.setColour(juce::TextButton::buttonColourId, colours::surfaceAlt);
     loadBtn_.onClick = [this]
@@ -52,6 +77,7 @@ PresetBrowserOverlay::PresetBrowserOverlay()
     };
     addAndMakeVisible(loadBtn_);
 
+    folderBtn_.setMouseClickGrabsKeyboardFocus(false);
     folderBtn_.setTooltip("Open the user Presets folder in Explorer.");
     folderBtn_.setColour(juce::TextButton::buttonColourId, colours::surfaceAlt);
     folderBtn_.onClick = [this]
@@ -62,6 +88,7 @@ PresetBrowserOverlay::PresetBrowserOverlay()
     addAndMakeVisible(folderBtn_);
 
     closeBtn_.setButtonText({});
+    closeBtn_.setMouseClickGrabsKeyboardFocus(false);
     closeBtn_.setTooltip("Close preset browser (Esc).");
     closeBtn_.setColour(juce::TextButton::buttonColourId, colours::surfaceAlt);
     closeBtn_.onClick = [this] { closeAnimated(); };
@@ -77,6 +104,10 @@ void PresetBrowserOverlay::openWith(const juce::String& activePresetName,
     loadFavorites();
     rebuildCatalog(userPresetFiles);
     rebuildFilteredLists();
+
+    animCatRow_ = static_cast<float>(std::max(0, findActiveCategoryRow()));
+    animAttrRow_ = static_cast<float>(std::max(0, findActiveAttributeRow()));
+    animPresetRow_ = static_cast<float>(findActivePresetRow());
 
     openTarget_ = true;
     setVisible(true);
@@ -103,26 +134,89 @@ void PresetBrowserOverlay::closeAnimated()
     repaint();
 }
 
+int PresetBrowserOverlay::findActiveCategoryRow() const
+{
+    for (int i = 0; i < static_cast<int>(categories_.size()); ++i)
+        if (categories_[static_cast<std::size_t>(i)] == selectedCategory_)
+            return i;
+    return 0;
+}
+
+int PresetBrowserOverlay::findActiveAttributeRow() const
+{
+    for (int i = 0; i < static_cast<int>(attributes_.size()); ++i)
+        if (attributes_[static_cast<std::size_t>(i)].id == selectedAttribute_)
+            return i;
+    return 0;
+}
+
+int PresetBrowserOverlay::findActivePresetRow() const
+{
+    for (int i = 0; i < static_cast<int>(filteredIndices_.size()); ++i)
+        if (catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(i)])].name.equalsIgnoreCase(activePresetName_))
+            return i;
+    return -1;
+}
+
 bool PresetBrowserOverlay::tickAnimation(float dtSec)
 {
+    bool dirty = false;
+
     const float target = openTarget_ ? 1.0f : 0.0f;
-    const float next = dampTowards(openAnim_, target, openTarget_ ? 20.0f : 24.0f, dtSec);
-    if (next == openAnim_)
-        return false;
-
-    openAnim_ = next;
-    setAlpha(std::clamp(openAnim_, 0.0f, 1.0f));
-    resized();
-    repaint();
-
-    if (!openTarget_ && openAnim_ <= 0.005f)
+    const float nextOpen = dampTowards(openAnim_, target, openTarget_ ? 21.0f : 25.0f, dtSec);
+    if (nextOpen != openAnim_)
     {
-        openAnim_ = 0.0f;
-        setVisible(false);
-        if (onClosed)
-            onClosed();
+        openAnim_ = nextOpen;
+        setAlpha(std::clamp(openAnim_, 0.0f, 1.0f));
+        resized();
+        dirty = true;
+
+        if (!openTarget_ && openAnim_ <= 0.005f)
+        {
+            openAnim_ = 0.0f;
+            setVisible(false);
+            if (onClosed)
+                onClosed();
+            return true;
+        }
     }
-    return true;
+
+    // Smooth gliding selection bars inside all 3 columns!
+    const float tgtCat = static_cast<float>(findActiveCategoryRow());
+    const float nextCat = dampTowards(animCatRow_, tgtCat, 22.0f, dtSec);
+    if (nextCat != animCatRow_) { animCatRow_ = nextCat; dirty = true; }
+
+    const float tgtAttr = static_cast<float>(findActiveAttributeRow());
+    const float nextAttr = dampTowards(animAttrRow_, tgtAttr, 22.0f, dtSec);
+    if (nextAttr != animAttrRow_) { animAttrRow_ = nextAttr; dirty = true; }
+
+    const int pRow = findActivePresetRow();
+    if (pRow >= 0)
+    {
+        const float tgtP = static_cast<float>(pRow);
+        const float nextP = (animPresetRow_ < 0.0f) ? tgtP : dampTowards(animPresetRow_, tgtP, 24.0f, dtSec);
+        if (nextP != animPresetRow_) { animPresetRow_ = nextP; dirty = true; }
+    }
+    else if (animPresetRow_ >= 0.0f)
+    {
+        animPresetRow_ = -1.0f;
+        dirty = true;
+    }
+
+    if (starPopRow_ >= 0)
+    {
+        starPopAnim_ += dtSec * 4.5f;
+        if (starPopAnim_ >= 1.0f)
+        {
+            starPopRow_ = -1;
+            starPopAnim_ = 0.0f;
+        }
+        dirty = true;
+    }
+
+    if (dirty)
+        repaint();
+    return dirty;
 }
 
 void PresetBrowserOverlay::loadFavorites()
@@ -172,7 +266,7 @@ void PresetBrowserOverlay::saveFavorites() const
     }
 }
 
-void PresetBrowserOverlay::toggleFavorite(const juce::String& key)
+void PresetBrowserOverlay::toggleFavorite(const juce::String& key, int visualRow)
 {
     const std::string s = key.toStdString();
     if (favorites_.count(s) > 0U)
@@ -180,6 +274,8 @@ void PresetBrowserOverlay::toggleFavorite(const juce::String& key)
     else
         favorites_.insert(s);
     saveFavorites();
+    starPopRow_ = visualRow;
+    starPopAnim_ = 0.01f;
     if (favoritesOnly_)
         rebuildFilteredLists();
     else
@@ -275,7 +371,8 @@ void PresetBrowserOverlay::rebuildFilteredLists()
             return false;
         if (query.isNotEmpty())
         {
-            const juce::String hay = (e.name + " " + e.category + " " + e.description + " " + formatEntryTags(e)).toLowerCase();
+            const juce::String hay = (e.name + " " + e.category + " " + e.description + " "
+                                      + collectEntryTags(e).joinIntoString(" ")).toLowerCase();
             if (!hay.contains(query))
                 return false;
         }
@@ -299,10 +396,8 @@ void PresetBrowserOverlay::rebuildFilteredLists()
         if (!passesBaseFilter(e))
             continue;
         for (auto& a : attributes_)
-        {
             if (matchesAttribute(e, a.id))
                 ++a.count;
-        }
     }
 
     filteredIndices_.clear();
@@ -315,29 +410,33 @@ void PresetBrowserOverlay::rebuildFilteredLists()
 
     presetScrollY_ = 0.0f;
     hoverPreset_ = -1;
+    animPresetRow_ = static_cast<float>(findActivePresetRow());
     repaint();
 }
 
-juce::String PresetBrowserOverlay::formatEntryTags(const BrowserEntry& e) const
+juce::StringArray PresetBrowserOverlay::collectEntryTags(const BrowserEntry& e) const
 {
-    if (!e.hasParsedParams)
-        return "User JSON";
-    const auto& p = e.params;
     juce::StringArray tags;
-    tags.add(p.mode == dsp::RiserMode::Tape ? "Tape" : "Stretch");
+    if (!e.hasParsedParams)
+    {
+        tags.add("USER JSON");
+        return tags;
+    }
+    const auto& p = e.params;
+    tags.add(p.mode == dsp::RiserMode::Tape ? "TAPE" : "STRETCH");
     const int st = static_cast<int>(std::llround(p.pitchEndSemitones));
-    tags.add((st > 0 ? "+" : "") + juce::String(st) + " st");
+    tags.add((st > 0 ? "+" : "") + juce::String(st) + " ST");
     if (p.endBehavior == EndBehavior::Ring)
-        tags.add("Ring " + juce::String(p.tailSec, 1) + "s");
+        tags.add("RING " + juce::String(p.tailSec, 1) + "S");
     else
-        tags.add("Cut");
+        tags.add("CUT");
     if (p.stutterAmount > 0.02)
-        tags.add("Stutter " + juce::String(dsp::stutterRateLabel(p.stutterMaxRate)));
+        tags.add("STUTTER " + juce::String(dsp::stutterRateLabel(p.stutterMaxRate)).toUpperCase());
     if (p.spaceAmount > 0.05)
-        tags.add("Space " + juce::String(static_cast<int>(std::llround(p.spaceAmount * 100.0))) + "%");
+        tags.add("SPACE " + juce::String(static_cast<int>(std::llround(p.spaceAmount * 100.0))) + "%");
     if (p.noiseEnabled)
-        tags.add(p.noiseType == dsp::NoiseType::Pink ? "Pink Noise" : "White Noise");
-    return tags.joinIntoString("  |  ");
+        tags.add(p.noiseType == dsp::NoiseType::Pink ? "PINK NOISE" : "WHITE NOISE");
+    return tags;
 }
 
 void PresetBrowserOverlay::applyEntry(const BrowserEntry& entry, bool closeAfter)
@@ -360,27 +459,29 @@ void PresetBrowserOverlay::applyEntry(const BrowserEntry& entry, bool closeAfter
 
 juce::Rectangle<int> PresetBrowserOverlay::cardBounds() const
 {
-    const int w = juce::jlimit(620, 816, getWidth() - 72);
-    const int h = juce::jlimit(380, 480, getHeight() - 88);
-    const int slideOffset = static_cast<int>(std::round((1.0f - openAnim_) * -18.0f));
-    return getLocalBounds().withSizeKeepingCentre(w, h).translated(0, slideOffset);
+    const float ease = 1.0f - (1.0f - openAnim_) * (1.0f - openAnim_);
+    const int baseW = juce::jlimit(620, 824, getWidth() - 72);
+    const int baseH = juce::jlimit(380, 488, getHeight() - 88);
+    const int shrink = static_cast<int>(std::round((1.0f - ease) * 18.0f));
+    const int slideY = static_cast<int>(std::round((1.0f - ease) * -14.0f));
+    return getLocalBounds().withSizeKeepingCentre(baseW - shrink, baseH - shrink / 2).translated(0, slideY);
 }
 
 juce::Rectangle<int> PresetBrowserOverlay::categoryListBounds() const
 {
     auto body = cardBounds();
-    body.removeFromTop(52);    // search toolbar
-    body.removeFromBottom(44); // footer details bar
-    body.removeFromTop(28);    // column header row
+    body.removeFromTop(54);
+    body.removeFromBottom(50);
+    body.removeFromTop(27);
     return body.removeFromLeft(190).reduced(1, 0);
 }
 
 juce::Rectangle<int> PresetBrowserOverlay::attributeListBounds() const
 {
     auto body = cardBounds();
-    body.removeFromTop(52);
-    body.removeFromBottom(44);
-    body.removeFromTop(28);
+    body.removeFromTop(54);
+    body.removeFromBottom(50);
+    body.removeFromTop(27);
     body.removeFromLeft(190);
     return body.removeFromLeft(195).reduced(1, 0);
 }
@@ -388,9 +489,9 @@ juce::Rectangle<int> PresetBrowserOverlay::attributeListBounds() const
 juce::Rectangle<int> PresetBrowserOverlay::presetListBounds() const
 {
     auto body = cardBounds();
-    body.removeFromTop(52);
-    body.removeFromBottom(44);
-    body.removeFromTop(28);
+    body.removeFromTop(54);
+    body.removeFromBottom(50);
+    body.removeFromTop(27);
     body.removeFromLeft(385);
     return body.reduced(1, 0);
 }
@@ -411,20 +512,19 @@ int PresetBrowserOverlay::hitRow(juce::Rectangle<int> listArea,
 void PresetBrowserOverlay::resized()
 {
     auto card = cardBounds();
-    auto topBar = card.removeFromTop(52).reduced(12, 10);
+    auto topBar = card.removeFromTop(54).reduced(14, 11);
 
-    // Space for left grid emblem drawn in paint()
-    topBar.removeFromLeft(34);
+    topBar.removeFromLeft(36);
     favToggleBtn_.setBounds(topBar.removeFromLeft(32));
     topBar.removeFromLeft(8);
 
     closeBtn_.setBounds(topBar.removeFromRight(32));
     topBar.removeFromRight(8);
-    folderBtn_.setBounds(topBar.removeFromRight(62));
+    folderBtn_.setBounds(topBar.removeFromRight(60));
     topBar.removeFromRight(6);
-    loadBtn_.setBounds(topBar.removeFromRight(66));
+    loadBtn_.setBounds(topBar.removeFromRight(62));
     topBar.removeFromRight(6);
-    saveBtn_.setBounds(topBar.removeFromRight(68));
+    saveBtn_.setBounds(topBar.removeFromRight(66));
     topBar.removeFromRight(10);
 
     searchBox_.setBounds(topBar);
@@ -432,74 +532,86 @@ void PresetBrowserOverlay::resized()
 
 void PresetBrowserOverlay::paint(juce::Graphics& g)
 {
-    // Dimmed obsidian glass backdrop
-    g.fillAll(juce::Colour(0xc805070e));
+    // Dimmed obsidian glass vignette backdrop
+    const auto full = getLocalBounds().toFloat();
+    juce::ColourGradient vig(juce::Colour(0xc204060d), full.getCentreX(), full.getCentreY(),
+                             juce::Colour(0xe2020308), full.getX(), full.getY(), true);
+    g.setGradientFill(vig);
+    g.fillRect(full);
 
     const auto card = cardBounds().toFloat();
-    // Soft ambient shadow & luminous cyan edge aura
-    drawSoftGlowRect(g, card, 12.0f, colours::accent, 0.30f, 12.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.75f));
-    g.fillRoundedRectangle(card.translated(0.0f, 8.0f), 12.0f);
+    drawSoftGlowRect(g, card, 13.0f, colours::accent, 0.28f, 14.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.78f));
+    g.fillRoundedRectangle(card.translated(0.0f, 10.0f), 13.0f);
 
-    // Main browser chassis
     g.setColour(colours::surface);
-    g.fillRoundedRectangle(card, 11.0f);
+    g.fillRoundedRectangle(card, 12.0f);
 
-    // Top search bar header
-    const auto topArea = card.withHeight(52.0f);
-    g.setColour(colours::bg.brighter(0.03f));
-    g.fillRoundedRectangle(topArea, 11.0f);
+    // Top toolbar
+    const auto topArea = card.withHeight(54.0f);
+    g.setColour(colours::bg.brighter(0.02f));
+    g.fillRoundedRectangle(topArea, 12.0f);
     g.fillRect(topArea.getX(), topArea.getBottom() - 10.0f, topArea.getWidth(), 10.0f);
 
-    // Grid emblem tile on far left of top bar
-    const juce::Rectangle<float> gridTile(card.getX() + 12.0f, card.getY() + 10.0f, 28.0f, 32.0f);
+    const juce::Rectangle<float> gridTile(card.getX() + 14.0f, card.getY() + 11.0f, 28.0f, 32.0f);
     g.setColour(colours::well);
-    g.fillRoundedRectangle(gridTile, 5.5f);
-    g.setColour(colours::border);
-    g.drawRoundedRectangle(gridTile, 5.5f, 0.9f);
+    g.fillRoundedRectangle(gridTile, 6.0f);
+    g.setColour(colours::border.withAlpha(0.65f));
+    g.drawRoundedRectangle(gridTile, 6.0f, 0.85f);
     drawGridDotsIcon(g, gridTile, colours::accentText);
 
-    // Star & Close icons drawn over child buttons after super would? Better: draw directly in paintOverChildren-free way?
-    // Wait: JUCE calls paint() BEFORE child components paint, so we paint the magnifier/star/close via simple translucent tint?
-    // Even cleaner: draw vertical column dividers, headers, rows, and bottom bar here.
-
-    // Column Header strip (Category | Attribute | Preset)
-    const float colHdrY = card.getY() + 52.0f;
-    const float colHdrH = 28.0f;
-    g.setColour(colours::well.brighter(0.06f));
+    // Column Header strip
+    const float colHdrY = card.getY() + 54.0f;
+    const float colHdrH = 27.0f;
+    g.setColour(colours::well.brighter(0.04f));
     g.fillRect(card.getX() + 1.0f, colHdrY, card.getWidth() - 2.0f, colHdrH);
-    g.setColour(colours::border);
+    g.setColour(colours::border.withAlpha(0.55f));
     g.drawHorizontalLine(static_cast<int>(colHdrY), card.getX(), card.getRight());
     g.drawHorizontalLine(static_cast<int>(colHdrY + colHdrH), card.getX(), card.getRight());
 
     const auto drawColHeader = [&](float x, float w, const juce::String& title)
     {
-        g.setColour(colours::textLabel);
-        g.setFont(makeTrackedLabelFont(10.0f, true));
-        g.drawText(title, juce::Rectangle<float>(x, colHdrY, w, colHdrH), juce::Justification::centred, false);
+        g.setColour(colours::textDim);
+        g.setFont(makeTrackedLabelFont(8.8f, true));
+        g.drawText(title, juce::Rectangle<float>(x + 14.0f, colHdrY, w - 28.0f, colHdrH),
+                   juce::Justification::centredLeft, false);
     };
     drawColHeader(card.getX(), 190.0f, "CATEGORY");
-    drawColHeader(card.getX() + 190.0f, 195.0f, "ATTRIBUTE");
+    drawColHeader(card.getX() + 190.0f, 195.0f, "STYLE");
     drawColHeader(card.getX() + 385.0f, card.getWidth() - 385.0f,
-                  "PRESET (" + juce::String(static_cast<int>(filteredIndices_.size())) + ")");
+                  "PRESETS   (" + juce::String(static_cast<int>(filteredIndices_.size())) + ")");
 
-    // Column body areas
     const auto catArea = categoryListBounds();
     const auto attrArea = attributeListBounds();
     const auto presetArea = presetListBounds();
 
-    // Subtle tonal depth distinction between the 3 columns (just like image-4.png!)
-    g.setColour(colours::well.brighter(0.02f));
+    g.setColour(juce::Colour(0xff0a0d16));
     g.fillRect(catArea);
     g.setColour(colours::bg);
     g.fillRect(attrArea);
-    g.setColour(colours::surface);
+    g.setColour(colours::surface.darker(0.06f));
     g.fillRect(presetArea);
 
-    // ---- Column 1: Category (with signature cyan-to-indigo gradient banner on active row!) ----
+    // ---- Column 1: Category with gliding cyan-to-indigo gradient banner ----
     {
         juce::Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(catArea);
+
+        if (!categories_.empty())
+        {
+            const float hy = static_cast<float>(catArea.getY()) + animCatRow_ * static_cast<float>(kCatRowH) - catScrollY_;
+            const juce::Rectangle<float> bannerR(static_cast<float>(catArea.getX()) + 5.0f, hy + 2.0f,
+                                                 static_cast<float>(catArea.getWidth()) - 10.0f,
+                                                 static_cast<float>(kCatRowH) - 4.0f);
+            juce::ColourGradient banner(colours::accentDeep.brighter(0.20f), bannerR.getX(), bannerR.getY(),
+                                        colours::indigoGlow.darker(0.08f), bannerR.getRight(), bannerR.getBottom(), false);
+            g.setGradientFill(banner);
+            g.fillRoundedRectangle(bannerR, 5.5f);
+            drawSpecularTopEdge(g, bannerR, 5.0f, 0.25f);
+            g.setColour(colours::accentText);
+            g.fillRoundedRectangle(bannerR.getX(), bannerR.getY() + 4.0f, 2.8f, bannerR.getHeight() - 8.0f, 1.4f);
+        }
+
         for (int i = 0; i < static_cast<int>(categories_.size()); ++i)
         {
             const auto& cat = categories_[static_cast<std::size_t>(i)];
@@ -509,42 +621,47 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
             const juce::Rectangle<float> rowR(static_cast<float>(catArea.getX()), ry,
                                               static_cast<float>(catArea.getWidth()), static_cast<float>(kCatRowH));
 
-            if (active)
+            if (!active && hovered)
             {
-                juce::ColourGradient banner(colours::accentDeep.brighter(0.18f), rowR.getX(), rowR.getY(),
-                                            colours::indigoGlow.darker(0.10f), rowR.getRight(), rowR.getBottom(), false);
-                g.setGradientFill(banner);
-                g.fillRect(rowR.reduced(2.0f, 1.0f));
-                g.setColour(colours::accentText);
-                g.fillRect(rowR.getX() + 2.0f, rowR.getY() + 1.0f, 3.0f, rowR.getHeight() - 2.0f);
-            }
-            else if (hovered)
-            {
-                g.setColour(colours::surfaceHover.withAlpha(0.55f));
-                g.fillRect(rowR.reduced(2.0f, 1.0f));
+                g.setColour(colours::surfaceHover.withAlpha(0.42f));
+                g.fillRoundedRectangle(rowR.reduced(5.0f, 2.0f), 5.0f);
             }
 
-            // Count entries inside this category
             int catCount = 0;
             for (const auto& ce : catalog_)
                 if (cat == "All" || ce.category == cat)
                     ++catCount;
 
             g.setColour(active ? colours::textPrimary : (hovered ? colours::textPrimary : colours::textMuted));
-            g.setFont(makeFont(12.2f, active));
-            g.drawText(cat, rowR.reduced(14.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.setFont(makeFont(12.0f, active));
+            g.drawText(cat, rowR.reduced(15.0f, 0.0f), juce::Justification::centredLeft, true);
 
-            g.setColour(active ? colours::textPrimary.withAlpha(0.85f) : colours::textDim);
-            g.setFont(makeFont(10.6f, active));
+            g.setColour(active ? colours::textPrimary.withAlpha(0.88f) : colours::textDim);
+            g.setFont(makeFont(10.2f, active));
             g.drawText(juce::String(catCount).paddedLeft('0', 2),
-                       rowR.reduced(12.0f, 0.0f), juce::Justification::centredRight, false);
+                       rowR.reduced(13.0f, 0.0f), juce::Justification::centredRight, false);
         }
+
+        drawThinScrollbar(g, catArea, catScrollY_, static_cast<float>(categories_.size()) * static_cast<float>(kCatRowH));
     }
 
-    // ---- Column 2: Attribute / Style (with right count badges & left cyan bar) ----
+    // ---- Column 2: Attribute with gliding translucent highlight pill ----
     {
         juce::Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(attrArea);
+
+        if (!attributes_.empty())
+        {
+            const float hy = static_cast<float>(attrArea.getY()) + animAttrRow_ * static_cast<float>(kAttrRowH);
+            const juce::Rectangle<float> hiR(static_cast<float>(attrArea.getX()) + 5.0f, hy + 2.0f,
+                                             static_cast<float>(attrArea.getWidth()) - 10.0f,
+                                             static_cast<float>(kAttrRowH) - 4.0f);
+            g.setColour(colours::accent.withAlpha(0.14f));
+            g.fillRoundedRectangle(hiR, 5.0f);
+            g.setColour(colours::accent);
+            g.fillRoundedRectangle(hiR.getX(), hiR.getY() + 4.0f, 2.5f, hiR.getHeight() - 8.0f, 1.25f);
+        }
+
         for (int i = 0; i < static_cast<int>(attributes_.size()); ++i)
         {
             const auto& attr = attributes_[static_cast<std::size_t>(i)];
@@ -555,44 +672,50 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
             const juce::Rectangle<float> rowR(static_cast<float>(attrArea.getX()), ry,
                                               static_cast<float>(attrArea.getWidth()), static_cast<float>(kAttrRowH));
 
-            if (active)
+            if (!active && hovered && !empty)
             {
-                g.setColour(colours::accent.withAlpha(0.16f));
-                g.fillRect(rowR);
-                g.setColour(colours::accent);
-                g.fillRect(rowR.getX(), rowR.getY() + 3.0f, 2.5f, rowR.getHeight() - 6.0f);
-            }
-            else if (hovered && !empty)
-            {
-                g.setColour(colours::surfaceHover.withAlpha(0.45f));
-                g.fillRect(rowR);
+                g.setColour(colours::surfaceHover.withAlpha(0.38f));
+                g.fillRoundedRectangle(rowR.reduced(5.0f, 2.0f), 5.0f);
             }
 
-            g.setColour(empty ? colours::textDim.withAlpha(0.5f)
+            g.setColour(empty ? colours::textDim.withAlpha(0.45f)
                               : (active ? colours::textPrimary : colours::textMuted));
-            g.setFont(makeFont(11.8f, active));
-            g.drawText(attr.label, rowR.reduced(14.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.setFont(makeFont(11.5f, active));
+            g.drawText(attr.label, rowR.reduced(15.0f, 0.0f), juce::Justification::centredLeft, true);
 
             g.setColour(active ? colours::accentText : colours::textDim);
-            g.setFont(makeFont(10.6f, active));
+            g.setFont(makeFont(10.2f, active));
             g.drawText(juce::String(attr.count).paddedLeft('0', 2),
-                       rowR.reduced(12.0f, 0.0f), juce::Justification::centredRight, false);
+                       rowR.reduced(13.0f, 0.0f), juce::Justification::centredRight, false);
         }
     }
 
-    // ---- Column 3: Presets (star favorite + name + zero-padded index + cyan active bar) ----
+    // ---- Column 3: Preset list with gliding active bar, star pop & custom scrollbar ----
     {
         juce::Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(presetArea);
         if (filteredIndices_.empty())
         {
             g.setColour(colours::textMuted);
-            g.setFont(makeFont(12.2f));
-            g.drawText("No presets match your current filter.",
-                       presetArea.toFloat(), juce::Justification::centred, false);
+            g.setFont(makeFont(12.0f));
+            g.drawText("No presets match your filter.", presetArea.toFloat(), juce::Justification::centred, false);
         }
         else
         {
+            if (animPresetRow_ >= 0.0f)
+            {
+                const float hy = static_cast<float>(presetArea.getY()) + animPresetRow_ * static_cast<float>(kPresetRowH) - presetScrollY_;
+                const juce::Rectangle<float> hiR(static_cast<float>(presetArea.getX()) + 5.0f, hy + 1.5f,
+                                                 static_cast<float>(presetArea.getWidth()) - 12.0f,
+                                                 static_cast<float>(kPresetRowH) - 3.0f);
+                juce::ColourGradient actGrad(colours::accent.withAlpha(0.20f), hiR.getX(), hiR.getY(),
+                                             colours::accentDeep.withAlpha(0.05f), hiR.getRight(), hiR.getY(), false);
+                g.setGradientFill(actGrad);
+                g.fillRoundedRectangle(hiR, 5.5f);
+                g.setColour(colours::accentText);
+                g.fillRoundedRectangle(hiR.getX(), hiR.getY() + 4.0f, 2.8f, hiR.getHeight() - 8.0f, 1.4f);
+            }
+
             for (int row = 0; row < static_cast<int>(filteredIndices_.size()); ++row)
             {
                 const auto& e = catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(row)])];
@@ -603,68 +726,52 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
                 const juce::Rectangle<float> rowR(static_cast<float>(presetArea.getX()), ry,
                                                   static_cast<float>(presetArea.getWidth()), static_cast<float>(kPresetRowH));
 
-                if (active)
+                if (!active && hovered)
                 {
-                    juce::ColourGradient actGrad(colours::accent.withAlpha(0.22f), rowR.getX(), rowR.getY(),
-                                                 colours::accentDeep.withAlpha(0.06f), rowR.getRight(), rowR.getY(), false);
-                    g.setGradientFill(actGrad);
-                    g.fillRect(rowR);
-                    g.setColour(colours::accent);
-                    g.fillRect(rowR.getX(), rowR.getY() + 2.0f, 3.0f, rowR.getHeight() - 4.0f);
-                }
-                else if (hovered)
-                {
-                    g.setColour(colours::surfaceHover.withAlpha(0.50f));
-                    g.fillRect(rowR);
+                    g.setColour(colours::surfaceHover.withAlpha(0.42f));
+                    g.fillRoundedRectangle(rowR.reduced(5.0f, 1.5f).withTrimmedRight(2.0f), 5.0f);
                 }
 
-                // Subtle bottom hairline
-                g.setColour(colours::border.withAlpha(0.28f));
-                g.drawHorizontalLine(static_cast<int>(rowR.getBottom()), rowR.getX() + 10.0f, rowR.getRight() - 10.0f);
-
-                // Favorite star icon
-                const juce::Rectangle<float> starBox(rowR.getX() + 11.0f, rowR.getCentreY() - 7.0f, 14.0f, 14.0f);
+                // Star icon with elastic micro-pop when clicked!
+                float starScale = 1.0f;
+                if (row == starPopRow_)
+                    starScale = 1.0f + 0.42f * std::sin(starPopAnim_ * std::numbers::pi_v<float>);
+                const juce::Rectangle<float> starBox(rowR.getX() + 14.0f, rowR.getCentreY() - 7.0f, 14.0f, 14.0f);
                 const bool starHover = (row == hoverStarRow_);
                 drawStarIcon(g, starBox, isFav,
-                             isFav ? colours::accentText : (starHover ? colours::textPrimary : colours::textDim));
+                             isFav ? colours::accentText : (starHover ? colours::textPrimary : colours::textDim),
+                             starScale);
 
-                // Preset title
-                auto textR = rowR.withTrimmedLeft(33.0f).withTrimmedRight(88.0f);
+                auto textR = rowR.withTrimmedLeft(36.0f).withTrimmedRight(88.0f);
                 g.setColour(active ? colours::textPrimary : (hovered ? colours::textPrimary : colours::textMuted));
-                g.setFont(makeFont(12.2f, active));
+                g.setFont(makeFont(12.0f, active));
                 g.drawFittedText(e.name, textR.toNearestInt(), juce::Justification::centredLeft, 1);
 
-                // Small USER badge if custom preset
                 if (!e.isFactory)
-                {
-                    const juce::Rectangle<float> badge(rowR.getRight() - 82.0f, rowR.getCentreY() - 7.5f, 38.0f, 15.0f);
-                    g.setColour(colours::accent.withAlpha(0.16f));
-                    g.fillRoundedRectangle(badge, 3.0f);
-                    g.setColour(colours::accentText);
-                    g.setFont(makeTrackedLabelFont(8.0f, true));
-                    g.drawText("USER", badge, juce::Justification::centred, false);
-                }
+                    drawTagChip(g, rowR.getRight() - 86.0f, rowR.getCentreY(), "USER", colours::accentText, true);
 
-                // Right-aligned 3-digit catalog index (001, 002, ... just like image-4.png!)
                 g.setColour(active ? colours::accentText : colours::textDim);
-                g.setFont(makeFont(10.8f, active));
+                g.setFont(makeFont(10.3f, active));
                 g.drawText(juce::String(e.catalogNumber).paddedLeft('0', 3),
-                           rowR.withTrimmedRight(14.0f), juce::Justification::centredRight, false);
+                           rowR.withTrimmedRight(16.0f), juce::Justification::centredRight, false);
             }
+
+            drawThinScrollbar(g, presetArea, presetScrollY_,
+                              static_cast<float>(filteredIndices_.size()) * static_cast<float>(kPresetRowH));
         }
     }
 
-    // Vertical column divider hairlines
-    g.setColour(colours::border);
-    g.drawVerticalLine(static_cast<int>(card.getX() + 190.0f), colHdrY, card.getBottom() - 44.0f);
-    g.drawVerticalLine(static_cast<int>(card.getX() + 385.0f), colHdrY, card.getBottom() - 44.0f);
+    // Whisper-thin vertical column dividers
+    g.setColour(colours::border.withAlpha(0.45f));
+    g.drawVerticalLine(static_cast<int>(card.getX() + 190.0f), colHdrY, card.getBottom() - 50.0f);
+    g.drawVerticalLine(static_cast<int>(card.getX() + 385.0f), colHdrY, card.getBottom() - 50.0f);
 
-    // Bottom info & tag footer bar
-    const auto footer = card.withTop(card.getBottom() - 44.0f);
-    g.setColour(colours::well.brighter(0.04f));
-    g.fillRoundedRectangle(footer, 11.0f);
+    // Bottom info footer with pill-shaped DNA tag chips
+    const auto footer = card.withTop(card.getBottom() - 50.0f);
+    g.setColour(colours::well.brighter(0.03f));
+    g.fillRoundedRectangle(footer, 12.0f);
     g.fillRect(footer.getX(), footer.getY(), footer.getWidth(), 10.0f);
-    g.setColour(colours::border);
+    g.setColour(colours::border.withAlpha(0.55f));
     g.drawHorizontalLine(static_cast<int>(footer.getY()), footer.getX(), footer.getRight());
 
     const BrowserEntry* focusEntry = nullptr;
@@ -680,40 +787,39 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
     auto fInner = footer.reduced(16.0f, 6.0f);
     if (focusEntry != nullptr)
     {
+        auto topLine = fInner.removeFromTop(17.0f);
         g.setColour(colours::textPrimary);
-        g.setFont(makeFont(11.4f, true));
+        g.setFont(makeFont(11.1f, true));
         g.drawFittedText(focusEntry->name + "  -  " + focusEntry->description,
-                         fInner.removeFromTop(16.0f).toNearestInt(),
+                         topLine.withTrimmedRight(150.0f).toNearestInt(),
                          juce::Justification::centredLeft, 1);
 
-        g.setColour(colours::accentText);
-        g.setFont(makeFont(10.2f, false));
-        g.drawFittedText(formatEntryTags(*focusEntry),
-                         fInner.toNearestInt(),
-                         juce::Justification::centredLeft, 1);
-    }
-    else
-    {
-        g.setColour(colours::textMuted);
-        g.setFont(makeFont(11.0f));
-        g.drawText("Single-click a preset to apply live. Double-click or press Enter to apply and close.",
-                   fInner, juce::Justification::centredLeft, true);
+        const auto tags = collectEntryTags(*focusEntry);
+        float cx = fInner.getX();
+        const float cy = fInner.getCentreY() + 1.0f;
+        for (int t = 0; t < tags.size(); ++t)
+        {
+            const bool isFirst = (t == 0);
+            const auto tint = (t == 1) ? colours::curveAlt : colours::accentText;
+            const float w = drawTagChip(g, cx, cy, tags[t], tint, isFirst || t == 1);
+            cx += w + 5.0f;
+            if (cx > fInner.getRight() - 120.0f)
+                break;
+        }
     }
 
     g.setColour(colours::textDim);
-    g.setFont(makeFont(9.8f));
-    g.drawText("Click: Apply  |  Dbl-Click: Close  |  Esc: Dismiss",
-               footer.reduced(14.0f, 0.0f), juce::Justification::centredRight, false);
+    g.setFont(makeFont(9.4f));
+    g.drawText("Click: Apply  |  Dbl-Click: Close",
+               footer.reduced(16.0f, 8.0f), juce::Justification::topRight, false);
 
-    // Crisp outer glass bezel rim
-    g.setColour(colours::borderLight.withAlpha(0.85f));
-    g.drawRoundedRectangle(card, 11.0f, 1.15f);
-    juce::ignoreUnused(topArea);
+    drawSpecularTopEdge(g, card, 18.0f, 0.14f);
+    g.setColour(colours::borderLight.withAlpha(0.68f));
+    g.drawRoundedRectangle(card, 12.0f, 1.0f);
 }
 
 void PresetBrowserOverlay::paintOverChildren(juce::Graphics& g)
 {
-    // Draw pure-vector icons crisply on top of child controls (search glass, fav star, close X)
     const auto sb = searchBox_.getBounds().toFloat();
     drawSearchIcon(g, { sb.getX() + 6.0f, sb.getCentreY() - 8.0f, 16.0f, 16.0f },
                    searchBox_.hasKeyboardFocus(true) ? colours::accentText : colours::textLabel);
@@ -731,7 +837,7 @@ void PresetBrowserOverlay::mouseMove(const juce::MouseEvent& event)
     const int nc = hitRow(categoryListBounds(), catScrollY_, kCatRowH, static_cast<int>(categories_.size()), pt);
     const int na = hitRow(attributeListBounds(), 0.0f, kAttrRowH, static_cast<int>(attributes_.size()), pt);
     const int np = hitRow(presetListBounds(), presetScrollY_, kPresetRowH, static_cast<int>(filteredIndices_.size()), pt);
-    const int ns = (np >= 0 && pt.x <= presetListBounds().getX() + 30) ? np : -1;
+    const int ns = (np >= 0 && pt.x <= presetListBounds().getX() + 34) ? np : -1;
 
     if (nc != hoverCategory_ || na != hoverAttribute_ || np != hoverPreset_ || ns != hoverStarRow_)
     {
@@ -785,9 +891,9 @@ void PresetBrowserOverlay::mouseDown(const juce::MouseEvent& event)
         pRow >= 0)
     {
         const auto& entry = catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(pRow)])];
-        if (pt.x <= presetListBounds().getX() + 30)
+        if (pt.x <= presetListBounds().getX() + 34)
         {
-            toggleFavorite(entry.key);
+            toggleFavorite(entry.key, pRow);
             return;
         }
         applyEntry(entry, false);
@@ -798,7 +904,7 @@ void PresetBrowserOverlay::mouseDoubleClick(const juce::MouseEvent& event)
 {
     const auto pt = event.getPosition();
     const int pRow = hitRow(presetListBounds(), presetScrollY_, kPresetRowH, static_cast<int>(filteredIndices_.size()), pt);
-    if (pRow >= 0 && pt.x > presetListBounds().getX() + 30)
+    if (pRow >= 0 && pt.x > presetListBounds().getX() + 34)
     {
         const auto& entry = catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(pRow)])];
         applyEntry(entry, true);
@@ -826,32 +932,18 @@ void PresetBrowserOverlay::mouseWheelMove(const juce::MouseEvent& event, const j
 
 bool PresetBrowserOverlay::keyPressed(const juce::KeyPress& key)
 {
-    if (key == juce::KeyPress::escapeKey)
-    {
-        closeAnimated();
-        return true;
-    }
-    if (key == juce::KeyPress::returnKey)
+    if (key == juce::KeyPress::escapeKey || key == juce::KeyPress::returnKey)
     {
         closeAnimated();
         return true;
     }
     if ((key == juce::KeyPress::downKey || key == juce::KeyPress::upKey) && !filteredIndices_.empty())
     {
-        int cur = -1;
-        for (int i = 0; i < static_cast<int>(filteredIndices_.size()); ++i)
-        {
-            if (catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(i)])].name.equalsIgnoreCase(activePresetName_))
-            {
-                cur = i;
-                break;
-            }
-        }
+        const int cur = findActivePresetRow();
         const int delta = (key == juce::KeyPress::downKey) ? 1 : -1;
         const int next = std::clamp(cur < 0 ? 0 : (cur + delta), 0, static_cast<int>(filteredIndices_.size()) - 1);
         applyEntry(catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(next)])], false);
 
-        // Keep selected row scrolled into view
         const float rowTop = static_cast<float>(next * kPresetRowH);
         const float viewH = static_cast<float>(presetListBounds().getHeight());
         if (rowTop < presetScrollY_)

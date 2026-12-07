@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <numbers>
 #include <random>
 
 namespace riseit
@@ -121,7 +122,7 @@ void drawCompactLabel(juce::Graphics& g,
                       juce::Colour col = ui::colours::textLabel)
 {
     g.setColour(col);
-    g.setFont(ui::makeTrackedLabelFont(8.8f, true));
+    g.setFont(ui::makeTrackedLabelFont(8.5f, true));
     g.drawText(text, area, just, false);
 }
 
@@ -137,28 +138,33 @@ void setupMiniSlider(juce::Slider& s, double minV, double maxV, double step, dou
     s.setTextValueSuffix(suffix);
     s.setTooltip(tip);
     s.setWantsKeyboardFocus(true);
+    s.setMouseClickGrabsKeyboardFocus(false);
     s.setColour(juce::Slider::textBoxTextColourId, ui::colours::textPrimary);
     s.setColour(juce::Slider::textBoxBackgroundColourId, ui::colours::well);
-    s.setColour(juce::Slider::textBoxOutlineColourId, ui::colours::border);
+    s.setColour(juce::Slider::textBoxOutlineColourId, ui::colours::border.withAlpha(0.55f));
 }
 
-void configureGroupCard(juce::Graphics& g, juce::Rectangle<float> rect, float radius = 10.0f)
+void drawGlassCard(juce::Graphics& g, juce::Rectangle<float> rect, float radius = 12.0f)
 {
-    g.setColour(juce::Colours::black.withAlpha(0.38f));
-    g.fillRoundedRectangle(rect.translated(0.0f, 2.0f), radius);
+    if (rect.getWidth() < 4.0f || rect.getHeight() < 4.0f)
+        return;
 
-    juce::ColourGradient grad(ui::colours::surface.brighter(0.03f), rect.getX(), rect.getY(),
-                              ui::colours::bg.brighter(0.02f), rect.getX(), rect.getBottom(), false);
+    // Soft elevated ambient shadow
+    g.setColour(juce::Colours::black.withAlpha(0.32f));
+    g.fillRoundedRectangle(rect.translated(0.0f, 3.0f).expanded(0.5f), radius + 0.5f);
+
+    // Subtle smoked sapphire glass gradient
+    juce::ColourGradient grad(ui::colours::surface.brighter(0.025f), rect.getX(), rect.getY(),
+                              ui::colours::bg.brighter(0.015f), rect.getX(), rect.getBottom(), false);
     g.setGradientFill(grad);
     g.fillRoundedRectangle(rect, radius);
 
-    // Subtle anodized top rim highlight
-    g.setColour(juce::Colours::white.withAlpha(0.045f));
-    g.drawHorizontalLine(static_cast<int>(std::round(rect.getY() + 1.0f)),
-                         rect.getX() + radius, rect.getRight() - radius);
+    // Crisp tapered specular catchlight along top edge
+    ui::drawSpecularTopEdge(g, rect, radius + 6.0f, 0.095f);
 
-    g.setColour(ui::colours::border.withAlpha(0.85f));
-    g.drawRoundedRectangle(rect, radius, 1.0f);
+    // Whisper-thin refined hairline border
+    g.setColour(ui::colours::border.withAlpha(0.62f));
+    g.drawRoundedRectangle(rect, radius, 0.85f);
 }
 } // namespace
 
@@ -170,57 +176,97 @@ VectorIconButton::VectorIconButton(const juce::String& name, DrawFn drawFn)
       drawFn_(std::move(drawFn))
 {
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
 
-void VectorIconButton::paintButton(juce::Graphics& g,
-                                   bool shouldDrawButtonAsHighlighted,
-                                   bool shouldDrawButtonAsDown)
+void VectorIconButton::setRotationAngles(float hoverRad, float toggledRad) noexcept
 {
-    const auto area = getLocalBounds().toFloat().reduced(1.0f);
+    hoverAngleRad_ = hoverRad;
+    toggledAngleRad_ = toggledRad;
+}
+
+bool VectorIconButton::tickAnimation(float dtSec)
+{
+    const bool enabled = isEnabled();
+    const float tgtHover = (enabled && isMouseOver()) ? 1.0f : 0.0f;
+    const float tgtPress = (enabled && isDown()) ? 1.0f : 0.0f;
+    const float tgtAngle = enabled ? (getToggleState() ? toggledAngleRad_
+                                                       : (isMouseOver() ? hoverAngleRad_ : 0.0f))
+                                   : 0.0f;
+
+    const float nh = ui::dampTowards(hoverAnim_, tgtHover, 16.0f, dtSec);
+    const float np = ui::dampTowards(pressAnim_, tgtPress, 28.0f, dtSec);
+    const float na = ui::dampTowards(angleAnim_, tgtAngle, 14.0f, dtSec);
+    const bool dirty = (nh != hoverAnim_) || (np != pressAnim_) || (na != angleAnim_);
+    if (dirty)
+    {
+        hoverAnim_ = nh;
+        pressAnim_ = np;
+        angleAnim_ = na;
+        repaint();
+    }
+    return dirty;
+}
+
+void VectorIconButton::paintButton(juce::Graphics& g,
+                                   bool /*shouldDrawButtonAsHighlighted*/,
+                                   bool /*shouldDrawButtonAsDown*/)
+{
+    const float yPush = pressAnim_ * 0.8f;
+    const auto area = getLocalBounds().toFloat().reduced(1.0f).translated(0.0f, yPush);
     const bool enabled = isEnabled();
     const bool toggled = getToggleState();
 
-    if (enabled && toggled)
-        ui::drawSoftGlowRect(g, area, 6.0f, ui::colours::accent, 0.45f, 4.0f);
+    if (enabled && (toggled || hoverAnim_ > 0.02f))
+        ui::drawSoftGlowRect(g, area, 6.5f, ui::colours::accent,
+                             toggled ? 0.44f : (0.20f * hoverAnim_), 4.2f);
 
-    juce::Colour bg = toggled ? ui::colours::accent.withAlpha(0.22f)
-                              : (shouldDrawButtonAsDown ? ui::colours::surfaceAlt
-                                                        : (shouldDrawButtonAsHighlighted ? ui::colours::surfaceHover
-                                                                                         : ui::colours::surfaceAlt.darker(0.14f)));
+    juce::Colour bg = toggled
+                          ? ui::colours::accent.withAlpha(0.20f + 0.06f * hoverAnim_)
+                          : ui::colours::surfaceAlt.darker(0.16f).interpolatedWith(
+                                ui::colours::surfaceHover, hoverAnim_ * 0.85f);
     if (!enabled)
-        bg = ui::colours::well.withAlpha(0.7f);
+        bg = ui::colours::well.withAlpha(0.65f);
 
     g.setColour(bg);
-    g.fillRoundedRectangle(area, 6.0f);
-    g.setColour(!enabled ? ui::colours::border.withAlpha(0.45f)
-                         : (toggled ? ui::colours::accent
-                                    : (shouldDrawButtonAsHighlighted ? ui::colours::borderLight : ui::colours::border)));
-    g.drawRoundedRectangle(area, 6.0f, toggled ? 1.25f : 1.0f);
+    g.fillRoundedRectangle(area, 6.5f);
+
+    if (enabled && (toggled || hoverAnim_ > 0.05f))
+        ui::drawSpecularTopEdge(g, area, 5.0f, toggled ? 0.22f : (0.12f * hoverAnim_));
+
+    const auto borderCol = !enabled
+                               ? ui::colours::border.withAlpha(0.38f)
+                               : (toggled
+                                      ? ui::colours::accent.withAlpha(0.85f)
+                                      : ui::colours::border.withAlpha(0.68f).interpolatedWith(
+                                            ui::colours::borderLight, hoverAnim_));
+    g.setColour(borderCol);
+    g.drawRoundedRectangle(area, 6.5f, toggled ? 1.05f : 0.85f);
 
     if (hasKeyboardFocus(true))
-    {
-        g.setColour(ui::colours::accent.withAlpha(0.90f));
-        g.drawRoundedRectangle(area.expanded(0.6f), 6.6f, 1.25f);
-    }
+        ui::drawSoftGlowRect(g, area, 6.5f, ui::colours::accent, 0.50f, 3.5f);
 
     if (drawFn_)
     {
-        const auto iconCol = !enabled ? ui::colours::textDim
-                                      : (toggled ? ui::colours::accentText
-                                                 : (shouldDrawButtonAsHighlighted ? ui::colours::textPrimary
-                                                                                  : ui::colours::textMuted));
-        drawFn_(g, area.reduced(area.getWidth() * 0.20f, area.getHeight() * 0.20f), iconCol);
+        const auto iconCol = !enabled
+                                 ? ui::colours::textDim
+                                 : (toggled
+                                        ? ui::colours::accentText
+                                        : ui::colours::textMuted.interpolatedWith(
+                                              ui::colours::textPrimary, hoverAnim_));
+        drawFn_(g, area.reduced(area.getWidth() * 0.21f, area.getHeight() * 0.21f), iconCol, angleAnim_);
     }
 }
 
 // ==============================================================================
-// PresetPillButton
+// PresetPillButton (with smooth directional slide-fade on preset changes!)
 // ==============================================================================
 PresetPillButton::PresetPillButton()
     : juce::Button("PresetBrowser")
 {
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     setTooltip("Open 3-column Preset Browser with search & favorites (Shortcut: P).");
 }
@@ -228,10 +274,25 @@ PresetPillButton::PresetPillButton()
 void PresetPillButton::setPresetDisplay(const juce::String& name,
                                         const juce::String& category,
                                         bool modified,
-                                        bool browserOpen)
+                                        bool browserOpen,
+                                        int slideDirection)
 {
     if (name_ == name && category_ == category && modified_ == modified && browserOpen_ == browserOpen)
         return;
+
+    if (name_ != name && slideDirection != 0)
+    {
+        prevName_ = name_;
+        slideDir_ = (slideDirection > 0) ? 1 : -1;
+        slideAnim_ = 0.0f;
+    }
+    else if (name_ != name)
+    {
+        prevName_ = name_;
+        slideDir_ = 0;
+        slideAnim_ = 0.25f;
+    }
+
     name_ = name;
     category_ = category;
     modified_ = modified;
@@ -239,63 +300,120 @@ void PresetPillButton::setPresetDisplay(const juce::String& name,
     repaint();
 }
 
+bool PresetPillButton::tickAnimation(float dtSec)
+{
+    const float tgtHover = (isEnabled() && (isMouseOver() || browserOpen_)) ? 1.0f : 0.0f;
+    const float nh = ui::dampTowards(hoverAnim_, tgtHover, 15.0f, dtSec);
+    const float ns = ui::dampTowards(slideAnim_, 1.0f, 18.0f, dtSec);
+    const bool dirty = (nh != hoverAnim_) || (ns != slideAnim_);
+    if (dirty)
+    {
+        hoverAnim_ = nh;
+        slideAnim_ = ns;
+        if (slideAnim_ >= 0.995f)
+        {
+            slideAnim_ = 1.0f;
+            prevName_.clear();
+        }
+        repaint();
+    }
+    return dirty;
+}
+
 void PresetPillButton::paintButton(juce::Graphics& g,
-                                   bool shouldDrawButtonAsHighlighted,
+                                   bool /*shouldDrawButtonAsHighlighted*/,
                                    bool shouldDrawButtonAsDown)
 {
     const auto area = getLocalBounds().toFloat().reduced(1.0f);
     const bool enabled = isEnabled();
 
-    if (enabled && (browserOpen_ || shouldDrawButtonAsHighlighted))
-        ui::drawSoftGlowRect(g, area, 6.5f, ui::colours::accent, browserOpen_ ? 0.55f : 0.28f, 4.5f);
+    if (enabled && (browserOpen_ || hoverAnim_ > 0.02f))
+        ui::drawSoftGlowRect(g, area, 7.0f, ui::colours::accent,
+                             browserOpen_ ? 0.50f : (0.24f * hoverAnim_), 4.8f);
 
     juce::ColourGradient grad(
-        shouldDrawButtonAsDown ? ui::colours::well : ui::colours::well.brighter(shouldDrawButtonAsHighlighted ? 0.14f : 0.06f),
+        shouldDrawButtonAsDown
+            ? ui::colours::well
+            : ui::colours::well.brighter(0.05f + 0.09f * hoverAnim_),
         area.getX(), area.getY(),
-        ui::colours::well.darker(0.15f),
+        ui::colours::well.darker(0.12f),
         area.getX(), area.getBottom(), false);
     g.setGradientFill(grad);
-    g.fillRoundedRectangle(area, 6.5f);
+    g.fillRoundedRectangle(area, 7.0f);
 
-    const auto borderCol = !enabled ? ui::colours::border.withAlpha(0.45f)
-                                    : (browserOpen_ ? ui::colours::accent
-                                                    : (shouldDrawButtonAsHighlighted ? ui::colours::accent.withAlpha(0.62f)
-                                                                                     : ui::colours::borderLight.withAlpha(0.75f)));
+    if (enabled)
+        ui::drawSpecularTopEdge(g, area, 8.0f, 0.08f + 0.09f * hoverAnim_);
+
+    const auto borderCol = !enabled
+                               ? ui::colours::border.withAlpha(0.38f)
+                               : (browserOpen_
+                                      ? ui::colours::accent.withAlpha(0.90f)
+                                      : ui::colours::borderLight.withAlpha(0.52f).interpolatedWith(
+                                            ui::colours::accent.withAlpha(0.68f), hoverAnim_));
     g.setColour(borderCol);
-    g.drawRoundedRectangle(area, 6.5f, browserOpen_ ? 1.3f : 1.0f);
+    g.drawRoundedRectangle(area, 7.0f, browserOpen_ ? 1.15f : 0.85f);
 
     if (hasKeyboardFocus(true))
-    {
-        g.setColour(ui::colours::accent.withAlpha(0.92f));
-        g.drawRoundedRectangle(area.expanded(0.6f), 7.0f, 1.25f);
-    }
+        ui::drawSoftGlowRect(g, area, 7.0f, ui::colours::accent, 0.52f, 3.8f);
 
     auto inner = area.reduced(10.0f, 0.0f);
-    // Tiny left grid-dots badge icon
-    ui::drawGridDotsIcon(g, inner.removeFromLeft(16.0f),
-                         browserOpen_ ? ui::colours::accentText : ui::colours::accent.withAlpha(0.78f));
-    inner.removeFromLeft(6.0f);
+    ui::drawGridDotsIcon(g, inner.removeFromLeft(15.0f),
+                         browserOpen_ ? ui::colours::accentText
+                                      : ui::colours::accent.withAlpha(0.68f + 0.28f * hoverAnim_));
+    inner.removeFromLeft(7.0f);
 
-    // Right dropdown chevron
-    ui::drawChevronIcon(g, inner.removeFromRight(14.0f), browserOpen_,
+    ui::drawChevronIcon(g, inner.removeFromRight(13.0f), browserOpen_,
                         enabled ? ui::colours::textMuted : ui::colours::textDim);
 
-    // Subtle right-aligned category tag chip
-    if (category_.isNotEmpty() && inner.getWidth() > 140.0f)
+    // Crisp minimalist category pill chip on the right
+    if (category_.isNotEmpty() && inner.getWidth() > 136.0f)
     {
-        const auto catBox = inner.removeFromRight(66.0f).reduced(2.0f, 6.0f);
-        g.setColour(ui::colours::surfaceAlt);
-        g.fillRoundedRectangle(catBox, 3.5f);
-        g.setColour(ui::colours::textLabel);
-        g.setFont(ui::makeTrackedLabelFont(8.2f, true));
-        g.drawFittedText(category_.toUpperCase(), catBox.toNearestInt(), juce::Justification::centred, 1);
-        inner.removeFromRight(6.0f);
+        const auto catText = category_.toUpperCase();
+        const auto chipFont = ui::makeTrackedLabelFont(8.1f, true);
+        const float chipW = std::clamp(std::ceil(juce::TextLayout::getStringWidth(chipFont, catText)) + 13.0f,
+                                       38.0f, 70.0f);
+        const auto slot = inner.removeFromRight(chipW + 6.0f);
+        ui::drawTagChip(g, slot.getX(), slot.getCentreY(), catText, ui::colours::textLabel, false);
     }
 
-    const juce::String title = name_ + (modified_ ? " *" : "");
-    g.setColour(enabled ? (modified_ ? ui::colours::accentText : ui::colours::textPrimary) : ui::colours::textDim);
-    g.setFont(ui::makeFont(12.2f, true));
-    g.drawFittedText(title, inner.toNearestInt(), juce::Justification::centredLeft, 1);
+    // Smoothly clipping directional slide-fade transition for preset title
+    const float ease = 1.0f - (1.0f - slideAnim_) * (1.0f - slideAnim_);
+    const float travel = (slideDir_ != 0) ? (18.0f * static_cast<float>(slideDir_)) : 0.0f;
+    const auto textColour = enabled
+                                ? (modified_ ? ui::colours::accentText : ui::colours::textPrimary)
+                                : ui::colours::textDim;
+    const auto titleFont = ui::makeFont(12.2f, true);
+    g.setFont(titleFont);
+
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(inner.toNearestInt());
+
+        if (prevName_.isNotEmpty() && slideAnim_ < 0.99f)
+        {
+            const auto outR = inner.translated(-travel * ease, 0.0f);
+            g.setColour(ui::colours::textMuted.withAlpha((1.0f - ease) * 0.72f));
+            g.drawFittedText(prevName_, outR.toNearestInt(), juce::Justification::centredLeft, 1);
+        }
+
+        const auto inR = inner.translated(travel * (1.0f - ease), 0.0f);
+        g.setColour(textColour.withAlpha(0.25f + 0.75f * ease));
+        g.drawFittedText(name_, inR.withTrimmedRight(modified_ ? 12.0f : 0.0f).toNearestInt(),
+                         juce::Justification::centredLeft, 1);
+
+        // Minimal glowing cyan dot indicating unsaved tweak (instead of crude '*' asterisk)
+        if (modified_ && enabled)
+        {
+            const float nameW = std::min(inner.getWidth() - 12.0f,
+                                         juce::TextLayout::getStringWidth(titleFont, name_));
+            const float dx = inR.getX() + nameW + 6.0f;
+            const float dy = inner.getCentreY();
+            g.setColour(ui::colours::accent.withAlpha(0.32f * ease));
+            g.fillEllipse(dx - 3.6f, dy - 3.6f, 7.2f, 7.2f);
+            g.setColour(ui::colours::accentText.withAlpha(ease));
+            g.fillEllipse(dx - 1.8f, dy - 1.8f, 3.6f, 3.6f);
+        }
+    }
 }
 
 // ==============================================================================
@@ -306,6 +424,7 @@ ChevronToggleButton::ChevronToggleButton(const juce::String& label)
       label_(label)
 {
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
 
@@ -318,46 +437,82 @@ void ChevronToggleButton::setExpanded(bool expanded)
     }
 }
 
+bool ChevronToggleButton::tickAnimation(float dtSec)
+{
+    const float tgtHover = (isEnabled() && isMouseOver()) ? 1.0f : 0.0f;
+    const float tgtExp = expanded_ ? 1.0f : 0.0f;
+    const float nh = ui::dampTowards(hoverAnim_, tgtHover, 16.0f, dtSec);
+    const float ne = ui::dampTowards(expandAnim_, tgtExp, 18.0f, dtSec);
+    const bool dirty = (nh != hoverAnim_) || (ne != expandAnim_);
+    if (dirty)
+    {
+        hoverAnim_ = nh;
+        expandAnim_ = ne;
+        repaint();
+    }
+    return dirty;
+}
+
 void ChevronToggleButton::paintButton(juce::Graphics& g,
-                                      bool shouldDrawButtonAsHighlighted,
+                                      bool /*shouldDrawButtonAsHighlighted*/,
                                       bool shouldDrawButtonAsDown)
 {
     const auto area = getLocalBounds().toFloat().reduced(0.8f);
     const bool enabled = isEnabled();
+    const float rad = area.getHeight() * 0.45f;
 
-    juce::Colour bg = expanded_ ? ui::colours::accent.withAlpha(0.18f)
-                                : (shouldDrawButtonAsDown ? ui::colours::surfaceAlt
-                                                          : (shouldDrawButtonAsHighlighted ? ui::colours::surfaceHover
-                                                                                           : ui::colours::surfaceAlt.darker(0.18f)));
+    if (enabled && expanded_)
+        ui::drawSoftGlowRect(g, area, rad, ui::colours::accent, 0.28f, 3.8f);
+
+    juce::Colour bg = expanded_
+                          ? ui::colours::accent.withAlpha(0.16f + 0.05f * hoverAnim_)
+                          : (shouldDrawButtonAsDown
+                                 ? ui::colours::surfaceAlt
+                                 : ui::colours::surfaceAlt.darker(0.22f).interpolatedWith(
+                                       ui::colours::surfaceHover, hoverAnim_ * 0.85f));
     if (!enabled)
         bg = ui::colours::well;
 
     g.setColour(bg);
-    g.fillRoundedRectangle(area, 5.0f);
-    g.setColour(!enabled ? ui::colours::border.withAlpha(0.45f)
-                         : (expanded_ ? ui::colours::accent.withAlpha(0.85f)
-                                      : (shouldDrawButtonAsHighlighted ? ui::colours::borderLight : ui::colours::border)));
-    g.drawRoundedRectangle(area, 5.0f, 1.0f);
+    g.fillRoundedRectangle(area, rad);
+    g.setColour(!enabled
+                    ? ui::colours::border.withAlpha(0.35f)
+                    : (expanded_
+                           ? ui::colours::accent.withAlpha(0.75f)
+                           : ui::colours::border.withAlpha(0.58f).interpolatedWith(
+                                 ui::colours::borderLight, hoverAnim_)));
+    g.drawRoundedRectangle(area, rad, 0.85f);
 
     if (hasKeyboardFocus(true))
-    {
-        g.setColour(ui::colours::accent.withAlpha(0.90f));
-        g.drawRoundedRectangle(area.expanded(0.6f), 5.6f, 1.25f);
-    }
+        ui::drawSoftGlowRect(g, area, rad, ui::colours::accent, 0.45f, 3.2f);
 
-    const auto textCol = !enabled ? ui::colours::textDim
-                                  : (expanded_ ? ui::colours::accentText : ui::colours::textPrimary);
-    auto inner = area.reduced(9.0f, 0.0f);
-    const auto chevArea = inner.removeFromRight(12.0f);
-    ui::drawChevronIcon(g, chevArea, expanded_, textCol);
+    const auto textCol = !enabled
+                             ? ui::colours::textDim
+                             : (expanded_
+                                    ? ui::colours::accentText
+                                    : ui::colours::textMuted.interpolatedWith(
+                                          ui::colours::textPrimary, hoverAnim_));
+    auto inner = area.reduced(11.0f, 0.0f);
+    const auto chevArea = inner.removeFromRight(11.0f);
+
+    // Smoothly flipping vector chevron (morphs seamlessly down <-> up!)
+    const auto cc = chevArea.getCentre();
+    const float hw = 3.6f;
+    const float tipOff = (1.0f - 2.0f * expandAnim_) * 2.1f;
+    juce::Path cp;
+    cp.startNewSubPath(cc.x - hw, cc.y - tipOff);
+    cp.lineTo(cc.x, cc.y + tipOff);
+    cp.lineTo(cc.x + hw, cc.y - tipOff);
+    g.setColour(textCol);
+    g.strokePath(cp, juce::PathStrokeType(1.45f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
 
     g.setColour(textCol);
-    g.setFont(ui::makeTrackedLabelFont(9.4f, true));
+    g.setFont(ui::makeTrackedLabelFont(8.8f, true));
     g.drawText(label_.toUpperCase(), inner, juce::Justification::centredLeft, false);
 }
 
 // ==============================================================================
-// MacroKnob (27-dot luminous LED ring + smooth 60 FPS motorized morphing)
+// MacroKnob (29-dot LED ring, zero mouse-click focus ring, drag value pill, ripple)
 // ==============================================================================
 MacroKnob::MacroKnob(const juce::String& labelText,
                      double minVal,
@@ -368,6 +523,7 @@ MacroKnob::MacroKnob(const juce::String& labelText,
                      const juce::String& tooltipText,
                      PresetValueFn presetValueGetter)
     : labelText_(labelText),
+      defaultVal_(defaultVal),
       formatter_(std::move(formatter)),
       contextMenu_(slider_, labelText, defaultVal, formatter_, std::move(presetValueGetter))
 {
@@ -380,22 +536,32 @@ MacroKnob::MacroKnob(const juce::String& labelText,
     slider_.setMouseDragSensitivity(155);
     slider_.setTooltip(tooltipText + " (Double-click or right-click to reset; hold Shift for fine adjust.)");
     slider_.setWantsKeyboardFocus(true);
+    // CRITICAL: prevents JUCE grabbing focus on mouse click/drag (zero blue circle around dragged knobs!)
+    slider_.setMouseClickGrabsKeyboardFocus(false);
 
     const float initNorm = static_cast<float>(std::clamp(slider_.valueToProportionOfLength(defaultVal), 0.0, 1.0));
     animNorm_ = initNorm;
     targetNorm_ = initNorm;
-    slider_.getProperties().set(ui::kKnobStyleProp, 0); // 27-dot luminous LED ring
+    slider_.getProperties().set(ui::kKnobStyleProp, 0); // 29-dot luminous LED ring
     slider_.getProperties().set(ui::kAnimNormProp, static_cast<double>(animNorm_));
     slider_.getProperties().set(ui::kHoverAnimProp, 0.0);
+    slider_.getProperties().set(ui::kDragAnimProp, 0.0);
+    slider_.getProperties().set(ui::kRippleAnimProp, 0.0);
 
     slider_.onValueChange = [this]
     {
         const double v = slider_.getValue();
-        targetNorm_ = static_cast<float>(std::clamp(slider_.valueToProportionOfLength(v), 0.0, 1.0));
+        const float nextNorm = static_cast<float>(std::clamp(slider_.valueToProportionOfLength(v), 0.0, 1.0));
+        const float jump = std::abs(nextNorm - targetNorm_);
+        targetNorm_ = nextNorm;
         if (slider_.isMouseButtonDown())
         {
             animNorm_ = targetNorm_;
             slider_.getProperties().set(ui::kAnimNormProp, static_cast<double>(animNorm_));
+        }
+        else if (jump > 0.04f && std::abs(v - defaultVal_) < 1e-4)
+        {
+            triggerResetRipple();
         }
         valueLabel_.setText(formatter_(v), juce::dontSendNotification);
         if (onValueChanged)
@@ -404,16 +570,20 @@ MacroKnob::MacroKnob(const juce::String& labelText,
     addAndMakeVisible(slider_);
 
     valueLabel_.setJustificationType(juce::Justification::centred);
-    valueLabel_.setFont(ui::makeFont(10.8f, true));
+    valueLabel_.setFont(ui::makeFont(10.5f, true));
     valueLabel_.setColour(juce::Label::textColourId, ui::colours::textPrimary);
     valueLabel_.setText(formatter_(defaultVal), juce::dontSendNotification);
+    valueLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(valueLabel_);
 }
 
 void MacroKnob::setValueSilently(double value, bool animate)
 {
     slider_.setValue(value, juce::dontSendNotification);
-    targetNorm_ = static_cast<float>(std::clamp(slider_.valueToProportionOfLength(slider_.getValue()), 0.0, 1.0));
+    const float nextNorm = static_cast<float>(std::clamp(slider_.valueToProportionOfLength(slider_.getValue()), 0.0, 1.0));
+    if (animate && std::abs(nextNorm - targetNorm_) > 0.14f)
+        triggerResetRipple();
+    targetNorm_ = nextNorm;
     if (!animate)
     {
         animNorm_ = targetNorm_;
@@ -445,18 +615,51 @@ void MacroKnob::setPresetReferenceValue(std::optional<double> presetValue)
     slider_.repaint();
 }
 
+void MacroKnob::triggerResetRipple()
+{
+    rippleActive_ = true;
+    rippleAnim_ = 0.01f;
+}
+
 bool MacroKnob::tickAnimation(float dtSec)
 {
     const float nextNorm = ui::dampTowards(animNorm_, targetNorm_, 18.0f, dtSec);
+    const bool dragging = enabled_ && slider_.isMouseButtonDown();
     const float tgtHover = (enabled_ && slider_.isMouseOverOrDragging()) ? 1.0f : 0.0f;
-    const float nextHover = ui::dampTowards(hoverAnim_, tgtHover, 13.0f, dtSec);
-    const bool changed = (nextNorm != animNorm_) || (nextHover != hoverAnim_);
+    const float tgtDrag = dragging ? 1.0f : 0.0f;
+    const float nextHover = ui::dampTowards(hoverAnim_, tgtHover, 14.0f, dtSec);
+    const float nextDrag = ui::dampTowards(dragAnim_, tgtDrag, 22.0f, dtSec);
+
+    bool rippleDirty = false;
+    if (rippleActive_)
+    {
+        rippleAnim_ += dtSec * 2.7f;
+        if (rippleAnim_ >= 1.0f)
+        {
+            rippleAnim_ = 0.0f;
+            rippleActive_ = false;
+        }
+        slider_.getProperties().set(ui::kRippleAnimProp, static_cast<double>(rippleAnim_));
+        rippleDirty = true;
+    }
+
+    const bool changed = (nextNorm != animNorm_) || (nextHover != hoverAnim_)
+                         || (nextDrag != dragAnim_) || rippleDirty;
     if (changed)
     {
         animNorm_ = nextNorm;
         hoverAnim_ = nextHover;
+        dragAnim_ = nextDrag;
         slider_.getProperties().set(ui::kAnimNormProp, static_cast<double>(animNorm_));
         slider_.getProperties().set(ui::kHoverAnimProp, static_cast<double>(hoverAnim_));
+        slider_.getProperties().set(ui::kDragAnimProp, static_cast<double>(dragAnim_));
+
+        if (enabled_)
+        {
+            valueLabel_.setColour(juce::Label::textColourId,
+                                  ui::colours::textPrimary.interpolatedWith(ui::colours::accentText, dragAnim_ * 0.90f));
+        }
+
         slider_.repaint();
         repaint();
     }
@@ -467,7 +670,7 @@ void MacroKnob::resized()
 {
     auto r = getLocalBounds();
     r.removeFromBottom(14); // uppercase label row
-    valueLabel_.setBounds(r.removeFromBottom(15));
+    valueLabel_.setBounds(r.removeFromBottom(16));
     const int d = juce::jmin(r.getWidth(), r.getHeight());
     slider_.setBounds(r.withSizeKeepingCentre(d, d));
 }
@@ -477,17 +680,27 @@ void MacroKnob::paint(juce::Graphics& g)
     auto r = getLocalBounds();
     const auto lblArea = r.removeFromBottom(14);
 
-    // Subtle soft pill highlight behind value text when hovered
-    if (enabled_ && hoverAnim_ > 0.02f)
+    // Floating elevated frosted value pill (subtly tinted on hover, crisp electric glow while dragging)
+    if (enabled_ && (hoverAnim_ > 0.02f || dragAnim_ > 0.02f))
     {
-        const auto vb = valueLabel_.getBounds().toFloat().withSizeKeepingCentre(54.0f, 14.0f);
-        g.setColour(ui::colours::accent.withAlpha(0.14f * hoverAnim_));
-        g.fillRoundedRectangle(vb, 4.0f);
+        const float w = 52.0f + dragAnim_ * 8.0f;
+        const auto vb = valueLabel_.getBounds().toFloat().withSizeKeepingCentre(w, 15.0f);
+        if (dragAnim_ > 0.04f)
+            ui::drawSoftGlowRect(g, vb, 7.5f, ui::colours::accent, 0.32f * dragAnim_, 3.5f);
+        g.setColour(ui::colours::accent.withAlpha(0.11f * hoverAnim_ + 0.14f * dragAnim_));
+        g.fillRoundedRectangle(vb, 7.5f);
+        if (dragAnim_ > 0.04f)
+        {
+            g.setColour(ui::colours::accent.withAlpha(0.55f * dragAnim_));
+            g.drawRoundedRectangle(vb, 7.5f, 0.8f);
+        }
     }
 
-    g.setColour(enabled_ ? ui::colours::textLabel.interpolatedWith(ui::colours::accentText, hoverAnim_ * 0.75f)
-                         : ui::colours::textDim);
-    g.setFont(ui::makeTrackedLabelFont(8.9f, true));
+    const float labelBoost = std::max(hoverAnim_ * 0.65f, dragAnim_);
+    g.setColour(enabled_
+                    ? ui::colours::textLabel.interpolatedWith(ui::colours::accentText, labelBoost)
+                    : ui::colours::textDim);
+    g.setFont(ui::makeTrackedLabelFont(8.7f, true));
     g.drawText(labelText_, lblArea, juce::Justification::centred, false);
 }
 
@@ -497,17 +710,19 @@ void MacroKnob::paint(juce::Graphics& g)
 RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& processorRef)
     : AudioProcessorEditor(&processorRef),
       processor_(processorRef),
-      presetPrevBtn_("PrevPreset", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+      presetPrevBtn_("PrevPreset", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float)
                      { ui::drawChevronHorizontal(g, r, true, c); }),
-      presetNextBtn_("NextPreset", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+      presetNextBtn_("NextPreset", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float)
                      { ui::drawChevronHorizontal(g, r, false, c); }),
-      settingsBtn_("Settings", &ui::drawGearIcon),
+      settingsBtn_("Settings", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float angle)
+                   { ui::drawGearIconRotated(g, r, c, angle); }),
       barsBar_({ "1", "2", "4", "8", "16" }, ui::colours::accent),
       batchBar_({ "1x", "3x", "5x" }, ui::colours::accent),
       modeBar_({ "Stretch", "Tape" }, ui::colours::accent),
       endBar_({ "Cut", "Ring" }, ui::colours::accent),
       noiseBar_({ "Off", "White", "Pink" }, ui::colours::accent),
-      revealBtn_("RevealFolder", &ui::drawFolderIcon)
+      revealBtn_("RevealFolder", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float)
+                 { ui::drawFolderIcon(g, r, c); })
 {
     setLookAndFeel(&lookAndFeel_);
     setWantsKeyboardFocus(true);
@@ -515,7 +730,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                       ? static_cast<std::int64_t>(juce::Time::getMillisecondCounterHiRes())
                       : 0;
 
-    // ---- Header: Prev/Next + Preset Browser Pill, BPM Pill, Sync, Settings ----
+    // ---- Header: Prev/Next + Animated Preset Browser Pill, BPM Pill, Sync, Rotating Settings Gear ----
     presetPrevBtn_.setTooltip("Load previous factory preset.");
     presetPrevBtn_.onClick = [this] { stepFactoryPreset(-1); };
     addAndMakeVisible(presetPrevBtn_);
@@ -535,6 +750,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     bpmSlider_.setNumDecimalPlacesToDisplay(1);
     bpmSlider_.setTooltip("Project tempo (40..240 BPM). Disable SYNC to drag or double-click a manual value.");
     bpmSlider_.setWantsKeyboardFocus(true);
+    bpmSlider_.setMouseClickGrabsKeyboardFocus(false);
     bpmSlider_.setColour(juce::Slider::textBoxTextColourId, ui::colours::textPrimary);
     bpmSlider_.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     bpmSlider_.setColour(juce::Slider::trackColourId, juce::Colours::transparentBlack);
@@ -548,6 +764,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                       [](double v) { return juce::String(v, 1) + " BPM"; });
 
     bpmSyncBtn_.setClickingTogglesState(true);
+    bpmSyncBtn_.setMouseClickGrabsKeyboardFocus(false);
     bpmSyncBtn_.setTooltip("Sync riser length to FL Studio host BPM. Turn off for manual tempo.");
     bpmSyncBtn_.onClick = [this]
     {
@@ -555,7 +772,9 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addAndMakeVisible(bpmSyncBtn_);
 
-    settingsBtn_.setTooltip("Open Settings: Export Folder, Sample Rate, and UI Scale (Esc to close).");
+    // Gentle 18 deg tilt on hover, smooth 45 deg spin when Settings overlay opens!
+    settingsBtn_.setRotationAngles(0.32f, std::numbers::pi_v<float> * 0.25f);
+    settingsBtn_.setTooltip("Open Settings: Export Folder, Sample Rate, UI Scale & Shortcuts (Esc to close).");
     settingsBtn_.onClick = [this]
     {
         if (presetBrowser_.isOpenOrAnimating())
@@ -586,11 +805,13 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     waveformView_.onPreviewSourceRequested = [this] { processor_.togglePreview(true); };
     addAndMakeVisible(waveformView_);
 
+    browseBtn_.setMouseClickGrabsKeyboardFocus(false);
     browseBtn_.setTooltip("Load an audio file (WAV, FLAC, AIFF, OGG, MP3). Shortcut: Ctrl+O.");
     browseBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::surfaceAlt);
     browseBtn_.onClick = [this] { openBrowseDialog(); };
     addAndMakeVisible(browseBtn_);
 
+    clearBtn_.setMouseClickGrabsKeyboardFocus(false);
     clearBtn_.setTooltip("Unload current source sample and return to empty state.");
     clearBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::surfaceAlt);
     clearBtn_.onClick = [this] { processor_.clearSource(); };
@@ -633,7 +854,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                                       snapshot_.params.curveBend,
                                       pct * 0.01,
                                       snapshot_.params.filterAmount,
-                                      snapshot_.params.pitchEndSemitones);
+                                      snapshot_.params.pitchEndSemitones,
+                                      true);
         processor_.mutateParams([pct](dsp::RenderParams& p) { p.intensity = pct * 0.01; },
                                 "Intensity changed. Re-render required.");
     };
@@ -655,7 +877,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                                       snapshot_.params.curveBend,
                                       snapshot_.params.intensity,
                                       snapshot_.params.filterAmount,
-                                      v);
+                                      v,
+                                      true);
         processor_.mutateParams([v](dsp::RenderParams& p) { p.pitchEndSemitones = v; },
                                 "Pitch changed. Re-render required.");
     };
@@ -693,7 +916,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
                                       snapshot_.params.curveBend,
                                       snapshot_.params.intensity,
                                       v * 0.01,
-                                      snapshot_.params.pitchEndSemitones);
+                                      snapshot_.params.pitchEndSemitones,
+                                      true);
         processor_.mutateParams([v](dsp::RenderParams& p) { p.filterAmount = v * 0.01; },
                                 "Filter changed. Re-render required.");
     };
@@ -806,6 +1030,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addAndMakeVisible(advancedToggleBtn_);
 
     // ---- Advanced Drawer (3 Organized Rows) ----
+    curveBox_.setMouseClickGrabsKeyboardFocus(false);
     curveBox_.addItem("Linear", 1);
     curveBox_.addItem("Exponential", 2);
     curveBox_.addItem("S-Curve", 3);
@@ -816,7 +1041,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         const auto ct = (id == 1) ? dsp::CurveType::Linear
                                   : (id == 3 ? dsp::CurveType::SCurve : dsp::CurveType::Exponential);
         waveformView_.setCurvePreview(ct, snapshot_.params.curveBend, snapshot_.params.intensity,
-                                      snapshot_.params.filterAmount, snapshot_.params.pitchEndSemitones);
+                                      snapshot_.params.filterAmount, snapshot_.params.pitchEndSemitones, true);
         processor_.mutateParams([ct](dsp::RenderParams& p) { p.curve = ct; },
                                 "Curve changed. Re-render required.");
     };
@@ -829,7 +1054,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     {
         const double b = bendSlider_.getValue();
         waveformView_.setCurvePreview(snapshot_.params.curve, b, snapshot_.params.intensity,
-                                      snapshot_.params.filterAmount, snapshot_.params.pitchEndSemitones);
+                                      snapshot_.params.filterAmount, snapshot_.params.pitchEndSemitones, true);
         processor_.mutateParams([b](dsp::RenderParams& p) { p.curveBend = b; },
                                 "Curve bend changed. Re-render required.");
     };
@@ -871,6 +1096,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     attachContextMenu(seedSlider_, "Seed", 1.0,
                       [](double v) { return juce::String(static_cast<int>(std::llround(v))); });
 
+    seedRandBtn_.setMouseClickGrabsKeyboardFocus(false);
     seedRandBtn_.setTooltip("Roll a new deterministic random seed.");
     seedRandBtn_.onClick = [this]
     {
@@ -922,6 +1148,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addChildComponent(lpEndSlider_);
     attachContextMenu(lpEndSlider_, "LP End", 19000.0, formatHz);
 
+    stutterRateBox_.setMouseClickGrabsKeyboardFocus(false);
     for (int id = 1; id <= 6; ++id)
         stutterRateBox_.addItem(formatStutterRate(id), id);
     stutterRateBox_.setTooltip("Fastest tempo-locked stutter rate reached at the climax.");
@@ -933,6 +1160,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addChildComponent(stutterRateBox_);
 
+    stutterSrcBtn_.setMouseClickGrabsKeyboardFocus(false);
     stutterSrcBtn_.setTooltip("Moving = capture slices along timeline; Frozen = repeat one locked transient.");
     stutterSrcBtn_.onClick = [this]
     {
@@ -978,6 +1206,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addChildComponent(reverbDecaySlider_);
     attachContextMenu(reverbDecaySlider_, "Reverb Decay", 65.0, formatPercent);
 
+    delayDivBox_.setMouseClickGrabsKeyboardFocus(false);
     delayDivBox_.addItem("1/8d", 1);
     delayDivBox_.addItem("1/4", 2);
     delayDivBox_.addItem("1/8", 3);
@@ -1002,6 +1231,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     attachContextMenu(delayFbSlider_, "Delay Feedback", 42.0, formatPercent);
 
     monoSafetyBtn_.setClickingTogglesState(true);
+    monoSafetyBtn_.setMouseClickGrabsKeyboardFocus(false);
     monoSafetyBtn_.setTooltip("Keep sub/low-end below 120 Hz mono (24 dB/oct Butterworth HPF on Side channel).");
     monoSafetyBtn_.onClick = [this]
     {
@@ -1015,6 +1245,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     for (std::size_t i = 0; i < varSelectBtns_.size(); ++i)
     {
         auto& btn = varSelectBtns_[i];
+        btn.setMouseClickGrabsKeyboardFocus(false);
         btn.setButtonText("#" + juce::String(static_cast<int>(i) + 1));
         btn.setTooltip("Select variation #" + juce::String(static_cast<int>(i) + 1) + " for preview and single drag.");
         btn.onClick = [this, idx = static_cast<int>(i)]
@@ -1030,8 +1261,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     varSingleDragBtn_.onRevealRequested = [this] { revealExportsInExplorer(); };
     addChildComponent(varSingleDragBtn_);
 
-    // ---- Action Bar ----
+    // ---- Action Bar (AnimatedActionButton with pure-vector icons & periodic sheen) ----
     previewBtn_.setTooltip("Play or stop audio preview (Shortcut: Space).");
+    previewBtn_.setIcon([this](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+    {
+        ui::drawPlayStopIcon(g, r, processor_.isPreviewPlaying(), c);
+    });
     previewBtn_.onClick = [this]
     {
         const bool forceSrc = previewSourceOverride_ || snapshot_.state != WorkflowState::Ready;
@@ -1041,6 +1276,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addAndMakeVisible(previewBtn_);
 
     previewSrcToggleBtn_.setClickingTogglesState(true);
+    previewSrcToggleBtn_.setMouseClickGrabsKeyboardFocus(false);
     previewSrcToggleBtn_.setTooltip("A/B toggle: force Preview to play raw source instead of rendered riser.");
     previewSrcToggleBtn_.onClick = [this]
     {
@@ -1055,6 +1291,13 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addAndMakeVisible(previewSrcToggleBtn_);
 
     renderBtn_.setTooltip("Render deterministic 24-bit PCM WAV riser (Shortcut: Enter or Ctrl+R; Esc cancels).");
+    renderBtn_.setIcon([this](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+    {
+        if (snapshot_.state == WorkflowState::Rendering)
+            ui::drawCloseIcon(g, r, c);
+        else
+            ui::drawRenderSparkIcon(g, r, c);
+    });
     renderBtn_.onClick = [this]
     {
         if (snapshot_.state == WorkflowState::Rendering)
@@ -1075,6 +1318,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     addAndMakeVisible(revealBtn_);
 
     // Inline error recovery button in Status Bar
+    errorActionBtn_.setMouseClickGrabsKeyboardFocus(false);
     errorActionBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::danger.withAlpha(0.22f));
     errorActionBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::danger.withAlpha(0.85f));
     errorActionBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::textPrimary);
@@ -1091,18 +1335,18 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     presetBrowser_.onApplyFactoryPreset = [this](int idx)
     {
         processor_.applyFactoryPreset(idx);
-        refreshPresetDisplay();
+        refreshPresetDisplay(0);
     };
     presetBrowser_.onApplyUserPreset = [this](const juce::File& file)
     {
         std::string err;
         processor_.loadUserPreset(file, err);
-        refreshPresetDisplay();
+        refreshPresetDisplay(0);
     };
     presetBrowser_.onSavePresetRequested = [this] { openSavePresetDialog(); };
     presetBrowser_.onLoadPresetRequested = [this] { openLoadPresetDialog(); };
     presetBrowser_.onOpenFolderRequested = [this] { openPresetsFolderInExplorer(); };
-    presetBrowser_.onClosed = [this] { refreshPresetDisplay(); grabKeyboardFocus(); };
+    presetBrowser_.onClosed = [this] { refreshPresetDisplay(0); grabKeyboardFocus(); };
     addChildComponent(presetBrowser_);
 
     // ---- Non-modal animated Settings Overlay ----
@@ -1134,7 +1378,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     syncUiFromProcessor(true);
     hasInitializedSync_ = true;
 
-    // 60 Hz frame-paced animation + state poll (only repaints dirty animating components!)
+    // 60 Hz frame-paced animation + state poll (only repaints dirty animating widgets!)
     startTimerHz(60);
 
     // CRITICAL: setResizable / setResizeLimits / setSize MUST remain strictly last in ctor
@@ -1228,7 +1472,7 @@ void RiseItAudioProcessorEditor::updatePresetReferenceTicks()
     levelKnob_->setPresetReferenceValue(std::round(presetParams->level * 100.0));
 }
 
-void RiseItAudioProcessorEditor::refreshPresetDisplay()
+void RiseItAudioProcessorEditor::refreshPresetDisplay(int slideDirection)
 {
     juce::String name = snapshot_.params.presetName.empty()
                             ? juce::String("Custom")
@@ -1245,7 +1489,8 @@ void RiseItAudioProcessorEditor::refreshPresetDisplay()
     {
         cat = "Custom";
     }
-    presetPillBtn_.setPresetDisplay(name, cat, snapshot_.presetModified, presetBrowser_.isOpenOrAnimating());
+    presetPillBtn_.setPresetDisplay(name, cat, snapshot_.presetModified,
+                                    presetBrowser_.isOpenOrAnimating(), slideDirection);
 }
 
 void RiseItAudioProcessorEditor::stepFactoryPreset(int delta)
@@ -1260,6 +1505,7 @@ void RiseItAudioProcessorEditor::stepFactoryPreset(int delta)
     if (cur < 0)
         cur = (delta > 0) ? -1 : 0;
     const int next = (cur + delta + n) % n;
+    pendingPresetSlideDir_ = (delta >= 0) ? 1 : -1;
     processor_.applyFactoryPreset(next);
 }
 
@@ -1283,7 +1529,7 @@ void RiseItAudioProcessorEditor::togglePresetBrowser()
                                 userPresetFiles_,
                                 getFavoritesFilePath());
     }
-    refreshPresetDisplay();
+    refreshPresetDisplay(0);
 }
 
 void RiseItAudioProcessorEditor::toggleAdvancedDrawer()
@@ -1337,7 +1583,7 @@ void RiseItAudioProcessorEditor::timerCallback()
     {
         const double rawProg = processor_.getRenderProgress();
         progressAnim_ = ui::dampTowards(progressAnim_, static_cast<float>(rawProg), 14.0f, dt);
-        progressShimmer_ = std::fmod(progressShimmer_ + dt * 1.4f, 1.0f);
+        progressShimmer_ = std::fmod(progressShimmer_ + dt * 1.45f, 1.0f);
         waveformView_.setRenderingState(true, progressAnim_);
         vuMeter_.setRenderMode(true, progressAnim_);
         repaint(progressBarRect_);
@@ -1372,7 +1618,23 @@ void RiseItAudioProcessorEditor::timerCallback()
         updateActionBar();
     }
 
+    // Subtle localized breathing LED dot in status bar (tiny 24x24 dirty sub-rect only!)
+    if (snapshot_.state != WorkflowState::Empty)
+    {
+        const float rate = isRendering ? 6.5f : (snapshot_.state == WorkflowState::Stale ? 3.2f : 2.1f);
+        statusPulsePhase_ = std::fmod(statusPulsePhase_ + dt * rate, 2.0f * std::numbers::pi_v<float>);
+        if (!statusRect_.isEmpty())
+            repaint(statusRect_.getX() + 12, statusRect_.getY() + 2, 24, statusRect_.getHeight() - 4);
+    }
+
     // Tick smooth 60 FPS hardware widget animations (zero repaint when settled!)
+    presetPrevBtn_.tickAnimation(dt);
+    presetPillBtn_.tickAnimation(dt);
+    presetNextBtn_.tickAnimation(dt);
+    settingsBtn_.tickAnimation(dt);
+    revealBtn_.tickAnimation(dt);
+    advancedToggleBtn_.tickAnimation(dt);
+
     waveformView_.tickAnimation(dt);
     barsBar_.tickAnimation(dt);
     batchBar_.tickAnimation(dt);
@@ -1386,6 +1648,9 @@ void RiseItAudioProcessorEditor::timerCallback()
     spaceKnob_->tickAnimation(dt);
     widthKnob_->tickAnimation(dt);
     levelKnob_->tickAnimation(dt);
+
+    previewBtn_.tickAnimation(dt);
+    renderBtn_.tickAnimation(dt);
     dragOutBtn_.tickAnimation(dt);
     varSingleDragBtn_.tickAnimation(dt);
 
@@ -1418,6 +1683,7 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     const auto prevAudio = snapshot_.sourceAudio;
     const auto prevBatchVisible = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
     const auto prevEnd = snapshot_.params.endBehavior;
+    const double prevIntensity = snapshot_.params.intensity;
 
     snapshot_ = processor_.getUiSnapshot();
     lastRevision_ = rev;
@@ -1443,7 +1709,8 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
                                   snapshot_.params.curveBend,
                                   snapshot_.params.intensity,
                                   snapshot_.params.filterAmount,
-                                  snapshot_.params.pitchEndSemitones);
+                                  snapshot_.params.pitchEndSemitones,
+                                  animate);
     waveformView_.setRenderingState(isRendering, isRendering ? processor_.getRenderProgress() : 0.0);
 
     // Update VU meter True-Peak reference
@@ -1465,13 +1732,14 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     presetPrevBtn_.setEnabled(controlsEnabled);
     presetPillBtn_.setEnabled(controlsEnabled);
     presetNextBtn_.setEnabled(controlsEnabled);
-    refreshPresetDisplay();
+    refreshPresetDisplay(pendingPresetSlideDir_);
+    pendingPresetSlideDir_ = 0;
 
     bpmSyncBtn_.setToggleState(snapshot_.syncToHostBpm, juce::dontSendNotification);
     bpmSyncBtn_.setEnabled(controlsEnabled);
-    bpmSyncBtn_.setColour(juce::TextButton::buttonOnColourId, ui::colours::ok.withAlpha(0.24f));
+    bpmSyncBtn_.setColour(juce::TextButton::buttonOnColourId, ui::colours::ok.withAlpha(0.20f));
     bpmSyncBtn_.setColour(juce::ComboBox::outlineColourId,
-                          snapshot_.syncToHostBpm ? ui::colours::ok.withAlpha(0.75f) : ui::colours::border);
+                          snapshot_.syncToHostBpm ? ui::colours::ok.withAlpha(0.68f) : ui::colours::border.withAlpha(0.65f));
     bpmSyncBtn_.setColour(juce::TextButton::textColourOnId, ui::colours::ok);
 
     bpmSlider_.setEnabled(controlsEnabled && !snapshot_.syncToHostBpm);
@@ -1497,7 +1765,9 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     batchBar_.setSelectedIndex(batchIdx, animate);
     batchBar_.setBarEnabled(controlsEnabled);
 
-    // Hero INTENSITY capsule + 2x3 sculpted hardware knobs (smoothly glide on preset change!)
+    // Hero INTENSITY capsule + 2x3 sculpted hardware knobs (smoothly glide + ripple on preset jump!)
+    if (animate && std::abs(snapshot_.params.intensity - prevIntensity) > 0.14)
+        intensityCapsule_->triggerResetRipple();
     intensityCapsule_->setValueSilently(std::round(snapshot_.params.intensity * 100.0), animate);
     intensityCapsule_->setCapsuleEnabled(controlsEnabled);
 
@@ -1593,7 +1863,7 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
         {
             const bool active = (static_cast<int>(i) == snapshot_.selectedVariationIndex);
             btn.setToggleState(active, juce::dontSendNotification);
-            btn.setColour(juce::TextButton::buttonOnColourId, ui::colours::accent.withAlpha(0.28f));
+            btn.setColour(juce::TextButton::buttonOnColourId, ui::colours::accent.withAlpha(0.24f));
             btn.setColour(juce::TextButton::textColourOnId, ui::colours::accentText);
             btn.setColour(juce::ComboBox::outlineColourId, active ? ui::colours::accent : ui::colours::border);
         }
@@ -1630,26 +1900,21 @@ void RiseItAudioProcessorEditor::updateActionBar()
     const bool stale = (st == WorkflowState::Stale);
     const bool rendering = (st == WorkflowState::Rendering);
 
-    // Preview button
+    // Animated Preview button with Play triangle / Stop square vector icon
     const bool canPreview = snapshot_.hasSource && !rendering;
     previewBtn_.setEnabled(canPreview);
-    previewBtn_.setToggleState(playing, juce::dontSendNotification);
     if (playing)
     {
         previewBtn_.setButtonText(processor_.getPreviewKind() == dsp::PreviewKind::RenderedOutput
                                       ? "Stop Riser"
                                       : "Stop Source");
-        previewBtn_.setColour(juce::TextButton::buttonOnColourId, ui::colours::ok.withAlpha(0.24f));
-        previewBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::ok);
-        previewBtn_.setColour(juce::TextButton::textColourOnId, ui::colours::ok);
+        previewBtn_.setVisualStyle(ui::colours::ok, false, false, ui::colours::ok);
     }
     else
     {
         const bool willPlayRiser = ready && !previewSourceOverride_;
         previewBtn_.setButtonText(willPlayRiser ? "Preview Riser" : "Preview Source");
-        previewBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::surfaceAlt);
-        previewBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::borderLight);
-        previewBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::textPrimary);
+        previewBtn_.setVisualStyle(ui::colours::borderLight, false, false, ui::colours::textPrimary);
     }
 
     previewSrcToggleBtn_.setEnabled(ready && !rendering);
@@ -1657,22 +1922,18 @@ void RiseItAudioProcessorEditor::updateActionBar()
     previewSrcToggleBtn_.setColour(juce::ComboBox::outlineColourId,
                                    (previewSourceOverride_ && ready) ? ui::colours::accent : ui::colours::border);
 
-    // Render button
+    // Animated Render CTA button (hero illuminated sheen in Loaded / Stale to guide the workflow!)
     if (rendering)
     {
         renderBtn_.setEnabled(true);
         renderBtn_.setButtonText("Cancel");
-        renderBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::danger.withAlpha(0.24f));
-        renderBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::danger);
-        renderBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::textPrimary);
+        renderBtn_.setVisualStyle(ui::colours::danger, false, false, ui::colours::textPrimary);
     }
     else if (stale)
     {
         renderBtn_.setEnabled(snapshot_.hasSource);
         renderBtn_.setButtonText("Re-Render");
-        renderBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::warn.withAlpha(0.22f));
-        renderBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::warn);
-        renderBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::warn);
+        renderBtn_.setVisualStyle(ui::colours::warn, true, true, ui::colours::textOnAccent);
     }
     else if (st == WorkflowState::Loaded || st == WorkflowState::Error)
     {
@@ -1680,25 +1941,20 @@ void RiseItAudioProcessorEditor::updateActionBar()
         renderBtn_.setButtonText(snapshot_.params.batchCount > 1
                                      ? ("Render " + juce::String(snapshot_.params.batchCount) + "x")
                                      : "Render Riser");
-        renderBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::accent.withAlpha(0.24f));
-        renderBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::accent);
-        renderBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::accentText);
+        renderBtn_.setVisualStyle(ui::colours::accent, snapshot_.hasSource, snapshot_.hasSource,
+                                  snapshot_.hasSource ? ui::colours::textOnAccent : ui::colours::textDim);
     }
     else if (ready)
     {
         renderBtn_.setEnabled(true);
         renderBtn_.setButtonText("Re-Render");
-        renderBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::surfaceAlt);
-        renderBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::borderLight);
-        renderBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::textPrimary);
+        renderBtn_.setVisualStyle(ui::colours::borderLight, false, false, ui::colours::textPrimary);
     }
     else
     {
         renderBtn_.setEnabled(false);
         renderBtn_.setButtonText("Render Riser");
-        renderBtn_.setColour(juce::TextButton::buttonColourId, ui::colours::surface);
-        renderBtn_.setColour(juce::ComboBox::outlineColourId, ui::colours::border);
-        renderBtn_.setColour(juce::TextButton::textColourOffId, ui::colours::textDim);
+        renderBtn_.setVisualStyle(ui::colours::border, false, false, ui::colours::textDim);
     }
 
     // External OS Drag button - STRICTLY active ONLY in WorkflowState::Ready (AD-12!)
@@ -1803,13 +2059,13 @@ void RiseItAudioProcessorEditor::resized()
     actionBarRect_ = main.removeFromBottom(48);
     {
         auto ab = actionBarRect_;
-        previewBtn_.setBounds(ab.removeFromLeft(142).reduced(0, 4));
+        previewBtn_.setBounds(ab.removeFromLeft(146).reduced(0, 3));
         ab.removeFromLeft(5);
-        previewSrcToggleBtn_.setBounds(ab.removeFromLeft(42).reduced(0, 4));
-        ab.removeFromLeft(12);
+        previewSrcToggleBtn_.setBounds(ab.removeFromLeft(42).reduced(0, 5));
+        ab.removeFromLeft(11);
 
-        renderBtn_.setBounds(ab.removeFromLeft(156).reduced(0, 4));
-        ab.removeFromLeft(12);
+        renderBtn_.setBounds(ab.removeFromLeft(156).reduced(0, 3));
+        ab.removeFromLeft(11);
 
         revealBtn_.setBounds(ab.removeFromRight(42).reduced(0, 4));
         ab.removeFromRight(8);
@@ -1817,8 +2073,8 @@ void RiseItAudioProcessorEditor::resized()
     }
 
     main.removeFromBottom(6);
-    progressBarRect_ = main.removeFromBottom(4);
-    main.removeFromBottom(6);
+    progressBarRect_ = main.removeFromBottom(3);
+    main.removeFromBottom(7);
 
     // Optional Batch variation selector strip (30 px when Ready & batch > 1)
     const bool showBatch = (snapshot_.state == WorkflowState::Ready && snapshot_.variations.size() > 1U);
@@ -1827,7 +2083,7 @@ void RiseItAudioProcessorEditor::resized()
         batchRowRect_ = main.removeFromBottom(30);
         main.removeFromBottom(6);
         auto br = batchRowRect_.reduced(10, 4);
-        br.removeFromLeft(66); // "VARIATIONS" label
+        br.removeFromLeft(66);
         for (std::size_t i = 0; i < snapshot_.variations.size() && i < varSelectBtns_.size(); ++i)
         {
             varSelectBtns_[i].setBounds(br.removeFromLeft(34));
@@ -1840,7 +2096,7 @@ void RiseItAudioProcessorEditor::resized()
         batchRowRect_ = {};
     }
 
-    // Expandable Advanced 3-row hardware drawer (164 px when expanded)
+    // Expandable Advanced 3-row hardware drawer (156 px when expanded)
     const bool showAdv = advancedOpen_;
     for (juce::Component* c : std::initializer_list<juce::Component*>{
              &curveBox_, &bendSlider_, &pitchStartSlider_, &resonanceSlider_, &seedSlider_, &seedRandBtn_,
@@ -1860,12 +2116,11 @@ void RiseItAudioProcessorEditor::resized()
         auto layoutRowItem = [](juce::Rectangle<int>& row, int w, int gap = 10)
         {
             auto cell = row.removeFromLeft(w);
-            cell.removeFromTop(14); // top label painted in paint()
+            cell.removeFromTop(14);
             row.removeFromLeft(gap);
             return cell;
         };
 
-        // Row 1: Curve | Bend | Pitch Start | Resonance | Seed + Rand
         auto r1 = adv.removeFromTop(rowH);
         const int r1Flex = juce::jmax(100, (r1.getWidth() - 108 - 54 - 40) / 4);
         curveBox_.setBounds(layoutRowItem(r1, 108));
@@ -1878,7 +2133,6 @@ void RiseItAudioProcessorEditor::resized()
 
         adv.removeFromTop(11);
 
-        // Row 2: HP Start | HP End | LP Start | LP End | Stutter Max | Source
         auto r2 = adv.removeFromTop(rowH);
         const int r2FiltW = juce::jmax(105, (r2.getWidth() - 78 - 72 - 50) / 4);
         hpStartSlider_.setBounds(layoutRowItem(r2, r2FiltW));
@@ -1890,7 +2144,6 @@ void RiseItAudioProcessorEditor::resized()
 
         adv.removeFromTop(11);
 
-        // Row 3: Noise Amt | Space Bal | Reverb Decay | Delay Div | Delay FB | Mono Safety
         auto r3 = adv.removeFromTop(rowH);
         const int r3SldW = juce::jmax(95, (r3.getWidth() - 68 - 96 - 50) / 4);
         noiseAmtSlider_.setBounds(layoutRowItem(r3, r3SldW));
@@ -1905,9 +2158,9 @@ void RiseItAudioProcessorEditor::resized()
         advancedRect_ = {};
     }
 
-    // Utility strip (Advanced toggle + hint)
+    // Minimal Utility Strip (Advanced toggle pill + live Preset DNA tag chips)
     utilityStripRect_ = main.removeFromBottom(25);
-    advancedToggleBtn_.setBounds(utilityStripRect_.withWidth(108));
+    advancedToggleBtn_.setBounds(utilityStripRect_.withWidth(106));
     main.removeFromBottom(8);
 
     // Top glass oscilloscope WaveformView (142 px)
@@ -1929,10 +2182,10 @@ void RiseItAudioProcessorEditor::resized()
     stripBarRect_ = main.removeFromTop(34);
     {
         auto sb = stripBarRect_;
-        sb.removeFromLeft(44); // "BARS" label
+        sb.removeFromLeft(44);
         barsBar_.setBounds(sb.removeFromLeft(224));
         sb.removeFromLeft(18);
-        sb.removeFromLeft(50); // "BATCH" label
+        sb.removeFromLeft(50);
         batchBar_.setBounds(sb.removeFromLeft(138));
         sb.removeFromLeft(14);
         clockInfoRect_ = sb;
@@ -1953,7 +2206,7 @@ void RiseItAudioProcessorEditor::resized()
     // Left hero INTENSITY stadium capsule
     intensityCapsule_->setBounds(deckLeftRect_.reduced(4, 4));
 
-    // Center 2x3 sculpted hardware rotary knobs
+    // Center 2x3 sculpted hardware rotary knobs floating cleanly in generous glass space
     {
         auto c = deckCenterRect_.reduced(16, 10);
         const int colW = c.getWidth() / 3;
@@ -1998,7 +2251,6 @@ void RiseItAudioProcessorEditor::resized()
         noiseBar_.setBounds(rc.removeFromTop(29));
         rc.removeFromTop(8);
 
-        // Recessed glass live VU Meter fills the remaining height cleanly!
         vuMeter_.setBounds(rc.withHeight(juce::jmax(44, rc.getHeight())));
     }
 
@@ -2012,36 +2264,44 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     const auto full = getLocalBounds().toFloat();
 
     // Deep midnight obsidian-navy brushed synth chassis gradient
-    juce::ColourGradient chassisGrad(juce::Colour(0xff121726), full.getX(), full.getY(),
-                                     juce::Colour(0xff0b0e17), full.getX(), full.getBottom(), false);
-    chassisGrad.addColour(0.45, ui::colours::bg);
+    juce::ColourGradient chassisGrad(juce::Colour(0xff111625), full.getX(), full.getY(),
+                                     juce::Colour(0xff090c14), full.getX(), full.getBottom(), false);
+    chassisGrad.addColour(0.48, ui::colours::bg);
     g.setGradientFill(chassisGrad);
     g.fillRect(full);
 
-    // Subtle soft electric-cyan ambient horizon glow behind top oscilloscope & header
-    juce::ColourGradient ambientGlow(ui::colours::accent.withAlpha(0.065f),
-                                     full.getCentreX(), 48.0f,
+    // Soft electric-cyan ambient top horizon bloom
+    juce::ColourGradient ambientGlow(ui::colours::accent.withAlpha(0.055f),
+                                     full.getCentreX(), 40.0f,
                                      juce::Colours::transparentBlack,
-                                     full.getCentreX(), 310.0f, true);
+                                     full.getCentreX(), 300.0f, true);
     g.setGradientFill(ambientGlow);
-    g.fillRect(full.withHeight(340.0f));
+    g.fillRect(full.withHeight(320.0f));
+
+    // Whisper-soft bottom-left indigo aura anchoring the hero Intensity capsule
+    juce::ColourGradient leftAura(ui::colours::indigoGlow.withAlpha(0.045f),
+                                  105.0f, full.getHeight() * 0.62f,
+                                  juce::Colours::transparentBlack,
+                                  290.0f, full.getHeight() * 0.62f, true);
+    g.setGradientFill(leftAura);
+    g.fillRect(full.withWidth(320.0f));
 
     // ---- Header Bar ----
     {
         const auto hr = headerRect_.toFloat();
         juce::ColourGradient hGrad(juce::Colour(0xff141928), hr.getX(), hr.getY(),
-                                   juce::Colour(0xff0e121d), hr.getX(), hr.getBottom(), false);
+                                   juce::Colour(0xff0d111b), hr.getX(), hr.getBottom(), false);
         g.setGradientFill(hGrad);
         g.fillRect(hr);
 
-        // Luminous symmetric hairline separator beneath header
-        juce::ColourGradient lineGrad(ui::colours::border.withAlpha(0.45f), hr.getX(), hr.getBottom(),
-                                      ui::colours::border.withAlpha(0.45f), hr.getRight(), hr.getBottom(), false);
-        lineGrad.addColour(0.5, ui::colours::accent.withAlpha(0.52f));
+        // Luminous tapered cyan-centered hairline separator beneath header
+        juce::ColourGradient lineGrad(ui::colours::border.withAlpha(0.28f), hr.getX(), hr.getBottom(),
+                                      ui::colours::border.withAlpha(0.28f), hr.getRight(), hr.getBottom(), false);
+        lineGrad.addColour(0.5, ui::colours::accent.withAlpha(0.46f));
         g.setGradientFill(lineGrad);
         g.fillRect(hr.getX(), hr.getBottom() - 1.0f, hr.getWidth(), 1.0f);
 
-        // Brand mark + typography
+        // Brand mark + clean typography
         const juce::Rectangle<float> markR(16.0f, hr.getCentreY() - 13.0f, 26.0f, 26.0f);
         ui::drawBrandMark(g, markR);
 
@@ -2051,24 +2311,24 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
                    juce::Justification::centredLeft);
 
         g.setColour(ui::colours::textDim);
-        g.setFont(ui::makeFont(9.5f, false));
+        g.setFont(ui::makeFont(9.4f, false));
         g.drawText("v" + juce::String::fromUTF8(kPluginVersion.data(), static_cast<int>(kPluginVersion.size())),
                    102, headerRect_.getY() + 2, 42, headerRect_.getHeight(),
                    juce::Justification::centredLeft);
 
-        // Time signature & active sample rate micro readout beside BPM pill
+        // Minimal time signature & sample rate micro readout beside BPM
         const int num = processor_.getHostTimeSigNumerator();
         const int den = processor_.getHostTimeSigDenominator();
         const double srKhz = processor_.getEffectiveExportSampleRate() * 0.001;
         const juce::String sigTxt = juce::String(num) + "/" + juce::String(den)
                                     + "  " + juce::String(srKhz, (std::abs(srKhz - std::round(srKhz)) < 0.05) ? 0 : 1) + "k";
         const auto sigArea = juce::Rectangle<int>(bpmSlider_.getX() - 74, headerRect_.getY(), 68, headerRect_.getHeight());
-        g.setColour(ui::colours::textLabel);
-        g.setFont(ui::makeFont(10.3f, false));
+        g.setColour(ui::colours::textDim);
+        g.setFont(ui::makeFont(10.1f, false));
         g.drawText(sigTxt, sigArea, juce::Justification::centredRight, false);
     }
 
-    // ---- Top Backlit BARS / BATCH Strip Labels & Output Clock Readout ----
+    // ---- Top Backlit BARS / BATCH Labels & Frameless Floating Output Clock ----
     {
         auto sb = stripBarRect_;
         drawCompactLabel(g, sb.removeFromLeft(44), "BARS");
@@ -2080,40 +2340,33 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         const double buildSec = durationSeconds(snapshot_.params.bars, effBpm, bpb);
         const double totalSec = buildSec + (snapshot_.params.endBehavior == EndBehavior::Ring ? snapshot_.params.tailSec : 0.0);
 
-        juce::String clockTxt = "OUT  " + formatDurationClock(totalSec)
-                                + "   (" + juce::String(snapshot_.params.bars)
-                                + (snapshot_.params.bars == 1 ? " bar" : " bars");
+        const juce::String timeStr = formatDurationClock(totalSec);
+        juce::String subStr = juce::String(snapshot_.params.bars)
+                              + (snapshot_.params.bars == 1 ? " bar" : " bars");
         if (snapshot_.params.endBehavior == EndBehavior::Ring)
-            clockTxt += " + " + juce::String(snapshot_.params.tailSec, 1) + "s tail";
-        clockTxt += " @ " + juce::String(effBpm, 1) + ")";
+            subStr += " + " + juce::String(snapshot_.params.tailSec, 1) + "s";
+        subStr += "  @  " + juce::String(effBpm, 1);
 
-        // Subtle recessed display chip behind duration clock
-        const auto chip = clockInfoRect_.toFloat().reduced(0.0f, 4.0f);
-        g.setColour(ui::colours::well.withAlpha(0.75f));
-        g.fillRoundedRectangle(chip, 5.0f);
-        g.setColour(ui::colours::border.withAlpha(0.65f));
-        g.drawRoundedRectangle(chip, 5.0f, 0.85f);
-
+        auto cr = clockInfoRect_.toFloat().reduced(2.0f, 0.0f);
+        const auto timeFont = ui::makeFont(13.2f, true);
+        const float timeW = std::ceil(juce::TextLayout::getStringWidth(timeFont, timeStr)) + 4.0f;
+        const auto timeSlot = cr.removeFromRight(timeW);
+        g.setFont(timeFont);
         g.setColour(ui::colours::accentText);
-        g.setFont(ui::makeFont(10.5f, true));
-        g.drawFittedText(clockTxt, chip.reduced(10.0f, 0.0f).toNearestInt(), juce::Justification::centredRight, 1);
+        g.drawText(timeStr, timeSlot, juce::Justification::centredRight, false);
+
+        if (cr.getWidth() > 56.0f)
+        {
+            g.setFont(ui::makeFont(10.0f, false));
+            g.setColour(ui::colours::textDim);
+            g.drawFittedText(subStr + "   ", cr.toNearestInt(), juce::Justification::centredRight, 1);
+        }
     }
 
-    // ---- Flagship 3-Column Control Deck Modules ----
-    configureGroupCard(g, deckLeftRect_.toFloat(), 12.0f);
-    configureGroupCard(g, deckCenterRect_.toFloat(), 12.0f);
-    configureGroupCard(g, deckRightRect_.toFloat(), 12.0f);
-
-    // Subtle hairline grid cross inside Center 2x3 knob deck for crisp hardware precision
-    {
-        const auto cr = deckCenterRect_.toFloat().reduced(22.0f, 16.0f);
-        g.setColour(ui::colours::border.withAlpha(0.28f));
-        g.drawHorizontalLine(static_cast<int>(std::round(cr.getCentreY())), cr.getX(), cr.getRight());
-        const float c1 = cr.getX() + cr.getWidth() / 3.0f;
-        const float c2 = cr.getX() + cr.getWidth() * 2.0f / 3.0f;
-        g.drawVerticalLine(static_cast<int>(std::round(c1)), cr.getY() + 6.0f, cr.getBottom() - 6.0f);
-        g.drawVerticalLine(static_cast<int>(std::round(c2)), cr.getY() + 6.0f, cr.getBottom() - 6.0f);
-    }
+    // ---- Flagship 3-Column Control Deck Glass Modules (zero interior crosshair clutter!) ----
+    drawGlassCard(g, deckLeftRect_.toFloat(), 13.0f);
+    drawGlassCard(g, deckCenterRect_.toFloat(), 13.0f);
+    drawGlassCard(g, deckRightRect_.toFloat(), 13.0f);
 
     // Right column tracked uppercase switch labels
     drawCompactLabel(g, modeLabelRect_.withTrimmedLeft(3), "MODE");
@@ -2122,13 +2375,68 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         drawCompactLabel(g, tailLabelRect_.withTrimmedLeft(3), "TAIL");
     drawCompactLabel(g, noiseLabelRect_.withTrimmedLeft(3), "NOISE");
 
-    // ---- Utility Strip subtle shortcut hints ----
+    // ---- Minimal Utility Strip: live right-aligned Preset DNA tag chips ----
     {
-        const auto hintR = utilityStripRect_.withTrimmedLeft(120);
-        g.setColour(ui::colours::textDim);
-        g.setFont(ui::makeFont(9.7f));
-        g.drawText("P: Presets   |   Space: Preview   |   Enter: Render   |   1-5: Bars   |   Right-click knobs: Reset",
-                   hintR, juce::Justification::centredRight, true);
+        const auto& p = snapshot_.params;
+        struct ChipSpec
+        {
+            juce::String text;
+            juce::Colour tint;
+            bool hi;
+        };
+        std::vector<ChipSpec> chips;
+        chips.push_back({ p.mode == dsp::RiserMode::Tape ? "TAPE" : "STRETCH", ui::colours::accentText, true });
+        const int st = static_cast<int>(std::llround(p.pitchEndSemitones));
+        chips.push_back({ (st > 0 ? "+" : "") + juce::String(st) + " ST",
+                          st != 0 ? ui::colours::accentText : ui::colours::textLabel,
+                          st != 0 });
+        if (p.filterAmount > 0.02)
+        {
+            chips.push_back({ "FILT " + juce::String(static_cast<int>(std::llround(p.filterAmount * 100.0))) + "%",
+                              ui::colours::curveAlt, false });
+        }
+        if (p.stutterAmount > 0.02)
+        {
+            chips.push_back({ "STUT " + juce::String(dsp::stutterRateLabel(p.stutterMaxRate)).toUpperCase(),
+                              ui::colours::accentText, false });
+        }
+        if (p.spaceAmount > 0.05)
+        {
+            chips.push_back({ "SPACE " + juce::String(static_cast<int>(std::llround(p.spaceAmount * 100.0))) + "%",
+                              ui::colours::accentText, false });
+        }
+        if (p.noiseEnabled)
+        {
+            chips.push_back({ p.noiseType == dsp::NoiseType::Pink ? "PINK" : "WHITE",
+                              ui::colours::textLabel, false });
+        }
+        chips.push_back({ p.endBehavior == EndBehavior::Ring
+                              ? ("RING " + juce::String(p.tailSec, 1) + "S")
+                              : "CUT",
+                          ui::colours::textLabel, false });
+
+        const auto chipFont = ui::makeTrackedLabelFont(8.1f, true);
+        const float minLeft = static_cast<float>(utilityStripRect_.getX()) + 122.0f;
+        float totalW = 0.0f;
+        std::vector<float> widths;
+        widths.reserve(chips.size());
+        for (const auto& c : chips)
+        {
+            const float w = std::ceil(juce::TextLayout::getStringWidth(chipFont, c.text)) + 13.0f;
+            widths.push_back(w);
+            totalW += w + 5.0f;
+        }
+        if (totalW > 0.0f)
+            totalW -= 5.0f;
+
+        float cx = static_cast<float>(utilityStripRect_.getRight()) - totalW;
+        const float cy = static_cast<float>(utilityStripRect_.getCentreY());
+        for (std::size_t i = 0; i < chips.size(); ++i)
+        {
+            if (cx >= minLeft)
+                ui::drawTagChip(g, cx, cy, chips[i].text, chips[i].tint, chips[i].hi);
+            cx += widths[i] + 5.0f;
+        }
     }
 
     // ---- Advanced 3-Row Drawer ----
@@ -2136,12 +2444,11 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     {
         const float a = std::clamp(advFadeAnim_, 0.15f, 1.0f);
         const auto ar = advancedRect_.toFloat();
-        configureGroupCard(g, ar, 10.0f);
+        drawGlassCard(g, ar, 11.0f);
 
-        // Subtle horizontal dividers between the 3 rows
-        g.setColour(ui::colours::border.withAlpha(0.35f * a));
-        g.drawHorizontalLine(advancedRect_.getY() + 53, ar.getX() + 14.0f, ar.getRight() - 14.0f);
-        g.drawHorizontalLine(advancedRect_.getY() + 103, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        g.setColour(ui::colours::border.withAlpha(0.28f * a));
+        g.drawHorizontalLine(advancedRect_.getY() + 53, ar.getX() + 16.0f, ar.getRight() - 16.0f);
+        g.drawHorizontalLine(advancedRect_.getY() + 103, ar.getX() + 16.0f, ar.getRight() - 16.0f);
 
         const auto lblCol = ui::colours::textLabel.withAlpha(a);
         auto labelAbove = [&](const juce::Component& c, const juce::String& title)
@@ -2176,9 +2483,9 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     {
         const auto br = batchRowRect_.toFloat();
         g.setColour(ui::colours::well.brighter(0.04f));
-        g.fillRoundedRectangle(br, 6.5f);
-        g.setColour(ui::colours::accent.withAlpha(0.38f));
-        g.drawRoundedRectangle(br, 6.5f, 1.0f);
+        g.fillRoundedRectangle(br, 7.0f);
+        g.setColour(ui::colours::accent.withAlpha(0.32f));
+        g.drawRoundedRectangle(br, 7.0f, 0.85f);
 
         drawCompactLabel(g, batchRowRect_.reduced(10, 0).withWidth(64), "BATCH",
                          juce::Justification::centredLeft, ui::colours::accentText);
@@ -2192,55 +2499,57 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
                                       + "   |   " + formatDurationClock(v.totalDurationSec)
                                       + "   |   " + juce::String(v.safety.truePeakDbtp, 1) + " dBTP";
             g.setColour(ui::colours::textMuted);
-            g.setFont(ui::makeFont(10.5f));
+            g.setFont(ui::makeFont(10.3f));
             g.drawText(info, batchRowRect_.withTrimmedLeft(270).withTrimmedRight(138),
                        juce::Justification::centredLeft, true);
         }
     }
 
-    // ---- Luminous Rendering Progress Shimmer Bar ----
+    // ---- Razor-thin Luminous Rendering Progress Shimmer Track ----
     {
         const auto pb = progressBarRect_.toFloat();
+        const float r = pb.getHeight() * 0.5f;
         g.setColour(ui::colours::well);
-        g.fillRoundedRectangle(pb, 2.0f);
+        g.fillRoundedRectangle(pb, r);
 
         if (snapshot_.state == WorkflowState::Rendering)
         {
             const float fw = std::max(8.0f, pb.getWidth() * std::clamp(progressAnim_, 0.0f, 1.0f));
             const auto fillR = pb.withWidth(fw);
-            ui::drawSoftGlowRect(g, fillR, 2.0f, ui::colours::accent, 0.9f, 4.0f);
+            ui::drawSoftGlowRect(g, fillR, r, ui::colours::accent, 0.90f, 4.0f);
             juce::ColourGradient grad(ui::colours::accentDeep, pb.getX(), pb.getY(),
                                       ui::colours::accentText, fillR.getRight(), pb.getY(), false);
             g.setGradientFill(grad);
-            g.fillRoundedRectangle(fillR, 2.0f);
+            g.fillRoundedRectangle(fillR, r);
 
             const float sx = pb.getX() + progressShimmer_ * fw;
-            g.setColour(juce::Colours::white.withAlpha(0.75f));
-            g.fillRoundedRectangle(std::max(pb.getX(), sx - 18.0f), pb.getY(), std::min(36.0f, fw), pb.getHeight(), 2.0f);
+            g.setColour(juce::Colours::white.withAlpha(0.80f));
+            g.fillRoundedRectangle(std::max(pb.getX(), sx - 18.0f), pb.getY(),
+                                   std::min(36.0f, fw), pb.getHeight(), r);
         }
         else if (snapshot_.state == WorkflowState::Ready)
         {
-            g.setColour(ui::colours::ok.withAlpha(0.55f));
-            g.fillRoundedRectangle(pb, 2.0f);
+            g.setColour(ui::colours::ok.withAlpha(0.45f));
+            g.fillRoundedRectangle(pb, r);
         }
         else if (snapshot_.state == WorkflowState::Stale)
         {
-            g.setColour(ui::colours::warn.withAlpha(0.55f));
-            g.fillRoundedRectangle(pb, 2.0f);
+            g.setColour(ui::colours::warn.withAlpha(0.48f));
+            g.fillRoundedRectangle(pb, r);
         }
         else if (snapshot_.state == WorkflowState::Error)
         {
-            g.setColour(ui::colours::danger.withAlpha(0.65f));
-            g.fillRoundedRectangle(pb, 2.0f);
+            g.setColour(ui::colours::danger.withAlpha(0.62f));
+            g.fillRoundedRectangle(pb, r);
         }
     }
 
-    // ---- Bottom Status Bar ----
+    // ---- Frosted Bottom Status Bar with Breathing LED Dot ----
     {
         const auto sr = statusRect_.toFloat();
-        g.setColour(ui::colours::well.darker(0.12f));
+        g.setColour(juce::Colour(0xff070a11));
         g.fillRect(sr);
-        g.setColour(ui::colours::border.withAlpha(0.85f));
+        g.setColour(ui::colours::border.withAlpha(0.55f));
         g.drawHorizontalLine(statusRect_.getY(), sr.getX(), sr.getRight());
 
         juce::String pillText = "EMPTY";
@@ -2312,28 +2621,35 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
             }
         }
 
-        auto inner = statusRect_.reduced(14, 5).toFloat();
-        const auto pill = inner.removeFromLeft(88.0f);
-        g.setColour(pillCol.withAlpha(0.15f));
-        g.fillRoundedRectangle(pill, 4.5f);
-        g.setColour(pillCol.withAlpha(0.60f));
-        g.drawRoundedRectangle(pill, 4.5f, 0.9f);
+        auto inner = statusRect_.reduced(16, 5).toFloat();
+        const float pulse = (snapshot_.state == WorkflowState::Empty)
+                                ? 0.55f
+                                : (0.55f + 0.45f * std::sin(statusPulsePhase_));
+        const float ledCx = inner.getX() + 5.0f;
+        const float ledCy = inner.getCentreY();
+        const float haloR = 4.2f + 2.4f * pulse;
+        g.setColour(pillCol.withAlpha(0.16f + 0.24f * pulse));
+        g.fillEllipse(ledCx - haloR, ledCy - haloR, haloR * 2.0f, haloR * 2.0f);
+        g.setColour(pillCol.withAlpha(0.75f + 0.25f * pulse));
+        g.fillEllipse(ledCx - 2.4f, ledCy - 2.4f, 4.8f, 4.8f);
 
-        // Glowing miniature status LED dot inside pill
-        g.setColour(pillCol.withAlpha(0.32f));
-        g.fillEllipse(pill.getX() + 6.0f, pill.getCentreY() - 4.5f, 9.0f, 9.0f);
+        inner.removeFromLeft(16.0f);
+        const auto lblFont = ui::makeTrackedLabelFont(8.4f, true);
+        const float lblW = std::ceil(juce::TextLayout::getStringWidth(lblFont, pillText)) + 10.0f;
+        g.setFont(lblFont);
         g.setColour(pillCol);
-        g.fillEllipse(pill.getX() + 8.0f, pill.getCentreY() - 2.5f, 5.0f, 5.0f);
+        g.drawText(pillText, inner.removeFromLeft(lblW), juce::Justification::centredLeft, false);
 
-        g.setFont(ui::makeTrackedLabelFont(8.4f, true));
-        g.drawText(pillText, pill.withTrimmedLeft(16.0f), juce::Justification::centredLeft, false);
+        g.setColour(ui::colours::border.withAlpha(0.55f));
+        g.drawVerticalLine(static_cast<int>(std::round(inner.getX() + 2.0f)),
+                           sr.getY() + 8.0f, sr.getBottom() - 8.0f);
+        inner.removeFromLeft(12.0f);
 
-        inner.removeFromLeft(10.0f);
         if (snapshot_.state == WorkflowState::Error)
             inner.removeFromRight(86.0f);
 
         g.setColour(snapshot_.state == WorkflowState::Error ? ui::colours::danger : ui::colours::textMuted);
-        g.setFont(ui::makeFont(10.6f));
+        g.setFont(ui::makeFont(10.3f));
         g.drawFittedText(detail, inner.toNearestInt(), juce::Justification::centredLeft, 1);
     }
 }
@@ -2351,7 +2667,7 @@ bool RiseItAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
         if (presetBrowser_.isOpenOrAnimating())
         {
             presetBrowser_.closeAnimated();
-            refreshPresetDisplay();
+            refreshPresetDisplay(0);
             return true;
         }
         if (settingsOverlay_.isOpenOrAnimating())
@@ -2506,7 +2822,7 @@ void RiseItAudioProcessorEditor::openSavePresetDialog()
         if (processor_.saveUserPreset(f, err))
         {
             userPresetFiles_ = RiseItAudioProcessor::listUserPresetFiles();
-            refreshPresetDisplay();
+            refreshPresetDisplay(0);
             if (presetBrowser_.isOpenOrAnimating())
                 presetBrowser_.refreshUserPresets(userPresetFiles_, juce::String(processor_.getUiSnapshot().params.presetName));
         }
@@ -2530,7 +2846,7 @@ void RiseItAudioProcessorEditor::openLoadPresetDialog()
         if (processor_.loadUserPreset(f, err))
         {
             userPresetFiles_ = RiseItAudioProcessor::listUserPresetFiles();
-            refreshPresetDisplay();
+            refreshPresetDisplay(0);
             if (presetBrowser_.isOpenOrAnimating())
                 presetBrowser_.refreshUserPresets(userPresetFiles_, juce::String(processor_.getUiSnapshot().params.presetName));
         }

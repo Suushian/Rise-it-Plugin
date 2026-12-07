@@ -20,13 +20,18 @@
 namespace riseit
 {
 
-// Minimal pure-vector icon button (gear / folder / prev / next chevrons) avoiding emoji glyphs.
+// Minimal pure-vector icon button with smooth 60 FPS hover bloom, press depth,
+// and optional rotation animation (used for prev/next chevrons, rotating Settings gear, folder).
 class VectorIconButton final : public juce::Button
 {
 public:
-    using DrawFn = std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)>;
+    using DrawFn = std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour, float)>;
 
     VectorIconButton(const juce::String& name, DrawFn drawFn);
+
+    // Optional rotation range (radians) on hover / toggle state (e.g. Settings gear).
+    void setRotationAngles(float hoverRad, float toggledRad) noexcept;
+    bool tickAnimation(float dtSec);
 
     void paintButton(juce::Graphics& g,
                      bool shouldDrawButtonAsHighlighted,
@@ -34,11 +39,17 @@ public:
 
 private:
     DrawFn drawFn_;
+    float hoverAnim_ = 0.0f;
+    float pressAnim_ = 0.0f;
+    float angleAnim_ = 0.0f;
+    float hoverAngleRad_ = 0.0f;
+    float toggledAngleRad_ = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VectorIconButton)
 };
 
-// Header clickable Preset selector pill opening the 3-column PresetBrowserOverlay.
+// Header clickable Preset selector pill opening the 3-column PresetBrowserOverlay,
+// featuring smooth directional text slide-fade transitions when stepping presets.
 class PresetPillButton final : public juce::Button
 {
 public:
@@ -47,7 +58,10 @@ public:
     void setPresetDisplay(const juce::String& name,
                           const juce::String& category,
                           bool modified,
-                          bool browserOpen);
+                          bool browserOpen,
+                          int slideDirection = 0);
+
+    bool tickAnimation(float dtSec);
 
     void paintButton(juce::Graphics& g,
                      bool shouldDrawButtonAsHighlighted,
@@ -55,14 +69,19 @@ public:
 
 private:
     juce::String name_ { "Vocal Lift" };
+    juce::String prevName_;
     juce::String category_ { "Vocal" };
     bool modified_ = false;
     bool browserOpen_ = false;
 
+    float hoverAnim_ = 0.0f;
+    float slideAnim_ = 1.0f;
+    int slideDir_ = 0;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetPillButton)
 };
 
-// Minimal toggle button with pure-vector expand/collapse chevron (for Advanced drawer).
+// Minimal toggle pill button with smoothly morphing pure-vector expand/collapse chevron.
 class ChevronToggleButton final : public juce::Button
 {
 public:
@@ -70,6 +89,7 @@ public:
 
     void setExpanded(bool expanded);
     bool isExpanded() const noexcept { return expanded_; }
+    bool tickAnimation(float dtSec);
 
     void paintButton(juce::Graphics& g,
                      bool shouldDrawButtonAsHighlighted,
@@ -78,13 +98,15 @@ public:
 private:
     juce::String label_;
     bool expanded_ = false;
+    float hoverAnim_ = 0.0f;
+    float expandAnim_ = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChevronToggleButton)
 };
 
-// Sculpted 3D hardware rotary knob with 27-dot luminous LED ring, soft cast shadow,
-// smooth 60 FPS motorized animation on preset/reset, preset reference marker,
-// double-click reset, and right-click Reset / Copy context menu.
+// Sculpted 3D hardware rotary knob with 29-dot luminous LED ring, concave brushed top dish,
+// soft cast shadow, elevated value readout pill while dragging (zero blue focus stroke!),
+// reset/preset ripple halo, smooth 60 FPS motorized morphing, and right-click context menu.
 class MacroKnob final : public juce::Component
 {
 public:
@@ -103,6 +125,7 @@ public:
     void setValueSilently(double value, bool animate = true);
     void setKnobEnabled(bool enabled);
     void setPresetReferenceValue(std::optional<double> presetValue);
+    void triggerResetRipple();
     bool tickAnimation(float dtSec);
 
     std::function<void(double)> onValueChanged;
@@ -112,6 +135,7 @@ public:
 
 private:
     juce::String labelText_;
+    double defaultVal_ = 0.0;
     FormatFn formatter_;
     juce::Slider slider_;
     juce::Label valueLabel_;
@@ -121,24 +145,28 @@ private:
     float animNorm_ = 0.0f;
     float targetNorm_ = 0.0f;
     float hoverAnim_ = 0.0f;
+    float dragAnim_ = 0.0f;
+    float rippleAnim_ = 0.0f;
+    bool rippleActive_ = false;
     bool enabled_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroKnob)
 };
 
-// Flagship luminous obsidian-navy English-only VST3 Editor (AD-11, AD-12, 04-ux-spec.md).
+// Flagship ultra-minimal obsidian-navy English-only VST3 Editor (v3; AD-11, AD-12, 04-ux-spec.md).
 // Layout:
-//   - Header: brand mark, prev/next + Preset pill (3-column browser), BPM pill, Sync, Settings
-//   - Top glass oscilloscope WaveformView (Peak+RMS + dual cyan/coral Pitch & Filter curves)
-//   - Backlit gliding BARS (1|2|4|8|16) & BATCH (1x|3x|5x) LED strips + timing clock
-//   - Asymmetric 3-column Control Deck:
-//       * Left: Hero INTENSITY stadium-pill capsule (7-seg glowing LED + sculpted Big Knob)
+//   - Header: brand mark, prev/next + animated Preset pill, BPM pill, Sync, rotating Settings gear
+//   - Top glass oscilloscope WaveformView (Peak+RMS + smoothly morphed dual Pitch/Filter curves)
+//   - Backlit gliding BARS (1|2|4|8|16) & BATCH (1x|3x|5x) LED strips + frameless floating clock
+//   - Asymmetric 3-column Control Deck (clean negative space, zero interior crosshair clutter):
+//       * Left: Hero INTENSITY stadium-pill capsule (dynamic 7-seg LED + sculpted Big Knob)
 //       * Center: 2x3 sculpted hardware rotary knobs (PITCH, STUTTER, FILTER / SPACE, WIDTH, LEVEL)
 //       * Right: Backlit MODE, END (+TAIL), NOISE strips + recessed live analog VU Meter
+//   - Minimal utility strip (Advanced toggle + live Preset DNA tag chips)
 //   - Smoothly revealed 3-row Advanced drawer + optional Batch variation strip (#1..#5)
-//   - Action Bar (Preview + Src, Render/Cancel, illuminated frosted-cyan Drag WAV card, Reveal)
-//   - Status Bar with glowing LED dot, state pill, inline Error recovery button
-//   - Non-modal animated 3-column PresetBrowserOverlay & SettingsOverlay
+//   - Action Bar (AnimatedActionButton Preview/Render with icons & sheen, Drag WAV card, Reveal)
+//   - Frosted bottom Status Bar with breathing LED dot, state pill, inline Error recovery button
+//   - Non-modal animated 3-column PresetBrowserOverlay & SettingsOverlay (with keycap shortcuts)
 class RiseItAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          public juce::FileDragAndDropTarget,
                                          private juce::Timer
@@ -160,7 +188,7 @@ public:
 private:
     void timerCallback() override;
     void syncUiFromProcessor(bool force = false);
-    void refreshPresetDisplay();
+    void refreshPresetDisplay(int slideDirection = 0);
     void stepFactoryPreset(int delta);
     void togglePresetBrowser();
     void toggleAdvancedDrawer();
@@ -199,6 +227,8 @@ private:
     float advFadeAnim_ = 0.0f;
     float progressAnim_ = 0.0f;
     float progressShimmer_ = 0.0f;
+    float statusPulsePhase_ = 0.0f;
+    int pendingPresetSlideDir_ = 0;
     std::int64_t lastTickMs_ = 0;
 
     bool previewSourceOverride_ = false;
@@ -277,9 +307,9 @@ private:
     ui::ExternalDragButton varSingleDragBtn_ { "Drag Selected", "", true };
 
     // Workflow action bar
-    juce::TextButton previewBtn_ { "Preview Source" };
+    ui::AnimatedActionButton previewBtn_ { "Preview Source" };
     juce::TextButton previewSrcToggleBtn_ { "Src" };
-    juce::TextButton renderBtn_ { "Render" };
+    ui::AnimatedActionButton renderBtn_ { "Render Riser" };
     ui::ExternalDragButton dragOutBtn_ { "Drag WAV to Playlist", "Load a sample first", false };
     VectorIconButton revealBtn_;
 

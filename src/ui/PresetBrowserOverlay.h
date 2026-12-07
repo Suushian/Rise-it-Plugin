@@ -15,13 +15,11 @@ namespace riseit::ui
 {
 
 // ==============================================================================
-// PresetBrowserOverlay - Non-modal 3-column dark VST Preset Browser
-// directly inspired by modern flagship synth browsers:
+// PresetBrowserOverlay - Sleek non-modal 3-column dark VST Preset Browser (v3):
 //   [ Category ]  |  [ Attribute / Style ]  |  [ Preset (star + index) ]
-// Features live text search, persistent favorites filter (favorites.txt),
-// single-click instant audition/apply, double-click apply & close, keyboard
-// Up/Down/Enter/Esc navigation, bottom description & parameter tag strip,
-// and Save / Load / Open Presets Folder actions.
+// Smooth gliding active selection bars across all 3 columns, star favorite
+// micro-pop animation, pill DNA tag chips in footer, custom thin rounded
+// scrollbar, instant live search, persistent favorites.txt, Save/Load/Folder.
 // ==============================================================================
 class PresetBrowserOverlay final : public juce::Component
 {
@@ -61,7 +59,7 @@ private:
         bool isFactory = true;
         int factoryIndex = -1;
         juce::File userFile;
-        juce::String key;         // stable favorite key ("factory:Vocal Lift" or "user:...")
+        juce::String key;
         juce::String name;
         juce::String category;
         juce::String description;
@@ -82,9 +80,12 @@ private:
     bool matchesAttribute(const BrowserEntry& e, const juce::String& attrId) const;
     void loadFavorites();
     void saveFavorites() const;
-    void toggleFavorite(const juce::String& key);
+    void toggleFavorite(const juce::String& key, int visualRow);
     void applyEntry(const BrowserEntry& entry, bool closeAfter);
-    juce::String formatEntryTags(const BrowserEntry& entry) const;
+    juce::StringArray collectEntryTags(const BrowserEntry& entry) const;
+    int findActiveCategoryRow() const;
+    int findActiveAttributeRow() const;
+    int findActivePresetRow() const;
 
     juce::Rectangle<int> cardBounds() const;
     juce::Rectangle<int> categoryListBounds() const;
@@ -98,7 +99,7 @@ private:
     std::vector<BrowserEntry> catalog_;
     std::vector<juce::String> categories_;
     std::vector<AttributeBucket> attributes_;
-    std::vector<int> filteredIndices_; // indices into catalog_
+    std::vector<int> filteredIndices_;
 
     juce::String selectedCategory_ { "All" };
     juce::String selectedAttribute_ { "all" };
@@ -112,6 +113,13 @@ private:
     float catScrollY_ = 0.0f;
     float presetScrollY_ = 0.0f;
 
+    // Smooth gliding row selection bars + star favorite pop micro-animation
+    float animCatRow_ = 0.0f;
+    float animAttrRow_ = 0.0f;
+    float animPresetRow_ = -1.0f;
+    int starPopRow_ = -1;
+    float starPopAnim_ = 0.0f;
+
     bool openTarget_ = false;
     float openAnim_ = 0.0f;
 
@@ -122,9 +130,9 @@ private:
     juce::TextButton folderBtn_ { "Folder" };
     juce::TextButton closeBtn_;
 
-    static constexpr int kCatRowH = 31;
-    static constexpr int kAttrRowH = 29;
-    static constexpr int kPresetRowH = 31;
+    static constexpr int kCatRowH = 32;
+    static constexpr int kAttrRowH = 30;
+    static constexpr int kPresetRowH = 32;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetBrowserOverlay)
 };

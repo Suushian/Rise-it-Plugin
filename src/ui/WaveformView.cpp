@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace riseit::ui
 {
@@ -21,32 +22,37 @@ juce::String formatSec(double s)
 WaveformView::WaveformView()
 {
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setTooltip("Drag edges to trim source region (or drag middle to slide). "
-               "Cyan curve = Pitch sweep, Coral curve = Filter sweep. "
+               "Cyan = Pitch curve, Coral = Filter sweep. "
                "Double-click or press R to reset. Right-click for options.");
 }
 
 void WaveformView::setSource(std::shared_ptr<const dsp::StereoAudioBuffer> audio,
                              const dsp::SourceMetadata& meta)
 {
+    const bool isNewBuffer = (source_.get() != audio.get());
     source_ = std::move(audio);
     durationSec_ = meta.durationSec;
-    const juce::String ch = (meta.originalChannels == 1) ? "mono" : "stereo";
+
+    const juce::String ch = (meta.originalChannels == 1) ? "Mono" : "Stereo";
     const juce::String bits = meta.isFloatingPoint
                                   ? (juce::String(meta.originalBitDepth > 0 ? meta.originalBitDepth : 32) + "-bit float")
                                   : (meta.originalBitDepth > 0
                                          ? (juce::String(meta.originalBitDepth) + "-bit")
                                          : "PCM");
-    badgeText_ = juce::String::fromUTF8(meta.filename.c_str())
-                 + "   |   " + juce::String(static_cast<int>(std::llround(meta.sampleRate))) + " Hz"
-                 + "   |   " + ch
-                 + "   |   " + bits
-                 + "   |   " + juce::String(meta.durationSec, 2) + " s";
+    badgeTitle_ = juce::String::fromUTF8(meta.filename.c_str());
+    badgeSpecs_ = juce::String(static_cast<int>(std::llround(meta.sampleRate))) + " Hz  |  "
+                  + ch + "  |  " + bits + "  |  "
+                  + juce::String(meta.durationSec, 2) + " s";
+
     if (regionEndSec_ <= regionStartSec_ || regionEndSec_ > durationSec_)
     {
         regionStartSec_ = 0.0;
         regionEndSec_ = durationSec_;
     }
+    if (isNewBuffer)
+        sourceRevealAnim_ = 0.02f;
     rebuildPeaks();
     repaint();
 }
@@ -54,7 +60,8 @@ void WaveformView::setSource(std::shared_ptr<const dsp::StereoAudioBuffer> audio
 void WaveformView::clearSource()
 {
     source_.reset();
-    badgeText_.clear();
+    badgeTitle_.clear();
+    badgeSpecs_.clear();
     durationSec_ = 0.0;
     regionStartSec_ = 0.0;
     regionEndSec_ = 0.0;
@@ -62,6 +69,7 @@ void WaveformView::clearSource()
     playheadNorm_ = -1.0;
     activeHandle_ = DragHandle::None;
     hoverHandle_ = DragHandle::None;
+    sourceRevealAnim_ = 1.0f;
     setMouseCursor(juce::MouseCursor::NormalCursor);
     repaint();
 }
@@ -91,22 +99,30 @@ void WaveformView::setCurvePreview(dsp::CurveType curve,
                                    double bend,
                                    double intensity,
                                    double filterAmount,
-                                   double pitchEndSemitones)
+                                   double pitchEndSemitones,
+                                   bool animate)
 {
-    if (curveType_ == curve
-        && std::abs(curveBend_ - bend) < 1e-3
-        && std::abs(curveIntensity_ - intensity) < 1e-3
-        && std::abs(filterAmount_ - filterAmount) < 1e-3
-        && std::abs(pitchEndSemitones_ - pitchEndSemitones) < 1e-2)
-    {
-        return;
-    }
+    const float nb = static_cast<float>(std::clamp(bend, -1.0, 1.0));
+    const float ni = static_cast<float>(std::clamp(intensity, 0.0, 1.0));
+    const float nf = static_cast<float>(std::clamp(filterAmount, 0.0, 1.0));
+    const float np = static_cast<float>(std::clamp(pitchEndSemitones, -24.0, 24.0));
+
+    const bool typeChanged = (curveType_ != curve);
     curveType_ = curve;
-    curveBend_ = bend;
-    curveIntensity_ = std::clamp(intensity, 0.0, 1.0);
-    filterAmount_ = std::clamp(filterAmount, 0.0, 1.0);
-    pitchEndSemitones_ = std::clamp(pitchEndSemitones, -24.0, 24.0);
-    repaint();
+    targetBend_ = nb;
+    targetIntensity_ = ni;
+    targetFilterAmt_ = nf;
+    targetPitchSt_ = np;
+
+    if (!animate)
+    {
+        animBend_ = nb;
+        animIntensity_ = ni;
+        animFilterAmt_ = nf;
+        animPitchSt_ = np;
+    }
+    if (typeChanged || !animate)
+        repaint();
 }
 
 void WaveformView::setRenderingState(bool rendering, double progress0To1)
@@ -142,24 +158,66 @@ bool WaveformView::tickAnimation(float dtSec)
     const float tgtStart = (activeHandle_ == DragHandle::Start || hoverHandle_ == DragHandle::Start) ? 1.0f : 0.0f;
     const float tgtEnd   = (activeHandle_ == DragHandle::End   || hoverHandle_ == DragHandle::End)   ? 1.0f : 0.0f;
     const float tgtDrop  = fileDragHover_ ? 1.0f : 0.0f;
+    const bool isTrimmed = (durationSec_ > 0.0 && (regionStartSec_ > 0.01 || regionEndSec_ < durationSec_ - 0.01));
+    const float tgtPill  = (mouseInside_ || activeHandle_ != DragHandle::None || isTrimmed) ? 1.0f : 0.0f;
 
     const float ns = dampTowards(startHoverAnim_, tgtStart, 16.0f, dtSec);
     const float ne = dampTowards(endHoverAnim_, tgtEnd, 16.0f, dtSec);
     const float nd = dampTowards(dropHoverAnim_, tgtDrop, 16.0f, dtSec);
+    const float np = dampTowards(regionPillAnim_, tgtPill, 12.0f, dtSec);
+    const float nRev = dampTowards(sourceRevealAnim_, 1.0f, 11.5f, dtSec);
 
-    bool dirty = (ns != startHoverAnim_) || (ne != endHoverAnim_) || (nd != dropHoverAnim_);
+    // Smoothly morph dual oscilloscope curves alongside motorized knobs!
+    const float ab = dampTowards(animBend_, targetBend_, 18.0f, dtSec);
+    const float ai = dampTowards(animIntensity_, targetIntensity_, 18.0f, dtSec);
+    const float af = dampTowards(animFilterAmt_, targetFilterAmt_, 18.0f, dtSec);
+    const float ap = dampTowards(animPitchSt_, targetPitchSt_, 18.0f, dtSec);
+
+    bool fullDirty = (ns != startHoverAnim_) || (ne != endHoverAnim_)
+                     || (nd != dropHoverAnim_) || (np != regionPillAnim_)
+                     || (nRev != sourceRevealAnim_)
+                     || (ab != animBend_) || (ai != animIntensity_)
+                     || (af != animFilterAmt_) || (ap != animPitchSt_);
+
     startHoverAnim_ = ns;
     endHoverAnim_ = ne;
     dropHoverAnim_ = nd;
+    regionPillAnim_ = np;
+    sourceRevealAnim_ = nRev;
+    animBend_ = ab;
+    animIntensity_ = ai;
+    animFilterAmt_ = af;
+    animPitchSt_ = ap;
 
     if (rendering_)
     {
-        shimmerPhase_ = std::fmod(shimmerPhase_ + dtSec * 1.15f, 1.0f);
-        dirty = true;
+        shimmerPhase_ = std::fmod(shimmerPhase_ + dtSec * 1.25f, 1.0f);
+        fullDirty = true;
     }
-    if (dirty)
+
+    if (fileDragHover_)
+    {
+        dashPhase_ = std::fmod(dashPhase_ + dtSec * 22.0f, 12.0f);
+        fullDirty = true;
+    }
+
+    if (fullDirty)
+    {
         repaint();
-    return dirty;
+        return true;
+    }
+
+    // Subtle localized equalizer wave motion ONLY inside small icon rect when Empty (~0.05% CPU)
+    if (!source_ || durationSec_ <= 0.0)
+    {
+        idleWavePhase_ = std::fmod(idleWavePhase_ + dtSec * 2.5f, 2.0f * std::numbers::pi_v<float>);
+        const auto cx = getWidth() / 2;
+        const auto cy = getHeight() / 2;
+        repaint(cx - 42, cy - 42, 84, 42);
+        return true;
+    }
+
+    return false;
 }
 
 void WaveformView::resized()
@@ -175,15 +233,15 @@ void WaveformView::rebuildPeaks()
         return;
     }
     const auto wr = getWaveRect();
-    const int desired = std::clamp(static_cast<int>(wr.getWidth() * 0.52f), 96, 560);
+    const int desired = std::clamp(static_cast<int>(wr.getWidth() * 0.56f), 96, 620);
     peaks_ = dsp::SourceManager::computeWaveformPeaks(*source_, static_cast<std::size_t>(desired), 0.0, -1.0);
 }
 
 juce::Rectangle<float> WaveformView::getWaveRect() const
 {
-    auto r = getLocalBounds().toFloat().reduced(12.0f, 8.0f);
-    r.removeFromTop(23.0f);    // top metadata header strip
-    r.removeFromBottom(16.0f); // bottom handle time pills + legend
+    auto r = getLocalBounds().toFloat().reduced(14.0f, 8.0f);
+    r.removeFromTop(23.0f);    // clean top metadata row
+    r.removeFromBottom(17.0f); // sleek bottom timestamp pills + dot legend
     return r;
 }
 
@@ -232,140 +290,199 @@ void WaveformView::paint(juce::Graphics& g)
 {
     if (getWidth() < 32 || getHeight() < 32)
         return;
-    const auto outer = getLocalBounds().toFloat().reduced(1.0f);
 
-    // Subtle soft ambient drop shadow & drag-hover bloom
+    const auto outer = getLocalBounds().toFloat().reduced(1.5f);
+    const float rad = 11.0f;
+
     if (dropHoverAnim_ > 0.01f)
-        drawSoftGlowRect(g, outer, 10.0f, colours::accent, 0.85f * dropHoverAnim_, 10.0f);
+        drawSoftGlowRect(g, outer, rad, colours::accent, 0.90f * dropHoverAnim_, 11.0f);
 
-    // Deep obsidian oscilloscope glass viewport
-    juce::ColourGradient bgGrad(juce::Colour(0xff070a11), outer.getX(), outer.getY(),
-                                juce::Colour(0xff0d1220), outer.getX(), outer.getBottom(), false);
+    // Subtle elevation drop shadow
+    g.setColour(juce::Colours::black.withAlpha(0.42f));
+    g.fillRoundedRectangle(outer.translated(0.0f, 2.0f), rad);
+
+    // Deep obsidian sapphire-glass viewport
+    juce::ColourGradient bgGrad(juce::Colour(0xff060910), outer.getX(), outer.getY(),
+                                juce::Colour(0xff0b101d), outer.getX(), outer.getBottom(), false);
     g.setGradientFill(bgGrad);
-    g.fillRoundedRectangle(outer, 9.5f);
+    g.fillRoundedRectangle(outer, rad);
 
-    // Subtle inner top phosphor reflection glow (resembling dark studio display glass)
     {
         juce::Graphics::ScopedSaveState ss(g);
         juce::Path clip;
-        clip.addRoundedRectangle(outer.reduced(1.0f), 8.5f);
+        clip.addRoundedRectangle(outer.reduced(1.0f), rad - 1.0f);
         g.reduceClipRegion(clip);
 
-        juce::ColourGradient topBloom(colours::accent.withAlpha(source_ ? 0.08f : 0.055f),
+        // Soft ambient top-center cyan display bloom
+        juce::ColourGradient topBloom(colours::accent.withAlpha(source_ ? 0.075f : (0.05f + 0.08f * dropHoverAnim_)),
                                       outer.getCentreX(), outer.getY(),
                                       juce::Colours::transparentBlack,
-                                      outer.getCentreX(), outer.getBottom() * 0.72f, true);
+                                      outer.getCentreX(), outer.getBottom() * 0.78f, true);
         g.setGradientFill(topBloom);
         g.fillRect(outer);
 
-        // Synth oscilloscope coordinate grid (echoing top-right curve view in image-2.png!)
+        // Ultra-delicate synth coordinate grid (subtle dots at intersections + whisper hairlines)
         const auto wr = getWaveRect();
-        g.setColour(colours::border.withAlpha(0.24f));
         constexpr int kCols = 16;
         for (int c = 1; c < kCols; ++c)
         {
             const float gx = wr.getX() + wr.getWidth() * (static_cast<float>(c) / static_cast<float>(kCols));
             const bool major = (c % 4 == 0);
-            g.setColour(colours::border.withAlpha(major ? 0.34f : 0.16f));
+            g.setColour(colours::border.withAlpha(major ? 0.22f : 0.09f));
             g.drawVerticalLine(static_cast<int>(std::round(gx)), wr.getY(), wr.getBottom());
         }
-        constexpr int kRows = 4;
-        for (int r = 0; r <= kRows; ++r)
-        {
-            const float gy = wr.getY() + wr.getHeight() * (static_cast<float>(r) / static_cast<float>(kRows));
-            g.setColour(colours::border.withAlpha(r == 2 ? 0.42f : 0.17f));
-            g.drawHorizontalLine(static_cast<int>(std::round(gy)), wr.getX(), wr.getRight());
-        }
+        g.setColour(colours::border.withAlpha(0.28f));
+        g.drawHorizontalLine(static_cast<int>(std::round(wr.getCentreY())), wr.getX(), wr.getRight());
+        g.setColour(colours::border.withAlpha(0.10f));
+        g.drawHorizontalLine(static_cast<int>(std::round(wr.getY() + wr.getHeight() * 0.25f)), wr.getX(), wr.getRight());
+        g.drawHorizontalLine(static_cast<int>(std::round(wr.getY() + wr.getHeight() * 0.75f)), wr.getX(), wr.getRight());
     }
 
-    // Crisp outer glass bezel
+    drawSpecularTopEdge(g, outer, 16.0f, 0.11f, colours::accentText.interpolatedWith(juce::Colours::white, 0.6f));
     const auto borderCol = fileDragHover_
                                ? colours::accent
-                               : (hasKeyboardFocus(true) ? colours::accent.withAlpha(0.82f)
-                                                         : colours::borderLight.withAlpha(0.68f));
+                               : colours::border.withAlpha(0.75f);
     g.setColour(borderCol);
-    g.drawRoundedRectangle(outer, 9.5f, (fileDragHover_ || hasKeyboardFocus(true)) ? 1.55f : 1.0f);
+    g.drawRoundedRectangle(outer, rad, fileDragHover_ ? 1.45f : 0.85f);
+
+    if (hasKeyboardFocus(true))
+        drawSoftGlowRect(g, outer, rad, colours::accent, 0.45f, 4.0f);
 
     if (!source_ || durationSec_ <= 0.0)
     {
-        // Clean luminous drop-zone empty state
-        const auto inner = outer.reduced(22.0f, 16.0f);
-        float dashLens[] = { 6.0f, 5.0f };
+        // Minimalist living drop-zone empty state with gentle floating equalizer wave
+        const auto inner = outer.reduced(20.0f, 15.0f);
+        if (dropHoverAnim_ > 0.02f)
+        {
+            g.setColour(colours::accent.withAlpha(0.06f * dropHoverAnim_));
+            g.fillRoundedRectangle(inner, 8.0f);
+        }
+
+        const float dLen = 6.0f;
+        const float dGap = 6.0f;
+        float dashLens[] = { dLen, dGap };
         juce::Path dashRect;
-        dashRect.addRoundedRectangle(inner, 7.0f);
-        juce::PathStrokeType stroke(1.1f);
+        dashRect.addRoundedRectangle(inner, 8.0f);
         juce::Path dashed;
-        stroke.createDashedStroke(dashed, dashRect, dashLens, 2);
-        g.setColour(fileDragHover_ ? colours::accent : colours::borderLight.withAlpha(0.55f));
+        juce::PathStrokeType(fileDragHover_ ? 1.35f : 0.9f).createDashedStroke(
+            dashed, dashRect, dashLens, 2, juce::AffineTransform(), 0.5f);
+        g.setColour(fileDragHover_ ? colours::accent.withAlpha(0.75f + 0.22f * std::sin(dashPhase_))
+                                   : colours::border.withAlpha(0.45f));
         g.fillPath(dashed);
 
+        // Animated inward-pulsing corner L-brackets when dragging an audio file over the drop zone
+        if (dropHoverAnim_ > 0.02f)
+        {
+            const float inset = (1.0f - dropHoverAnim_) * 8.0f + (fileDragHover_ ? (1.8f * std::sin(dashPhase_)) : 0.0f);
+            const auto br = inner.reduced(inset);
+            const float cLen = 14.0f;
+            juce::Path corners;
+            corners.startNewSubPath(br.getX(), br.getY() + cLen);
+            corners.lineTo(br.getX(), br.getY());
+            corners.lineTo(br.getX() + cLen, br.getY());
+            corners.startNewSubPath(br.getRight() - cLen, br.getY());
+            corners.lineTo(br.getRight(), br.getY());
+            corners.lineTo(br.getRight(), br.getY() + cLen);
+            corners.startNewSubPath(br.getX(), br.getBottom() - cLen);
+            corners.lineTo(br.getX(), br.getBottom());
+            corners.lineTo(br.getX() + cLen, br.getBottom());
+            corners.startNewSubPath(br.getRight() - cLen, br.getBottom());
+            corners.lineTo(br.getRight(), br.getBottom());
+            corners.lineTo(br.getRight(), br.getBottom() - cLen);
+            g.setColour(colours::accentText.withAlpha(0.92f * dropHoverAnim_));
+            g.strokePath(corners, juce::PathStrokeType(2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+        }
+
         const float cy = inner.getCentreY();
-        drawUploadWaveIcon(g, juce::Rectangle<float>(inner.getCentreX() - 28.0f, cy - 36.0f, 56.0f, 30.0f),
-                           fileDragHover_ ? colours::accentText : colours::accent);
+        drawAnimatedUploadWaveIcon(
+            g,
+            juce::Rectangle<float>(inner.getCentreX() - 32.0f, cy - 34.0f, 64.0f, 28.0f),
+            fileDragHover_ ? colours::accentText : colours::accent,
+            idleWavePhase_,
+            dropHoverAnim_);
 
         g.setColour(fileDragHover_ ? colours::accentText : colours::textPrimary);
-        g.setFont(makeFont(13.8f, true));
-        g.drawText(fileDragHover_ ? "Release to load audio into RiseIt"
-                                  : "Drop WAV / FLAC / AIFF / OGG / MP3 here",
-                   inner.withY(cy - 4.0f).withHeight(20.0f),
+        g.setFont(makeFont(13.2f, true));
+        g.drawText(fileDragHover_ ? "Release to load audio"
+                                  : "Drop an audio sample here",
+                   inner.withY(cy - 1.0f).withHeight(19.0f),
                    juce::Justification::centred, false);
 
-        g.setColour(colours::textMuted);
-        g.setFont(makeFont(11.1f));
-        g.drawText("or click Browse (Ctrl+O) to load any one-shot, vocal chop, snare, or synth stem",
-                   inner.withY(cy + 16.0f).withHeight(17.0f),
+        g.setColour(colours::textDim);
+        g.setFont(makeFont(10.6f));
+        g.drawText("WAV  |  FLAC  |  AIFF  |  OGG  |  MP3   -   or click to browse",
+                   inner.withY(cy + 18.0f).withHeight(15.0f),
                    juce::Justification::centred, false);
         return;
     }
 
-    // Top metadata header bar (left side; right side holds Browse / Clear buttons placed by Editor)
-    auto header = getLocalBounds().toFloat().reduced(14.0f, 7.0f).removeFromTop(20.0f);
-    // Tiny live cyan status LED dot before filename
-    g.setColour(colours::accent.withAlpha(0.32f));
-    g.fillEllipse(header.getX() - 1.5f, header.getCentreY() - 5.0f, 10.0f, 10.0f);
+    // Minimalist top metadata bar: crisp glowing LED dot + bold filename + muted specs
+    auto header = getLocalBounds().toFloat().reduced(15.0f, 7.0f).removeFromTop(20.0f);
+    g.setColour(colours::accent.withAlpha(0.30f));
+    g.fillEllipse(header.getX() - 1.5f, header.getCentreY() - 4.5f, 9.0f, 9.0f);
     g.setColour(colours::accentText);
-    g.fillEllipse(header.getX() + 1.0f, header.getCentreY() - 2.5f, 5.0f, 5.0f);
+    g.fillEllipse(header.getX() + 0.8f, header.getCentreY() - 2.2f, 4.4f, 4.4f);
     header.removeFromLeft(12.0f);
 
-    g.setColour(colours::textMuted);
-    g.setFont(makeFont(10.8f));
-    g.drawFittedText(badgeText_,
-                     header.withTrimmedRight(144.0f).toNearestInt(),
+    const auto textZone = header.withTrimmedRight(146.0f);
+    const auto titleFont = makeFont(11.1f, true);
+    const float titleW = std::min(textZone.getWidth() * 0.52f,
+                                  std::ceil(juce::TextLayout::getStringWidth(titleFont, badgeTitle_)) + 6.0f);
+    g.setFont(titleFont);
+    g.setColour(colours::textPrimary);
+    g.drawFittedText(badgeTitle_, textZone.withWidth(titleW).toNearestInt(),
                      juce::Justification::centredLeft, 1);
+
+    if (textZone.getWidth() - titleW > 60.0f)
+    {
+        g.setFont(makeFont(10.2f, false));
+        g.setColour(colours::textDim);
+        g.drawFittedText("   " + badgeSpecs_, textZone.withTrimmedLeft(titleW).toNearestInt(),
+                         juce::Justification::centredLeft, 1);
+    }
 
     const auto wr = getWaveRect();
     const float sx = secToX(regionStartSec_);
     const float ex = secToX(regionEndSec_);
     const float midY = wr.getCentreY();
-    const float halfH = wr.getHeight() * 0.46f;
+    const float revealEased = 1.0f - (1.0f - sourceRevealAnim_) * (1.0f - sourceRevealAnim_);
+    const float halfH = wr.getHeight() * 0.45f * revealEased;
 
-    // Subtle darkened dim masks outside active trimmed region
+    // Playhead X for local reactive bar bloom
+    const bool hasHead = (playheadNorm_ >= 0.0 && playheadNorm_ <= 1.0);
+    const float headX = hasHead
+                            ? (playheadIsRendered_
+                                   ? (sx + static_cast<float>(playheadNorm_) * (ex - sx))
+                                   : (wr.getX() + static_cast<float>(playheadNorm_) * wr.getWidth()))
+                            : -1000.0f;
+
+    // Dim masks outside trimmed region
     if (sx > wr.getX())
     {
-        g.setColour(juce::Colour(0x7005070d));
+        g.setColour(juce::Colour(0x7804060c));
         g.fillRect(wr.getX(), wr.getY(), sx - wr.getX(), wr.getHeight());
     }
     if (ex < wr.getRight())
     {
-        g.setColour(juce::Colour(0x7005070d));
+        g.setColour(juce::Colour(0x7804060c));
         g.fillRect(ex, wr.getY(), wr.getRight() - ex, wr.getHeight());
     }
 
-    // Soft electric-cyan ambient bed under selected region
+    // Whisper-soft cyan ambient bed under selected region
     if (ex > sx)
     {
-        juce::ColourGradient selBed(colours::accent.withAlpha(0.085f), sx, wr.getY(),
-                                    colours::accentDeep.withAlpha(0.045f), sx, wr.getBottom(), false);
+        juce::ColourGradient selBed(colours::accent.withAlpha(0.065f), sx, wr.getY(),
+                                    colours::accentDeep.withAlpha(0.025f), sx, wr.getBottom(), false);
         g.setGradientFill(selBed);
         g.fillRect(sx, wr.getY(), ex - sx, wr.getHeight());
     }
 
-    // Dual-layer luminous Peak + bright electric-white RMS waveform bars
+    // Dual-layer luminous Peak + RMS waveform bars with playhead-local reactive energy
     const auto n = peaks_.size();
     if (n > 0U)
     {
         const float step = wr.getWidth() / static_cast<float>(n);
-        const float barW = std::max(1.25f, step - 0.55f);
+        const float barW = std::max(1.2f, step - 0.6f);
         for (std::size_t i = 0; i < n; ++i)
         {
             const float bx = wr.getX() + static_cast<float>(i) * step;
@@ -373,76 +490,84 @@ void WaveformView::paint(juce::Graphics& g)
             const bool inside = (center >= sx && center <= ex);
             const auto& b = peaks_[i];
 
-            const float yTop = midY - std::clamp(b.maxVal, 0.0f, 1.0f) * halfH;
-            const float yBot = midY - std::clamp(b.minVal, -1.0f, 0.0f) * halfH;
-            const float barH = std::max(1.4f, yBot - yTop);
+            const float prox = hasHead ? std::max(0.0f, 1.0f - std::abs(center - headX) / 26.0f) : 0.0f;
+            const float boost = 1.0f + prox * 0.08f;
 
-            if (inside && barH > 4.0f)
+            const float yTop = midY - std::clamp(b.maxVal * boost, 0.0f, 1.0f) * halfH;
+            const float yBot = midY - std::clamp(b.minVal * boost, -1.0f, 0.0f) * halfH;
+            const float barH = std::max(1.3f, yBot - yTop);
+
+            if (inside && (barH > 4.0f || prox > 0.05f))
             {
-                g.setColour(colours::accent.withAlpha(0.11f));
-                g.fillRect(bx - 0.6f, yTop - 1.5f, barW + 1.2f, barH + 3.0f);
+                const auto glowC = (prox > 0.1f && playheadIsRendered_) ? colours::ok : colours::accent;
+                g.setColour(glowC.withAlpha(0.09f + prox * 0.22f));
+                g.fillRect(bx - 0.5f, yTop - 1.5f, barW + 1.0f, barH + 3.0f);
             }
 
-            g.setColour(inside ? colours::wavePeak.withAlpha(0.86f) : colours::waveDim);
-            g.fillRect(bx, yTop, barW, barH);
+            const auto peakCol = inside
+                                     ? colours::wavePeak.interpolatedWith(
+                                           playheadIsRendered_ ? colours::ok : colours::textPrimary,
+                                           prox * 0.72f).withAlpha(0.82f + 0.16f * prox)
+                                     : colours::waveDim.withAlpha(0.75f);
+            g.setColour(peakCol);
+            g.fillRoundedRectangle(bx, yTop, barW, barH, barW * 0.35f);
 
-            const float rmsHalf = std::clamp(b.rms, 0.0f, 1.0f) * halfH;
+            const float rmsHalf = std::clamp(b.rms * boost, 0.0f, 1.0f) * halfH;
             if (rmsHalf > 0.7f)
             {
-                g.setColour(inside ? colours::waveRms.withAlpha(0.72f) : colours::waveDimRms);
+                g.setColour(inside ? colours::waveRms.withAlpha(0.68f + 0.28f * prox)
+                                   : colours::waveDimRms.withAlpha(0.60f));
                 g.fillRect(bx, midY - rmsHalf, barW, rmsHalf * 2.0f);
             }
         }
     }
 
-    // Dual glowing synth curve overlays inside the active region (image-2.png style!)
-    //   1) Warm coral Filter sweep curve (#ff8c66)
-    //   2) Electric cyan Pitch / Intensity sweep curve (#22c8ff)
+    // Smoothly morphed dual glowing synth curves: Coral Filter + Cyan Pitch
     if (ex - sx > 22.0f)
     {
-        constexpr int kSegs = 56;
+        constexpr int kSegs = 60;
         const float botY = wr.getBottom() - 4.0f;
         const float topY = wr.getY() + 6.0f;
         const float spanY = botY - topY;
 
-        // Filter sweep curve (coral)
-        if (filterAmount_ > 0.02 && curveIntensity_ > 0.02)
+        if (animFilterAmt_ > 0.015f && animIntensity_ > 0.015f)
         {
-            const float depth = static_cast<float>(filterAmount_ * curveIntensity_);
+            const float depth = animFilterAmt_ * animIntensity_;
             juce::Path fPath;
             for (int i = 0; i <= kSegs; ++i)
             {
                 const double t = static_cast<double>(i) / static_cast<double>(kSegs);
-                const double e = dsp::evaluateCurve(t, curveType_, curveBend_ * 0.85);
-                // Smooth filter opening with slight gentle offset below pitch curve
+                const double e = dsp::evaluateCurve(t, curveType_, static_cast<double>(animBend_) * 0.85);
                 const float px = sx + static_cast<float>(t) * (ex - sx);
                 const float py = botY - static_cast<float>(std::pow(e, 0.78)) * spanY * depth * 0.82f;
                 if (i == 0) fPath.startNewSubPath(px, py);
                 else        fPath.lineTo(px, py);
             }
-            g.setColour(colours::curveAlt.withAlpha(0.18f));
-            g.strokePath(fPath, juce::PathStrokeType(4.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour(colours::curveAlt.withAlpha(0.82f));
-            g.strokePath(fPath, juce::PathStrokeType(1.45f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour(colours::curveAlt.withAlpha(0.16f));
+            g.strokePath(fPath, juce::PathStrokeType(4.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour(colours::curveAlt.withAlpha(0.84f));
+            g.strokePath(fPath, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
             const auto endPt = fPath.getCurrentPosition();
+            g.setColour(colours::curveAlt.withAlpha(0.32f));
+            g.fillEllipse(endPt.x - 4.8f, endPt.y - 4.8f, 9.6f, 9.6f);
             g.setColour(colours::curveAlt);
-            g.fillEllipse(endPt.x - 2.4f, endPt.y - 2.4f, 4.8f, 4.8f);
+            g.fillEllipse(endPt.x - 2.2f, endPt.y - 2.2f, 4.4f, 4.4f);
         }
 
-        // Pitch / master sweep curve (electric cyan with soft under-fill bloom)
-        const double pitchDir = (pitchEndSemitones_ < -0.5) ? -1.0 : 1.0;
-        const float pDepth = static_cast<float>(std::clamp(curveIntensity_ * (0.28 + 0.72 * std::abs(pitchEndSemitones_) / 24.0),
-                                                           0.08, 1.0));
+        const float pitchDir = (animPitchSt_ < -0.5f) ? -1.0f : 1.0f;
+        const float pDepth = std::clamp(animIntensity_ * (0.28f + 0.72f * std::abs(animPitchSt_) / 24.0f),
+                                        0.08f, 1.0f);
         juce::Path pPath;
         juce::Path pFill;
         for (int i = 0; i <= kSegs; ++i)
         {
             const double t = static_cast<double>(i) / static_cast<double>(kSegs);
-            const double e = dsp::evaluateCurve(t, curveType_, curveBend_);
-            const double hNorm = (pitchDir > 0.0) ? (e * pDepth) : ((1.0 - e) * pDepth);
+            const double e = dsp::evaluateCurve(t, curveType_, static_cast<double>(animBend_));
+            const float hNorm = (pitchDir > 0.0f) ? (static_cast<float>(e) * pDepth)
+                                                  : ((1.0f - static_cast<float>(e)) * pDepth);
             const float px = sx + static_cast<float>(t) * (ex - sx);
-            const float py = botY - static_cast<float>(hNorm) * spanY * 0.94f;
+            const float py = botY - hNorm * spanY * 0.94f;
             if (i == 0)
             {
                 pPath.startNewSubPath(px, py);
@@ -458,105 +583,128 @@ void WaveformView::paint(juce::Graphics& g)
         pFill.lineTo(ex, botY);
         pFill.closeSubPath();
 
-        juce::ColourGradient fillGrad(colours::accent.withAlpha(0.11f), sx, topY,
+        juce::ColourGradient fillGrad(colours::accent.withAlpha(0.095f), sx, topY,
                                       juce::Colours::transparentBlack, sx, botY, false);
         g.setGradientFill(fillGrad);
         g.fillPath(pFill);
 
-        g.setColour(colours::accent.withAlpha(0.22f));
-        g.strokePath(pPath, juce::PathStrokeType(5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour(colours::accentText.withAlpha(0.92f));
-        g.strokePath(pPath, juce::PathStrokeType(1.65f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(colours::accent.withAlpha(0.20f));
+        g.strokePath(pPath, juce::PathStrokeType(5.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(colours::accentText.withAlpha(0.94f));
+        g.strokePath(pPath, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         const auto endPt = pPath.getCurrentPosition();
+        g.setColour(colours::accent.withAlpha(0.36f));
+        g.fillEllipse(endPt.x - 5.2f, endPt.y - 5.2f, 10.4f, 10.4f);
         g.setColour(colours::textPrimary);
-        g.fillEllipse(endPt.x - 2.6f, endPt.y - 2.6f, 5.2f, 5.2f);
+        g.fillEllipse(endPt.x - 2.4f, endPt.y - 2.4f, 4.8f, 4.8f);
     }
 
-    // Active rendering scanline shimmer sweep across selected region
+    // Live rendering scanline shimmer sweep
     if (rendering_)
     {
         const float progX = wr.getX() + static_cast<float>(renderProg_) * wr.getWidth();
         const float sweepX = wr.getX() + shimmerPhase_ * wr.getWidth();
-        juce::ColourGradient shGrad(juce::Colours::transparentBlack, sweepX - 55.0f, wr.getY(),
-                                    juce::Colours::transparentBlack, sweepX + 55.0f, wr.getY(), false);
-        shGrad.addColour(0.5, colours::accent.withAlpha(0.24f));
+        juce::ColourGradient shGrad(juce::Colours::transparentBlack, sweepX - 58.0f, wr.getY(),
+                                    juce::Colours::transparentBlack, sweepX + 58.0f, wr.getY(), false);
+        shGrad.addColour(0.5, colours::accent.withAlpha(0.26f));
         g.setGradientFill(shGrad);
         g.fillRect(wr.withRight(std::max(wr.getX(), progX)));
 
-        g.setColour(colours::accentText.withAlpha(0.85f));
-        g.drawLine(progX, wr.getY(), progX, wr.getBottom(), 1.8f);
+        g.setColour(colours::accent.withAlpha(0.32f));
+        g.drawLine(progX, wr.getY(), progX, wr.getBottom(), 5.0f);
+        g.setColour(colours::accentText);
+        g.drawLine(progX, wr.getY(), progX, wr.getBottom(), 1.6f);
     }
 
-    // Live luminous playhead laser beam with trailing gradient sweep
-    if (playheadNorm_ >= 0.0 && playheadNorm_ <= 1.0)
+    // Live luminous playhead beam with smooth gradient wake
+    if (hasHead)
     {
-        const float px = playheadIsRendered_
-                             ? (sx + static_cast<float>(playheadNorm_) * (ex - sx))
-                             : (wr.getX() + static_cast<float>(playheadNorm_) * wr.getWidth());
         const auto headCol = playheadIsRendered_ ? colours::ok : colours::textPrimary;
-
-        const float trailW = 28.0f;
-        juce::ColourGradient trail(juce::Colours::transparentBlack, px - trailW, wr.getY(),
-                                   headCol.withAlpha(0.24f), px, wr.getY(), false);
+        const float trailW = 34.0f;
+        juce::ColourGradient trail(juce::Colours::transparentBlack, headX - trailW, wr.getY(),
+                                   headCol.withAlpha(0.25f), headX, wr.getY(), false);
         g.setGradientFill(trail);
-        g.fillRect(std::max(wr.getX(), px - trailW), wr.getY(),
-                   std::min(trailW, px - wr.getX()), wr.getHeight());
+        g.fillRect(std::max(wr.getX(), headX - trailW), wr.getY(),
+                   std::min(trailW, headX - wr.getX()), wr.getHeight());
 
-        g.setColour(headCol.withAlpha(0.32f));
-        g.drawLine(px, wr.getY(), px, wr.getBottom(), 5.0f);
+        g.setColour(headCol.withAlpha(0.34f));
+        g.drawLine(headX, wr.getY(), headX, wr.getBottom(), 5.2f);
         g.setColour(headCol);
-        g.drawLine(px, wr.getY(), px, wr.getBottom(), 1.75f);
+        g.drawLine(headX, wr.getY(), headX, wr.getBottom(), 1.65f);
 
         juce::Path cap;
-        cap.addTriangle(px - 4.0f, wr.getY() - 1.0f, px + 4.0f, wr.getY() - 1.0f, px, wr.getY() + 5.0f);
+        cap.addTriangle(headX - 3.8f, wr.getY() - 1.0f, headX + 3.8f, wr.getY() - 1.0f, headX, wr.getY() + 4.8f);
         g.fillPath(cap);
     }
 
-    // Glowing laser Start / End trim handles with animated hover glow
+    // Sleek laser Start / End trim handles with animated hover glow
     auto drawHandle = [&](float hx, float hoverAmt, bool isStart)
     {
-        const auto col = colours::accent.interpolatedWith(colours::textPrimary, hoverAmt * 0.45f);
-        g.setColour(colours::accent.withAlpha(0.18f + 0.30f * hoverAmt));
-        g.drawLine(hx, wr.getY(), hx, wr.getBottom(), 5.5f + hoverAmt * 2.5f);
+        const auto col = colours::accent.interpolatedWith(colours::textPrimary, hoverAmt * 0.50f);
+        g.setColour(colours::accent.withAlpha(0.14f + 0.34f * hoverAmt));
+        g.drawLine(hx, wr.getY(), hx, wr.getBottom(), 5.0f + hoverAmt * 3.2f);
 
-        g.setColour(col);
-        g.drawLine(hx, wr.getY(), hx, wr.getBottom(), 1.8f + hoverAmt * 0.5f);
+        g.setColour(col.withAlpha(0.85f + 0.15f * hoverAmt));
+        g.drawLine(hx, wr.getY(), hx, wr.getBottom(), 1.5f + hoverAmt * 0.6f);
 
-        // Compact machined tab grip at top of handle line
-        const float tw = 8.0f;
-        const float th = 14.0f;
+        const float tw = 7.0f + hoverAmt * 1.5f;
+        const float th = 13.0f + hoverAmt * 2.0f;
         const float tx = isStart ? hx : (hx - tw);
         const juce::Rectangle<float> tab(tx, wr.getY(), tw, th);
         g.setColour(col);
-        g.fillRoundedRectangle(tab, 2.0f);
-        g.setColour(colours::textOnAccent);
-        g.drawLine(tab.getCentreX(), tab.getY() + 3.2f, tab.getCentreX(), tab.getBottom() - 3.2f, 1.15f);
+        g.fillRoundedRectangle(tab, 2.2f);
+        g.setColour(colours::textOnAccent.withAlpha(0.85f));
+        g.drawLine(tab.getCentreX(), tab.getY() + 3.2f, tab.getCentreX(), tab.getBottom() - 3.2f, 1.05f);
     };
     drawHandle(sx, startHoverAnim_, true);
     drawHandle(ex, endHoverAnim_, false);
 
-    // Bottom footer: Start / End time pills + center selected duration + tiny curve legend
-    const float lblY = wr.getBottom() + 2.0f;
-    g.setFont(makeFont(9.5f, true));
-
-    const auto sTxt = formatSec(regionStartSec_);
-    const auto eTxt = formatSec(regionEndSec_);
-    const float pillW = 39.0f;
+    // Bottom minimalist footer: soft fade-in timestamp pills + color-dot curve legend
+    const float lblY = wr.getBottom() + 2.5f;
+    const float lblH = 13.5f;
+    const float pillA = 0.58f + 0.42f * regionPillAnim_;
+    const float pillW = 42.0f;
     const float sxPill = std::clamp(sx - pillW * 0.5f, wr.getX(), wr.getRight() - pillW);
     const float exPill = std::clamp(ex - pillW * 0.5f, wr.getX(), wr.getRight() - pillW);
 
-    g.setColour(colours::accentText);
-    g.drawText(sTxt, juce::Rectangle<float>(sxPill, lblY, pillW, 13.0f), juce::Justification::centredLeft, false);
-    if (std::abs(exPill - sxPill) > pillW + 4.0f)
-        g.drawText(eTxt, juce::Rectangle<float>(exPill, lblY, pillW, 13.0f), juce::Justification::centredRight, false);
+    auto drawTimePill = [&](float px, const juce::String& txt, float boost)
+    {
+        const juce::Rectangle<float> pr(px, lblY, pillW, lblH);
+        if (regionPillAnim_ > 0.05f || boost > 0.05f)
+        {
+            g.setColour(colours::surfaceAlt.withAlpha(0.55f * std::max(regionPillAnim_, boost)));
+            g.fillRoundedRectangle(pr, 3.5f);
+        }
+        g.setFont(makeFont(9.1f, true));
+        g.setColour(colours::accentText.withAlpha(std::min(1.0f, pillA + boost * 0.4f)));
+        g.drawText(txt, pr, juce::Justification::centred, false);
+    };
+    drawTimePill(sxPill, formatSec(regionStartSec_), startHoverAnim_);
+    if (std::abs(exPill - sxPill) > pillW + 6.0f)
+        drawTimePill(exPill, formatSec(regionEndSec_), endHoverAnim_);
 
+    // Minimal centered legend with actual glowing colored dots (no verbose text!)
     const double spanSec = std::max(0.0, regionEndSec_ - regionStartSec_);
-    g.setFont(makeFont(9.4f, false));
-    g.setColour(colours::textLabel);
-    g.drawText("Region " + formatSec(spanSec) + "   |   Cyan: Pitch   |   Coral: Filter",
-               juce::Rectangle<float>(wr.getX() + 44.0f, lblY, wr.getWidth() - 88.0f, 13.0f),
-               juce::Justification::centred, false);
+    const float midX = wr.getCentreX();
+    const float dotY = lblY + lblH * 0.5f;
+    g.setFont(makeFont(9.1f, false));
+    g.setColour(colours::textDim);
+    g.drawText(formatSec(spanSec), juce::Rectangle<float>(midX - 88.0f, lblY, 44.0f, lblH),
+               juce::Justification::centredRight, false);
+
+    auto drawDotItem = [&](float x, juce::Colour c, const juce::String& label)
+    {
+        g.setColour(c.withAlpha(0.32f));
+        g.fillEllipse(x - 1.2f, dotY - 3.6f, 7.2f, 7.2f);
+        g.setColour(c);
+        g.fillEllipse(x + 0.4f, dotY - 2.0f, 4.0f, 4.0f);
+        g.setColour(colours::textLabel);
+        g.drawText(label, juce::Rectangle<float>(x + 7.5f, lblY, 34.0f, lblH),
+                   juce::Justification::centredLeft, false);
+    };
+    drawDotItem(midX - 28.0f, colours::accentText, "Pitch");
+    drawDotItem(midX + 20.0f, colours::curveAlt, "Filter");
 }
 
 void WaveformView::resetRegionAndNotify()
@@ -607,6 +755,7 @@ void WaveformView::showContextMenu(juce::Point<int> screenPos)
 
 void WaveformView::mouseMove(const juce::MouseEvent& event)
 {
+    mouseInside_ = true;
     const auto h = hitTestHandle(event.position);
     if (h != hoverHandle_)
     {
@@ -623,6 +772,7 @@ void WaveformView::mouseMove(const juce::MouseEvent& event)
 
 void WaveformView::mouseExit(const juce::MouseEvent&)
 {
+    mouseInside_ = false;
     if (hoverHandle_ != DragHandle::None)
     {
         hoverHandle_ = DragHandle::None;
@@ -645,7 +795,6 @@ void WaveformView::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
-    grabKeyboardFocus();
     activeHandle_ = hitTestHandle(event.position);
     if (activeHandle_ == DragHandle::Body)
     {

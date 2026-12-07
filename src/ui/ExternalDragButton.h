@@ -8,8 +8,8 @@ namespace riseit::ui
 {
 
 // External OS file drag button strictly active ONLY in WorkflowState::Ready (AD-12).
-// Styled as an illuminated frosted electric-cyan hardware action card when Ready,
-// emerald while actively dragging to FL Studio, and amber-locked in Stale.
+// Styled as an illuminated frosted electric-cyan hardware action card with subtle
+// periodic diagonal glass sheen when Ready, emerald while dragging, amber-locked in Stale.
 class ExternalDragButton final : public juce::Component,
                                  public juce::SettableTooltipClient
 {
@@ -26,7 +26,7 @@ public:
     bool isReady() const noexcept { return ready_; }
     bool isDraggingFiles() const noexcept { return dragging_; }
 
-    // Smooth hover bloom animation; returns true while still interpolating.
+    // Smooth hover bloom, tactile press depth & periodic diagonal light sheen.
     bool tickAnimation(float dtSec);
 
     std::function<void()> onDragStarted;
@@ -51,9 +51,12 @@ private:
     bool ready_ = false;
     bool staleLocked_ = false;
     bool hovered_ = false;
+    bool pressed_ = false;
     bool dragging_ = false;
     bool dragDispatched_ = false;
     float hoverAnim_ = 0.0f;
+    float pressAnim_ = 0.0f;
+    float sheenCycle_ = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ExternalDragButton)
 };

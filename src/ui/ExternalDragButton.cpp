@@ -1,6 +1,8 @@
 #include "ui/ExternalDragButton.h"
 #include "ui/Theme.h"
 
+#include <cmath>
+
 namespace riseit::ui
 {
 
@@ -12,6 +14,7 @@ ExternalDragButton::ExternalDragButton(juce::String titleText,
       compact_(compact)
 {
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::NormalCursor);
 }
 
@@ -26,13 +29,17 @@ void ExternalDragButton::setReadyState(bool isReady,
                                        const juce::String& subtitleText,
                                        bool isStaleLocked)
 {
+    const bool becameReady = (!ready_ && isReady);
     ready_ = isReady;
     title_ = titleText;
     subtitle_ = subtitleText;
     staleLocked_ = isStaleLocked && !isReady;
+    if (becameReady)
+        sheenCycle_ = 0.0f; // welcome glass sheen the instant render completes!
     if (!ready_)
     {
         dragging_ = false;
+        pressed_ = false;
         dragDispatched_ = false;
     }
     setMouseCursor(ready_ ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
@@ -41,88 +48,106 @@ void ExternalDragButton::setReadyState(bool isReady,
 
 bool ExternalDragButton::tickAnimation(float dtSec)
 {
-    const float target = (ready_ && (hovered_ || dragging_)) ? 1.0f : 0.0f;
-    const float next = dampTowards(hoverAnim_, target, 14.0f, dtSec);
-    if (next == hoverAnim_)
-        return false;
-    hoverAnim_ = next;
-    repaint();
-    return true;
+    const float tgtHover = (ready_ && (hovered_ || dragging_)) ? 1.0f : 0.0f;
+    const float tgtPress = (ready_ && (pressed_ || dragging_)) ? 1.0f : 0.0f;
+    const float nh = dampTowards(hoverAnim_, tgtHover, 14.0f, dtSec);
+    const float np = dampTowards(pressAnim_, tgtPress, 26.0f, dtSec);
+
+    bool dirty = (nh != hoverAnim_) || (np != pressAnim_);
+    hoverAnim_ = nh;
+    pressAnim_ = np;
+
+    // Tasteful diagonal glass light sheen once every 4.4 s on main Ready card
+    if (ready_ && !dragging_ && !compact_)
+    {
+        const float prev = sheenCycle_;
+        sheenCycle_ = std::fmod(sheenCycle_ + dtSec, 4.4f);
+        if (prev < 0.78f || sheenCycle_ < 0.78f)
+            dirty = true;
+    }
+
+    if (dirty)
+        repaint();
+    return dirty;
 }
 
 void ExternalDragButton::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced(compact_ ? 1.5f : 3.0f);
-    const float rad = compact_ ? 5.5f : 7.5f;
+    if (getWidth() < 16 || getHeight() < 12)
+        return;
+
+    const float yPush = pressAnim_ * 1.1f;
+    const auto bounds = getLocalBounds().toFloat().reduced(compact_ ? 1.5f : 3.0f).translated(0.0f, yPush);
+    const float rad = compact_ ? 6.0f : 8.0f;
 
     if (dragging_)
     {
-        drawSoftGlowRect(g, bounds, rad, colours::ok, 1.15f, 7.0f);
-        juce::ColourGradient grad(colours::ok.interpolatedWith(juce::Colours::white, 0.22f),
+        drawSoftGlowRect(g, bounds, rad, colours::ok, 1.15f, 7.5f);
+        juce::ColourGradient grad(colours::ok.interpolatedWith(juce::Colours::white, 0.24f),
                                   bounds.getX(), bounds.getY(),
-                                  colours::ok.darker(0.18f),
+                                  colours::ok.darker(0.16f),
                                   bounds.getX(), bounds.getBottom(), false);
         g.setGradientFill(grad);
         g.fillRoundedRectangle(bounds, rad);
-        g.setColour(juce::Colours::white.withAlpha(0.45f));
-        g.drawHorizontalLine(static_cast<int>(bounds.getY() + 1.0f), bounds.getX() + 6.0f, bounds.getRight() - 6.0f);
+        drawSpecularTopEdge(g, bounds, 8.0f, 0.52f);
     }
     else if (ready_)
     {
-        // Backlit frosted electric-cyan glowing card (AAA contrast dark ink #05111d!)
-        drawSoftGlowRect(g, bounds, rad, colours::accent, 0.85f + 0.55f * hoverAnim_, compact_ ? 5.0f : 7.5f);
-        const auto topCol = colours::accent.interpolatedWith(juce::Colours::white, 0.22f + 0.12f * hoverAnim_);
-        const auto botCol = colours::accent.darker(0.16f - 0.08f * hoverAnim_);
+        // Backlit frosted electric-cyan glowing card (AAA dark ink #05111d)
+        drawSoftGlowRect(g, bounds, rad, colours::accent, 0.76f + 0.58f * hoverAnim_, compact_ ? 5.0f : 8.0f);
+        const auto topCol = colours::accent.interpolatedWith(juce::Colours::white, 0.24f + 0.12f * hoverAnim_);
+        const auto botCol = colours::accent.darker(0.15f - 0.08f * hoverAnim_);
         juce::ColourGradient grad(topCol, bounds.getX(), bounds.getY(),
                                   botCol, bounds.getX(), bounds.getBottom(), false);
         g.setGradientFill(grad);
         g.fillRoundedRectangle(bounds, rad);
 
-        g.setColour(juce::Colours::white.withAlpha(0.48f));
-        g.drawHorizontalLine(static_cast<int>(bounds.getY() + 1.0f), bounds.getX() + 6.0f, bounds.getRight() - 6.0f);
-        g.setColour(colours::accentText);
-        g.drawRoundedRectangle(bounds, rad, 1.0f);
+        drawSpecularTopEdge(g, bounds, 10.0f, 0.55f);
+        if (!compact_ && sheenCycle_ < 0.75f)
+            drawDiagonalSheen(g, bounds, rad, sheenCycle_ / 0.75f, 0.34f);
+
+        g.setColour(colours::accentText.withAlpha(0.85f));
+        g.drawRoundedRectangle(bounds, rad, 0.9f);
     }
     else if (staleLocked_)
     {
-        g.setColour(colours::warn.withAlpha(0.10f));
+        g.setColour(colours::warn.withAlpha(0.08f));
         g.fillRoundedRectangle(bounds, rad);
-        g.setColour(colours::warn.withAlpha(0.55f));
-        g.drawRoundedRectangle(bounds, rad, 1.15f);
+        g.setColour(colours::warn.withAlpha(0.42f));
+        g.drawRoundedRectangle(bounds, rad, 0.95f);
     }
     else
     {
-        g.setColour(colours::well.brighter(0.05f));
+        g.setColour(colours::well.brighter(0.04f));
         g.fillRoundedRectangle(bounds, rad);
-        g.setColour(colours::border.withAlpha(0.65f));
-        g.drawRoundedRectangle(bounds, rad, 1.0f);
+        g.setColour(colours::border.withAlpha(0.45f));
+        g.drawRoundedRectangle(bounds, rad, 0.85f);
     }
 
     if (hasKeyboardFocus(true))
-    {
-        g.setColour(colours::accent.withAlpha(0.95f));
-        g.drawRoundedRectangle(bounds.expanded(1.2f), rad + 1.2f, 1.35f);
-    }
+        drawSoftGlowRect(g, bounds, rad, colours::accent, 0.55f, 3.8f);
 
-    auto content = bounds.reduced(compact_ ? 6.0f : 11.0f, compact_ ? 2.0f : 4.0f);
+    auto content = bounds.reduced(compact_ ? 6.0f : 12.0f, compact_ ? 2.0f : 4.0f);
     const juce::Colour ink = (ready_ || dragging_)
                                  ? colours::textOnAccent
                                  : (staleLocked_ ? colours::warn : colours::textDim);
 
     if (ready_ || dragging_)
     {
-        drawDragGripIcon(g, content.removeFromLeft(compact_ ? 12.0f : 16.0f), ink.withAlpha(0.85f));
-        drawArrowRightIcon(g, content.removeFromRight(compact_ ? 12.0f : 16.0f), ink.withAlpha(0.85f));
+        drawDragGripIcon(g, content.removeFromLeft(compact_ ? 12.0f : 16.0f), ink.withAlpha(0.82f));
+        // Subtle 2 px forward arrow nudge on hover inviting the drag!
+        auto arrowR = content.removeFromRight(compact_ ? 12.0f : 16.0f).translated(hoverAnim_ * 2.4f, 0.0f);
+        drawArrowRightIcon(g, arrowR, ink.withAlpha(0.88f));
     }
     else if (staleLocked_)
     {
-        drawLockIcon(g, content.removeFromLeft(compact_ ? 14.0f : 18.0f), colours::warn);
+        drawLockIcon(g, content.removeFromLeft(compact_ ? 14.0f : 18.0f), colours::warn.withAlpha(0.88f));
     }
 
     if (compact_ || subtitle_.isEmpty())
     {
         g.setColour(ink);
-        g.setFont(makeFont(compact_ ? 10.6f : 12.0f, true));
+        g.setFont(makeFont(compact_ ? 10.4f : 12.0f, true));
         g.drawFittedText(title_, content.toNearestInt(), juce::Justification::centred, 1);
     }
     else
@@ -132,8 +157,8 @@ void ExternalDragButton::paint(juce::Graphics& g)
         g.setFont(makeFont(12.2f, true));
         g.drawFittedText(title_, topR.toNearestInt(), juce::Justification::centred, 1);
 
-        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.80f) : colours::textLabel);
-        g.setFont(makeFont(9.5f, false));
+        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.76f) : colours::textDim);
+        g.setFont(makeFont(9.4f, false));
         g.drawFittedText(subtitle_, content.toNearestInt(), juce::Justification::centred, 1);
     }
 }
@@ -174,6 +199,7 @@ void ExternalDragButton::mouseEnter(const juce::MouseEvent&)
 void ExternalDragButton::mouseExit(const juce::MouseEvent&)
 {
     hovered_ = false;
+    pressed_ = false;
     repaint();
 }
 
@@ -183,6 +209,11 @@ void ExternalDragButton::mouseDown(const juce::MouseEvent& event)
     {
         showContextMenu(event.getScreenPosition());
         return;
+    }
+    if (ready_ && event.mods.isLeftButtonDown())
+    {
+        pressed_ = true;
+        repaint();
     }
     dragDispatched_ = false;
 }
@@ -211,6 +242,7 @@ void ExternalDragButton::mouseDrag(const juce::MouseEvent& event)
         files_, /*canMoveFiles=*/false, this);
 
     dragging_ = false;
+    pressed_ = false;
     repaint();
 
     if (onDragFinished)
@@ -220,11 +252,10 @@ void ExternalDragButton::mouseDrag(const juce::MouseEvent& event)
 void ExternalDragButton::mouseUp(const juce::MouseEvent&)
 {
     dragDispatched_ = false;
+    pressed_ = false;
     if (dragging_)
-    {
         dragging_ = false;
-        repaint();
-    }
+    repaint();
 }
 
 bool ExternalDragButton::keyPressed(const juce::KeyPress& key)

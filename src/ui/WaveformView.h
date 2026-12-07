@@ -13,14 +13,14 @@
 namespace riseit::ui
 {
 
-// Luminous dark obsidian oscilloscope waveform viewer featuring:
-// - Subtle coordinate synth grid inside a recessed glass viewport
-// - Dual-layer glowing Peak + bright RMS core bars with soft cyan under-bloom
-// - Dual glowing curve overlays: Pitch trajectory (cyan) + Filter sweep (coral)
-// - Laser Start / End / Body trim region handles with animated hover glow & time pills
-// - Animated rendering scanline shimmer + live playhead beam with trailing sweep
-// - Keyboard region editing (Left/Right, Alt+Left/Right, Shift step, R/Home reset)
-// - Right-click context menu (Reset / Preview Source / Browse / Clear)
+// Ultra-minimal dark obsidian oscilloscope waveform viewer (v3):
+// - Delicate synth coordinate grid inside a recessed sapphire-glass bezel
+// - Smooth entrance bloom when a new audio sample is loaded
+// - Gentle breathing animated equalizer wave in Empty state + marching-ants drag border
+// - Dual-layer glowing Peak + electric RMS core bars with playhead-local reactive glow
+// - Smoothly morphed dual glowing curves: Pitch (cyan) + Filter (coral)
+// - Minimalist color-dot legend + floating Start/End timestamp pills
+// - Laser trim handles with animated hover bloom + rendering scanline shimmer
 class WaveformView final : public juce::Component,
                            public juce::SettableTooltipClient
 {
@@ -35,13 +35,14 @@ public:
                          double bend,
                          double intensity,
                          double filterAmount = 0.5,
-                         double pitchEndSemitones = 12.0);
+                         double pitchEndSemitones = 12.0,
+                         bool animate = true);
     void setRenderingState(bool rendering, double progress0To1);
     void setFileDragHover(bool hovering);
     // normalizedPos in [0..1], or < 0 when stopped.
     void setPlayhead(double normalizedPos, bool isRenderedOutput);
 
-    // Advances smooth handle hover glow & rendering scanline shimmer; returns true if dirty.
+    // Advances curve morphing, source reveal bloom, idle drop-zone wave, handle glow & shimmer.
     bool tickAnimation(float dtSec);
 
     std::function<void(double startSec, double endSec)> onRegionChanged;
@@ -77,24 +78,35 @@ private:
     DragHandle hitTestHandle(juce::Point<float> pos) const;
 
     std::shared_ptr<const dsp::StereoAudioBuffer> source_;
-    juce::String badgeText_;
+    juce::String badgeTitle_;
+    juce::String badgeSpecs_;
     double durationSec_ = 0.0;
     double regionStartSec_ = 0.0;
     double regionEndSec_ = 0.0;
     std::vector<dsp::WaveformBucket> peaks_;
 
     dsp::CurveType curveType_ = dsp::CurveType::Exponential;
-    double curveBend_ = 0.0;
-    double curveIntensity_ = 0.8;
-    double filterAmount_ = 0.5;
-    double pitchEndSemitones_ = 12.0;
+    float targetBend_ = 0.0f;
+    float targetIntensity_ = 0.8f;
+    float targetFilterAmt_ = 0.5f;
+    float targetPitchSt_ = 12.0f;
+
+    float animBend_ = 0.0f;
+    float animIntensity_ = 0.8f;
+    float animFilterAmt_ = 0.5f;
+    float animPitchSt_ = 12.0f;
 
     bool rendering_ = false;
     double renderProg_ = 0.0;
     float shimmerPhase_ = 0.0f;
+    float idleWavePhase_ = 0.0f;
+    float dashPhase_ = 0.0f;
+    float sourceRevealAnim_ = 1.0f;
     float startHoverAnim_ = 0.0f;
     float endHoverAnim_ = 0.0f;
     float dropHoverAnim_ = 0.0f;
+    float regionPillAnim_ = 0.0f;
+    bool mouseInside_ = false;
 
     bool fileDragHover_ = false;
     double playheadNorm_ = -1.0;
