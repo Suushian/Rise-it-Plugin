@@ -1,30 +1,31 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** ریپوی `Suushian/Rise-it-Plugin` متصل و مستندات بازبینی/ثبت شده‌اند. شروع کدنویسی **فاز ۰** پس از تأیید سؤال‌های باز کلیدی (به‌ویژه مسیر لایسنس JUCE با توجه به Public بودن ریپو) انجام می‌شود. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** ریپوی `Suushian/Rise-it-Plugin` متصل و مستندات بازبینی/ثبت شده‌اند. تصمیم‌های کلیدی نهایی شده: نام **`RiseIt`**، میزبان **FL Studio 26**، حضور **Batch Variation** در v1، و مسیر **Private / استفاده شخصی**. پیش از commit کد JUCE، تغییر وضعیت ریپو در GitHub از `Public` به `Private` الزامی است. پایان هر فاز گزارش جداگانه دارد.
 
-## فاز ۰ — bootstrap، لایسنس، CI و spike حیاتی
-**هدف:** قطعی کردن لایسنس، راه‌اندازی build خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out) روی FL Studio واقعی کاربر جواب می‌دهد.
+## فاز ۰ — bootstrap، Private کردن ریپو، CI و spike حیاتی
+**هدف:** Private کردن ریپو برای استفاده شخصی JUCE، راه‌اندازی build خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
 
 کارها:
 - [x] بررسی ریپو و ثبت/بازبینی مستندات پایه در `README.md` و `docs/`.
-- [ ] نهایی کردن مسیر **لایسنس JUCE** با توجه به **Public** بودن ریپو و افزودن فایل `LICENSE` (یا تغییر ریپو به Private) (`AD-09`).
-- [ ] نهایی کردن نوع پلاگین در FL (`Effect` با pass-through یا `Instrument`؛ `AD-14`).
+- [x] ثبت تصمیم‌های کلیدی کاربر: نام `RiseIt`، لایسنس/استفاده `Private`، میزبان `FL Studio 26`، و حضور `Batch Variation` در v1.
+- [ ] **تغییر وضعیت ریپو در GitHub از `Public` به `Private`** پیش از commit کد وابسته به JUCE (`AD-09`).
+- [ ] نهایی کردن نوع پلاگین در FL Studio 26 (`Effect` با pass-through یا `Instrument`؛ `AD-14`).
 - [ ] انتخاب و pin کردن نسخه JUCE، `Signalsmith Stretch` و فریم‌ورک تست (`Catch2` یا `doctest`).
-- [ ] ساخت اسکلت حداقلی CMake + JUCE VST3 (با audio pass-through).
-- [ ] راه‌اندازی **GitHub Actions workflow (`windows-latest` + MSVC)** برای تولید artifact `.vst3` ویندوز (`AD-13`).
-- [ ] spike **drag-out** روی سیستم ویندوز و FL Studio کاربر: درگ یک WAV ثابت (و در صورت انتخاب `FR-22` برای v1، درگ هم‌زمان چند WAV) به Playlist.
+- [ ] ساخت اسکلت حداقلی CMake + JUCE VST3 (با audio pass-through و نام محصول `RiseIt`).
+- [ ] راه‌اندازی **GitHub Actions workflow (`windows-latest` + MSVC)** با trigger هدفمند/دستی (برای مدیریت سهمیه دقیقه‌های ریپوی Private) جهت تولید artifact `.vst3` ویندوز (`AD-13`).
+- [ ] spike **drag-out** روی سیستم ویندوز و **FL Studio 26** کاربر: درگ **یک WAV ثابت** و **درگ هم‌زمان چند WAV (batch drag)** به Playlist (`AD-17`).
 - [ ] spike **drag-in** از Windows Explorer.
-- [ ] ثبت نتیجه spike و تصمیم fallback (`Reveal in Explorer`) در صورت نیاز.
+- [ ] ثبت نتیجه spike و تصمیم fallback (`Reveal in Explorer` و drag تکی از batch) در صورت نیاز.
 
 خروجی:
-- ریپو با docs، اسکلت CMake/VST3، `LICENSE` و workflow ساخت ویندوز.
+- ریپوی `Private` با docs، اسکلت CMake/VST3 و workflow ساخت ویندوز.
 - گزارش `docs/reports/phase-0.md`.
-- تصمیم قطعی درباره drag-out.
+- تصمیم قطعی درباره drag-out تکی و batch روی FL Studio 26.
 
 شرط پایان:
-- لایسنس JUCE شفاف و ثبت شده باشد.
-- `.vst3` در CI ویندوز build و در FL Studio هدف کاربر load شود.
-- drag-out تأیید شود یا fallback رسمی مستند شود.
+- ریپو در وضعیت `Private` قرار گرفته و تصمیم استفاده شخصی JUCE ثبت شده باشد.
+- `.vst3` در CI ویندوز build و در **FL Studio 26** کاربر load شود.
+- drag-out (تکی و batch) تأیید شود یا fallback رسمی مستند شود.
 - build دستورالعمل تکرارپذیر داشته باشد.
 
 ## فاز ۱ — موتور آفلاین و خروجی WAV
@@ -54,7 +55,7 @@
 
 کارها:
 - `PluginProcessor`: audio pass-through، خواندن `AudioPlayHead` با `std::atomic`، و **state باینری versioned** (FLAC بدون Base64 + `gainScale` برای `32-bit float`؛ `AD-05`).
-- `SettingsManager` برای ذخیره سراسری مسیر پوشه Export (`%APPDATA%/RiserForge/settings.json`).
+- `SettingsManager` برای ذخیره سراسری مسیر پوشه Export (`%APPDATA%/RiseIt/settings.json`).
 - UI حداقلی (متن‌های انگلیسی یکدست؛ `AD-11`): drop/browse، waveform، region markers، bars، BPM، ماکروهای اصلی.
 - پخش **Preview** برای هر دو حالت منبع خام (`Loaded`/`Stale`) و خروجی رندرشده (`Ready`).
 - جریان `Render → Export (atomic, vNN) → Drag WAV` (+ `Reveal in Explorer`).
@@ -78,7 +79,7 @@
 - `Space` (reverb/delay)، `Width` (M/S + **Side HPF زیر 120 Hz**)، `Noise` (فیلتر اختصاصی)، و تفکیک کامل `Cut` / `Ring` نسبت به `Space` (`AD-10`).
 - `Intensity`، نگاشت ماکروی `Filter` به HP/LP/Resonance، و curveهای پیشرفته.
 - حداقل **۱۰ preset**: `Vocal Lift`, `Lead Rise`, `Drum Roll`, `Tape Up`, `Air Wash`, `Dark Tension`, `Wide Bloom`, `Snare Build`, `Noise Climb`, `Subtle Transition`.
-- `Batch variation` (در صورت تأیید برای v1 و پایداری موتور).
+- **Batch variation (`1 / 3 / 5` واریاسیون deterministic) + Batch drag** (قطعی در v1؛ `AD-17`).
 - اجرای تست ماتریس ۳۰ سناریو (تست عددی خودکار + تست شنیداری کاربر).
 - اصلاح presetها بر اساس نتیجه تست.
 

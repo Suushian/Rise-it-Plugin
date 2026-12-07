@@ -99,7 +99,7 @@ Source region (trim)
 - **بدون upward normalization خودکار:** تا ورودی سکوت (silence) باعث تقسیم بر صفر یا بالا آمدن noise floor نشود و داینامیک/tail حفظ گردد.
 - **Dither:** TPDF dither در تبدیل `float32 → 24-bit PCM`؛ روی فریم‌های سکوت مطلق اعمال نشود (auto-mute) تا تست silence خروجی صفر تمیز بدهد.
 
-## Batch variation و Determinism (`AD-15`)
-- تغییرات محدود و کنترل‌شده پیرامون preset انتخابی (در `curve`، چگالی `stutter`، `space`، `width` یا `noise`).
+## Batch variation و Determinism (`AD-15`, `AD-17`)
+- **قطعی در نسخه اول (v1 / فاز ۳):** تولید `1` (تکی)، `3` یا `5` واریاسیون محدود و کنترل‌شده پیرامون preset انتخابی (در `curve`، چگالی `stutter`، `space`، `width` یا `noise`).
 - **تولید عدد تصادفی مستقل از پلتفرم:** استفاده از الگوریتم ثابت مثل `splitmix64` / `xoshiro256**` با تبدیل دستی `uint64_t → double` (عدم اتکا به `std::uniform_real_distribution` به دلیل تفاوت پیاده‌سازی بین MSVC و libstdc++).
 - خروجی‌ها با `seed` یکسان باید bit-consistent (یا در محدوده tolerance floating-point مستند در تست) و از نظر نام و محتوا قابل تشخیص باشند.

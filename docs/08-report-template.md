@@ -1,4 +1,4 @@
-# Phase X Report — RiserForge
+# Phase X Report — RiseIt
 
 ## خلاصه
 - فاز:
@@ -11,7 +11,7 @@
 ## محیط تست
 - محیط توسعه / واحد: *(مثلاً Linux sandbox / GCC)*
 - CI Build: *(مثلاً GitHub Actions `windows-latest` / MSVC)*
-- سیستم هدف کاربر: *(نسخه Windows + نسخه دقیق FL Studio + sample rate)*
+- سیستم هدف کاربر: *(نسخه Windows + FL Studio 26 + sample rate)*
 
 ## کارهای انجام‌شده
 - 

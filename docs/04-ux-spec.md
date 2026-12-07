@@ -13,7 +13,7 @@
 ## ساختار صفحه
 ```text
 ┌────────────────────────────────────────────────────────────┐
-│ RiserForge                  Preset ▾   BPM 128 [Sync]  ⚙  │
+│ RiseIt                      Preset ▾   BPM 128 [Sync]  ⚙  │
 ├────────────────────────────────────────────────────────────┤
 │ [ Drop sample / Browse ]                                   │
 │ Waveform + region start/end markers                        │
@@ -56,7 +56,9 @@
 - `Reverb / Delay balance` و `Tail length` (`0.5–4.0 s` در حالت Ring)
 - `Stutter source` (`Moving / Frozen`)
 - `Low-end Mono Safety` (`On/Off`, `120 Hz`)
-- `Batch count / seed` *(در صورت فعال‌سازی در فاز ۳)*
+- `Batch count` (`1 / 3 / 5` — قطعی در v1؛ `AD-17`) و `Seed` + امکان انتخاب واریاسیون فعال برای Preview/Drag تکی در صورت نیاز
+
+> **رفتار Drag در حالت Batch (`count > 1`):** برچسب دکمه به تعداد فایل‌ها به‌روز می‌شود (مثلاً `Drag 3 WAVs to Playlist`). اگر FL Studio 26 درگ چندتایی را نپذیرد، کاربر می‌تواند از selector کوچک واریاسیون (`#1..#N`) هر فایل را جداگانه Preview/Drag کند یا پوشه را با `[📁]` باز نماید.
 
 ## رفتار دکمه Preview (`FR-23`)
 - در حالت `Empty` یا `Rendering`: غیرفعال.

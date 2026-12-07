@@ -2,9 +2,10 @@
 
 ## اطلاعات ریپوی متصل
 - **آدرس:** `https://github.com/Suushian/Rise-it-Plugin`
-- **وضعیت دسترسی:** **Public** (`isPrivate: false`)
+- **وضعیت مطلوب (تصمیم کاربر):** **Private / استفاده شخصی غیرمنتشر** (`AD-09`)
+- **وضعیت فعلی روی GitHub:** هنوز `Public` (`isPrivate: false`) — **پیش از commit کد JUCE باید به `Private` تغییر یابد.**
 - **شاخه پیش‌فرض:** `main`
-- **فایل `LICENSE`:** فعلاً ندارد *(پیش از افزودن کد JUCE باید تعیین تکلیف شود؛ رک. `AD-09`)*
+- **لایسنس:** Private / شخصی (بدون فایل `LICENSE` انتشار عمومی؛ کل حقوق محفوظ)
 
 ## استراتژی شاخه‌ها (Branches)
 
@@ -36,10 +37,11 @@ test(fl): record drag-out spike results
 ```
 
 ## CI و Build خودکار (`AD-13`)
-- به دلیل تفاوت محیط توسعه (Linux) با پلتفرم هدف (Windows x64 + MSVC + FL Studio)، یک workflow در `.github/workflows/` روی **`windows-latest`** تنظیم می‌شود تا:
+- به دلیل تفاوت محیط توسعه (Linux) با پلتفرم هدف (Windows x64 + MSVC + **FL Studio 26**)، یک workflow در `.github/workflows/` روی **`windows-latest`** تنظیم می‌شود تا:
   1. پروژه را با CMake + MSVC بسازد و تست‌های واحد را اجرا کند؛
-  2. فایل `.vst3` را به‌عنوان artifact قابل دانلود برای تست کاربر در FL Studio آماده کند؛
+  2. فایل `.vst3` را به‌عنوان artifact قابل دانلود برای تست کاربر در FL Studio 26 آماده کند؛
   3. در فاز ۵، در صورت امکان `pluginval` را نیز خودکار اجرا کند.
+- **نکته سهمیه ریپوی Private:** در GitHub Actions، دقیقه‌های runner ویندوز روی ریپوی Private ضریب **۲×** مصرف دارند؛ بنابراین triggerها روی تغییر مسیرهای کد (`src/**`, `CMakeLists.txt`, `tests/**`) و اجرای دستی (`workflow_dispatch`) تنظیم می‌شوند تا تغییرات صرفاً مستندات سهمیه مصرف نکنند.
 
 ## گزارش‌ها
 ```text
@@ -52,11 +54,11 @@ docs/reports/
 └─ phase-5.md
 ```
 
-## قوانین ایمنی ریپو (مهم برای ریپوی Public)
+## قوانین ایمنی ریپو
 - force-push به `main` انجام نشود.
 - تاریخچه بازنویسی نشود مگر با درخواست صریح کاربر.
 - **هرگز** secret، token، رمز عبور، مسیر خصوصی حساس یا **سمپل دارای کپی‌رایت** commit نشود.
-- **پیش از commit کد وابسته به JUCE**، تصمیم لایسنس (`LICENSE` / تغییر به Private) قطعی و ثبت شود (`AD-09`).
+- **پیش از commit کد وابسته به JUCE**، از تغییر وضعیت ریپو به **`Private`** در GitHub اطمینان حاصل شود (`AD-09`).
 - dependencyهای بزرگ با `FetchContent` / submoduleهای pinned مدیریت شوند (نه کپی مستقیم در ریپو).
 - build artifactها (`build/`, `*.vst3`, خروجی‌های تست بزرگ) در `.gitignore` قرار گیرند و commit نشوند.
 - هر فاز با گزارش `docs/reports/phase-X.md` و وضعیت تست بسته شود.
