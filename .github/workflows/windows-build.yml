@@ -74,26 +74,69 @@ jobs:
         shell: pwsh
         run: |
           $pvDir = "build/pluginval"
-          $pvExe = "$pvDir/pluginval.exe"
-          if (-not (Test-Path $pvExe)) {
-            New-Item -ItemType Directory -Force -Path $pvDir | Out-Null
+          New-Item -ItemType Directory -Force -Path $pvDir | Out-Null
+          $pvExeItem = Get-ChildItem -Path $pvDir -Recurse -Filter "pluginval.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $pvExeItem) {
             Invoke-WebRequest `
               -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" `
               -OutFile "$pvDir/pluginval.zip"
             Expand-Archive -Force -Path "$pvDir/pluginval.zip" -DestinationPath $pvDir
+            $pvExeItem = Get-ChildItem -Path $pvDir -Recurse -Filter "pluginval.exe" | Select-Object -First 1
           }
+          if (-not $pvExeItem) {
+            Write-Host "::error title=pluginval missing::pluginval.exe not found after unzip"
+            exit 1
+          }
+
           $pvOut = "dist/pluginval"
           New-Item -ItemType Directory -Force -Path $pvOut | Out-Null
+          $pvOutAbs = (Resolve-Path $pvOut).Path
           $vst3 = (Resolve-Path "build/RiseIt_artefacts/Release/VST3/RiseIt.vst3").Path
-          & $pvExe --strictness-level 5 --timeout-ms 60000 --output-dir $pvOut --validate $vst3
-          $code = $LASTEXITCODE
-          Get-ChildItem $pvOut -Filter "*.txt" -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host "=== pluginval report: $($_.Name) ==="
-            Get-Content $_.FullName
+          $reportFile = Join-Path $pvOutAbs "pluginval-report.txt"
+          $stdoutFile = Join-Path $pvOutAbs "pluginval-stdout.txt"
+          $stderrFile = Join-Path $pvOutAbs "pluginval-stderr.txt"
+
+          $proc = Start-Process -FilePath $pvExeItem.FullName `
+            -ArgumentList @("--strictness-level", "5", "--timeout-ms", "60000", "--output-dir", $pvOutAbs, "--output-filename", "pluginval-report.txt", "--validate", $vst3) `
+            -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdoutFile `
+            -RedirectStandardError $stderrFile
+
+          $code = $proc.ExitCode
+          $allReports = @()
+          foreach ($f in @($reportFile, $stdoutFile, $stderrFile)) {
+            if (Test-Path $f) {
+              $txt = (Get-Content -Raw $f)
+              if (-not [string]::IsNullOrWhiteSpace($txt)) {
+                Write-Host "=== $(Split-Path -Leaf $f) ==="
+                Write-Host $txt
+                $allReports += $txt
+              }
+            }
           }
+          Get-ChildItem $pvOutAbs -Filter "*.txt" | ForEach-Object {
+            if ($_.FullName -notin @($reportFile, $stdoutFile, $stderrFile)) {
+              $txt = (Get-Content -Raw $_.FullName)
+              Write-Host "=== $($_.Name) ==="
+              Write-Host $txt
+              $allReports += $txt
+            }
+          }
+
+          $joined = ($allReports -join "`n")
+          $keyLines = ($joined -split "`r?`n" | Where-Object { $_ -match "Starting test|FAILED|SUCCESS|ALL TESTS|crash|Error|Exception|Completed|Validating|strictness" } | Select-Object -Last 25) -join " | "
+          if ([string]::IsNullOrWhiteSpace($keyLines)) {
+            $keyLines = "exit=$code, files=" + ((Get-ChildItem $pvOutAbs | Select-Object -ExpandProperty Name) -join ",")
+          }
+          if ($keyLines.Length -gt 1200) {
+            $keyLines = $keyLines.Substring($keyLines.Length - 1200)
+          }
+
           if ($code -ne 0) {
-            throw "pluginval failed with exit code $code"
+            Write-Host "::error title=pluginval exit $code::$keyLines"
+            exit $code
           }
+          Write-Host "::notice title=pluginval PASS::$keyLines"
 
       - name: Stage VST3 artifact package
         shell: pwsh
@@ -106,8 +149,8 @@ jobs:
           }
           Copy-Item -Recurse -Force $vst3 "$stage/RiseIt.vst3"
           Copy-Item -Force "tools/install-vst3.ps1" "$stage/install-vst3.ps1"
-          Get-ChildItem "dist/pluginval" -Filter "*.txt" -ErrorAction SilentlyContinue | ForEach-Object {
-            Copy-Item -Force $_.FullName "$stage/pluginval-report.txt"
+          if (Test-Path "dist/pluginval/pluginval-report.txt") {
+            Copy-Item -Force "dist/pluginval/pluginval-report.txt" "$stage/pluginval-report.txt"
           }
           if ("${{ inputs.build_standalone }}" -eq "true") {
             $exe = "build/RiseIt_artefacts/Release/Standalone/RiseIt.exe"
