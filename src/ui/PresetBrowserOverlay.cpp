@@ -362,8 +362,9 @@ bool PresetBrowserOverlay::matchesAttribute(const BrowserEntry& e, const juce::S
     if (attrId == "ring")     return e.params.endBehavior == EndBehavior::Ring;
     if (attrId == "stutter")  return e.params.stutterAmount > 0.02;
     if (attrId == "noise")    return e.params.noiseEnabled;
-    if (attrId == "space")    return e.params.spaceAmount > 0.10;
-    if (attrId == "pitchup")  return e.params.pitchEndSemitones > 1.0;
+    if (attrId == "space")     return e.params.spaceAmount > 0.10;
+    if (attrId == "pitchup")   return e.params.pitchEndSemitones > e.params.pitchStartSemitones + 0.5;
+    if (attrId == "pitchdown") return e.params.pitchEndSemitones < e.params.pitchStartSemitones - 0.5;
     return true;
 }
 
@@ -395,8 +396,9 @@ void PresetBrowserOverlay::rebuildFilteredLists()
         { "ring",    "Ring Tail",     0 },
         { "stutter", "Stutter Roll",  0 },
         { "space",   "Space / Wash",  0 },
-        { "noise",   "Noise Layer",   0 },
-        { "pitchup", "Pitch Climb",   0 },
+        { "noise",     "Noise Layer",   0 },
+        { "pitchup",   "Pitch Climb",   0 },
+        { "pitchdown", "Pitch Fall",    0 },
     };
 
     for (const auto& e : catalog_)
@@ -433,8 +435,13 @@ juce::StringArray PresetBrowserOverlay::collectEntryTags(const BrowserEntry& e) 
     }
     const auto& p = e.params;
     tags.add(p.mode == dsp::RiserMode::Tape ? "TAPE" : "STRETCH");
-    const int st = static_cast<int>(std::llround(p.pitchEndSemitones));
-    tags.add((st > 0 ? "+" : "") + juce::String(st) + " ST");
+    const int stStart = static_cast<int>(std::llround(p.pitchStartSemitones));
+    const int stEnd = static_cast<int>(std::llround(p.pitchEndSemitones));
+    auto fmtSt = [](int v) -> juce::String { return (v > 0 ? "+" : "") + juce::String(v); };
+    if (stStart != 0)
+        tags.add(fmtSt(stStart) + "->" + fmtSt(stEnd) + " ST");
+    else
+        tags.add(fmtSt(stEnd) + " ST");
     if (p.endBehavior == EndBehavior::Ring)
         tags.add("RING " + juce::String(p.tailSec, 1) + "S");
     else
@@ -624,10 +631,14 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
 
         for (int i = 0; i < static_cast<int>(categories_.size()); ++i)
         {
+            const float ry = static_cast<float>(catArea.getY() + i * kCatRowH) - catScrollY_;
+            if (ry + static_cast<float>(kCatRowH) < static_cast<float>(catArea.getY())
+                || ry > static_cast<float>(catArea.getBottom()))
+                continue;
+
             const auto& cat = categories_[static_cast<std::size_t>(i)];
             const bool active = (cat == selectedCategory_);
             const bool hovered = (i == hoverCategory_);
-            const float ry = static_cast<float>(catArea.getY() + i * kCatRowH) - catScrollY_;
             const juce::Rectangle<float> rowR(static_cast<float>(catArea.getX()), ry,
                                               static_cast<float>(catArea.getWidth()), static_cast<float>(kCatRowH));
 
@@ -728,11 +739,15 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
 
             for (int row = 0; row < static_cast<int>(filteredIndices_.size()); ++row)
             {
+                const float ry = static_cast<float>(presetArea.getY() + row * kPresetRowH) - presetScrollY_;
+                if (ry + static_cast<float>(kPresetRowH) < static_cast<float>(presetArea.getY())
+                    || ry > static_cast<float>(presetArea.getBottom()))
+                    continue;
+
                 const auto& e = catalog_[static_cast<std::size_t>(filteredIndices_[static_cast<std::size_t>(row)])];
                 const bool active = (e.name.equalsIgnoreCase(activePresetName_));
                 const bool hovered = (row == hoverPreset_);
                 const bool isFav = (favorites_.count(e.key.toStdString()) > 0U);
-                const float ry = static_cast<float>(presetArea.getY() + row * kPresetRowH) - presetScrollY_;
                 const juce::Rectangle<float> rowR(static_cast<float>(presetArea.getX()), ry,
                                                   static_cast<float>(presetArea.getWidth()), static_cast<float>(kPresetRowH));
 
@@ -755,7 +770,7 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
                 auto textR = rowR.withTrimmedLeft(36.0f).withTrimmedRight(88.0f);
                 g.setColour(active ? colours::textPrimary : (hovered ? colours::textPrimary : colours::textMuted));
                 g.setFont(active ? makeFont(12.2f, true) : makeMediumFont(12.0f));
-                g.drawFittedText(e.name, textR.toNearestInt(), juce::Justification::centredLeft, 1);
+                g.drawText(e.name, textR, juce::Justification::centredLeft, true);
 
                 if (!e.isFactory)
                     drawTagChip(g, rowR.getRight() - 86.0f, rowR.getCentreY(), "USER", colours::accentText, true);
@@ -928,13 +943,13 @@ void PresetBrowserOverlay::mouseWheelMove(const juce::MouseEvent& event, const j
     {
         const float contentH = static_cast<float>(filteredIndices_.size()) * static_cast<float>(kPresetRowH);
         const float maxScroll = std::max(0.0f, contentH - static_cast<float>(presetListBounds().getHeight()));
-        targetPresetScrollY_ = std::clamp(targetPresetScrollY_ - wheel.deltaY * 72.0f, 0.0f, maxScroll);
+        targetPresetScrollY_ = std::clamp(targetPresetScrollY_ - wheel.deltaY * 116.0f, 0.0f, maxScroll);
     }
     else if (categoryListBounds().contains(pt))
     {
         const float contentH = static_cast<float>(categories_.size()) * static_cast<float>(kCatRowH);
         const float maxScroll = std::max(0.0f, contentH - static_cast<float>(categoryListBounds().getHeight()));
-        targetCatScrollY_ = std::clamp(targetCatScrollY_ - wheel.deltaY * 72.0f, 0.0f, maxScroll);
+        targetCatScrollY_ = std::clamp(targetCatScrollY_ - wheel.deltaY * 92.0f, 0.0f, maxScroll);
     }
 }
 
