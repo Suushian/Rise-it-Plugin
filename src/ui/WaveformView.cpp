@@ -1,4 +1,5 @@
 #include "ui/WaveformView.h"
+#include "dsp/ReverseReverbBase.h"
 #include "ui/Theme.h"
 
 #include <algorithm>
@@ -58,6 +59,7 @@ void WaveformView::setSource(std::shared_ptr<const dsp::StereoAudioBuffer> audio
     }
     if (isNewBuffer)
         sourceRevealAnim_ = 0.02f;
+    recomputeAutoSlice();
     rebuildPeaks();
     repaint();
 }
@@ -70,6 +72,9 @@ void WaveformView::clearSource()
     durationSec_ = 0.0;
     regionStartSec_ = 0.0;
     regionEndSec_ = 0.0;
+    autoSliceStartSec_ = 0.0;
+    autoSliceEndSec_ = 0.0;
+    autoSliceSkippedSilence_ = false;
     peaks_.clear();
     playheadNorm_ = -1.0;
     rawPlayheadNorm_ = -1.0;
@@ -99,8 +104,37 @@ void WaveformView::setRegion(double startSec, double endSec)
     {
         regionStartSec_ = clampedStart;
         regionEndSec_ = clampedEnd;
+        recomputeAutoSlice();
         repaint();
     }
+}
+
+void WaveformView::setAutoSliceSettings(double sliceSec, bool skipLeadingSilence)
+{
+    const double clamped = std::clamp(std::isfinite(sliceSec) ? sliceSec : 0.75, 0.20, 2.00);
+    if (std::abs(clamped - sliceSec_) > 1e-4 || skipLeadingSilence != skipLeadingSilence_)
+    {
+        sliceSec_ = clamped;
+        skipLeadingSilence_ = skipLeadingSilence;
+        recomputeAutoSlice();
+        repaint();
+    }
+}
+
+void WaveformView::recomputeAutoSlice()
+{
+    if (!source_ || durationSec_ <= 0.0)
+    {
+        autoSliceStartSec_ = 0.0;
+        autoSliceEndSec_ = 0.0;
+        autoSliceSkippedSilence_ = false;
+        return;
+    }
+    const auto win = dsp::detectAutoSliceWindow(*source_, sliceSec_, skipLeadingSilence_,
+                                                regionStartSec_, regionEndSec_);
+    autoSliceStartSec_ = win.startSec;
+    autoSliceEndSec_ = win.endSec;
+    autoSliceSkippedSilence_ = win.skippedSilence;
 }
 
 void WaveformView::setCurvePreview(dsp::CurveType curve,
@@ -456,14 +490,14 @@ void WaveformView::paint(juce::Graphics& g)
             dropHoverAnim_);
 
         g.setColour(fileDragHover_ ? colours::accentText : colours::textPrimary);
-        g.setFont(makeDisplayFont(13.8f, -0.01f));
+        g.setFont(makeDisplayFont(14.0f, 0.055f));
         g.drawText(fileDragHover_ ? "Release to load audio"
                                   : "Drop an audio sample here",
                    inner.withY(cy - 1.0f).withHeight(20.0f),
                    juce::Justification::centred, false);
 
         g.setColour(colours::textDim);
-        g.setFont(makeMediumFont(10.6f));
+        g.setFont(makeMediumFont(10.8f, 0.02f));
         g.drawText("or click to browse   -   WAV  FLAC  AIFF  OGG  MP3",
                    inner.withY(cy + 19.0f).withHeight(15.0f),
                    juce::Justification::centred, false);
@@ -479,7 +513,7 @@ void WaveformView::paint(juce::Graphics& g)
     header.removeFromLeft(12.0f);
 
     const auto textZone = header.withTrimmedRight(120.0f);
-    const auto titleFont = makeMediumFont(11.3f);
+    const auto titleFont = makeSemiBoldFont(11.6f, 0.01f);
     const float titleW = std::min(textZone.getWidth() - 48.0f,
                                   std::ceil(juce::TextLayout::getStringWidth(titleFont, badgeTitle_)) + 6.0f);
     g.setFont(titleFont);
@@ -529,6 +563,55 @@ void WaveformView::paint(juce::Graphics& g)
                                     colours::accentDeep.withAlpha(0.025f), sx, wr.getBottom(), false);
         g.setGradientFill(selBed);
         g.fillRect(sx, wr.getY(), ex - sx, wr.getHeight());
+    }
+
+    // Highlighted Reverse-Reverb Auto-Slice capture zone inside selected region (v1.1+)
+    if (autoSliceEndSec_ > autoSliceStartSec_ + 1e-4 && durationSec_ > 0.0)
+    {
+        const float cx0 = std::max(sx, secToX(autoSliceStartSec_));
+        const float cx1 = std::min(ex, secToX(autoSliceEndSec_));
+        if (cx1 > cx0 + 1.5f)
+        {
+            juce::ColourGradient capGrad(colours::ok.withAlpha(0.14f), cx0, wr.getY(),
+                                         colours::accent.withAlpha(0.05f), cx0, wr.getBottom(), false);
+            g.setGradientFill(capGrad);
+            g.fillRect(cx0, wr.getY(), cx1 - cx0, wr.getHeight());
+
+            // Crisp top accent bar over captured slice
+            g.setColour(colours::ok.withAlpha(0.68f));
+            g.fillRect(cx0, wr.getY(), cx1 - cx0, 1.8f);
+
+            // Subtle vertical boundary markers for auto-slice start (when silence skipped) & end
+            if (autoSliceSkippedSilence_ && cx0 > sx + 2.0f)
+            {
+                g.setColour(colours::ok.withAlpha(0.55f));
+                g.drawVerticalLine(static_cast<int>(std::round(cx0)), wr.getY(), wr.getBottom());
+            }
+            if (cx1 < ex - 2.0f)
+            {
+                const float dashLen = 3.5f;
+                const float gapLen = 3.0f;
+                g.setColour(colours::ok.withAlpha(0.62f));
+                for (float yy = wr.getY() + 2.0f; yy < wr.getBottom() - 1.0f; yy += dashLen + gapLen)
+                    g.fillRect(cx1 - 0.6f, yy, 1.2f, std::min(dashLen, wr.getBottom() - yy));
+            }
+
+            // Quiet floating mono badge showing exact captured duration
+            const double actualDur = autoSliceEndSec_ - autoSliceStartSec_;
+            const juce::String capLbl = "REV SLICE " + juce::String(actualDur, 2) + "s";
+            const auto capFont = makeTrackedLabelFont(6.8f, true);
+            const float capW = std::ceil(juce::TextLayout::getStringWidth(capFont, capLbl)) + 10.0f;
+            const float pillX = std::clamp(cx0 + 4.0f, wr.getX() + 4.0f,
+                                           std::max(wr.getX() + 4.0f, wr.getRight() - capW - 4.0f));
+            const juce::Rectangle<float> capPill(pillX, wr.getY() + 4.0f, capW, 13.5f);
+            g.setColour(juce::Colour(0xc8071019));
+            g.fillRoundedRectangle(capPill, 3.5f);
+            g.setColour(colours::ok.withAlpha(0.45f));
+            g.drawRoundedRectangle(capPill, 3.5f, 0.7f);
+            g.setFont(capFont);
+            g.setColour(colours::ok.brighter(0.25f));
+            g.drawText(capLbl, capPill, juce::Justification::centred, false);
+        }
     }
 
     // Dual-layer luminous Peak + RMS waveform bars with playhead-local reactive energy.
@@ -969,6 +1052,7 @@ void WaveformView::mouseDrag(const juce::MouseEvent& event)
         regionStartSec_ = newStart;
         regionEndSec_ = std::min(durationSec_, newStart + bodyDragSpan_);
     }
+    recomputeAutoSlice();
     repaint();
 }
 

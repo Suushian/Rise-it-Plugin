@@ -31,7 +31,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Push-Location $repoRoot
 try {
-    Write-Host "=== RiseIt v1.0.0 (by SUSHIAN) - Windows x64 Build ===" -ForegroundColor Cyan
+    Write-Host "=== RiseIt v1.1.1 (by SUSHIAN) - Windows x64 Build ===" -ForegroundColor Cyan
 
     if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
         throw "CMake was not found in PATH. Install CMake >= 3.24 (https://cmake.org/download/) or Visual Studio C++ CMake tools."

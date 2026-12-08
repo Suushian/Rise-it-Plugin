@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -17,6 +18,8 @@ struct GlobalSettings
     int exportSampleRate = 0;
     // UI scale fallback percent (100, 125, 150, 200).
     int uiScalePercent = 100;
+    // Accent LED colour stored as ARGB 0xAARRGGBB (default electric cyan).
+    std::uint32_t accentColor = 0xff22c8ffU;
 };
 
 struct SettingsSaveResult

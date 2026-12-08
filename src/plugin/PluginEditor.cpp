@@ -361,7 +361,7 @@ void PresetPillButton::paintButton(juce::Graphics& g,
 
     const float ease = ui::easeOutCubic(slideAnim_);
     const float travel = (slideDir_ != 0) ? (20.0f * static_cast<float>(slideDir_)) : 0.0f;
-    const auto titleFont = ui::makeMediumFont(12.6f, 0.01f);
+    const auto titleFont = ui::makeSemiBoldFont(13.0f, 0.025f);
     const auto textColour = enabled
                                 ? (modified_ ? ui::colours::accentText : ui::colours::textPrimary)
                                 : ui::colours::textDim;
@@ -563,7 +563,7 @@ MacroKnob::MacroKnob(const juce::String& labelText,
     addAndMakeVisible(slider_);
 
     valueLabel_.setJustificationType(juce::Justification::centred);
-    valueLabel_.setFont(ui::makeMonoFont(10.0f));
+    valueLabel_.setFont(ui::makeMonoFont(10.4f, 0.01f));
     valueLabel_.setColour(juce::Label::textColourId, ui::colours::textMuted);
     valueLabel_.setText(formatter_(defaultVal), juce::dontSendNotification);
     valueLabel_.setInterceptsMouseClicks(false, false);
@@ -705,10 +705,10 @@ void MacroKnob::paint(juce::Graphics& g)
 
     const float labelBoost = std::max(hoverAnim_ * 0.65f, dragAnim_);
     g.setColour(enabled_
-                    ? ui::colours::textPrimary.withAlpha(0.84f).interpolatedWith(
+                    ? ui::colours::textPrimary.withAlpha(0.86f).interpolatedWith(
                           accentCol_.interpolatedWith(juce::Colours::white, 0.4f), labelBoost)
                     : ui::colours::textDim);
-    g.setFont(ui::makeTrackedLabelFont(8.4f, true));
+    g.setFont(ui::makeOrbitronLabelFont(8.8f, 0.11f, false));
     g.drawText(labelText_, lblArea, juce::Justification::centred, false);
 }
 
@@ -734,6 +734,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
               ui::BacklitSegmentBar::Style::SubtleGlass, false),
       noiseBar_({ "Off", "White", "Pink" }, ui::colours::accent,
                 ui::BacklitSegmentBar::Style::SubtleGlass, false),
+      morphModeBar_({ "Off", "A", "Blend", "B" }, ui::colours::accent,
+                    ui::BacklitSegmentBar::Style::SubtleGlass, false),
       batchBar_({ "1x", "3x", "5x" }, ui::colours::accent,
                 ui::BacklitSegmentBar::Style::SubtleGlass, true),
       reRenderIconBtn_("ReRenderQuick", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float angle)
@@ -864,8 +866,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
 
     // ---- 6 Orbital Satellite Knobs (Left: PITCH, STUTTER, FILTER | Right: SPACE, WIDTH, LEVEL) ----
     pitchKnob_ = std::make_unique<MacroKnob>(
-        "PITCH", -24.0, 24.0, 1.0, 12.0, formatSemitones,
-        "End pitch offset (-24..+24 st). Drives spectral climb or tape speed-up.",
+        "PITCH", -24.0, 24.0, 1.0, 0.0, formatSemitones,
+        "End pitch offset (-24..+24 st). 0 st = pure in-key reverse reverb; non-zero adds Stretch or Tape sweep.",
         [this]() -> std::optional<double>
         {
             if (auto pp = getActiveFactoryPresetParams())
@@ -1035,11 +1037,99 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addAndMakeVisible(noiseBar_);
 
-    advancedToggleBtn_.setTooltip("Show/hide fine-tuning controls: curves, filter Hz, stutter rate, space, batch & seed (Shortcut: A).");
+    // ---- Preset Morphing (A <-> Blend <-> B) ----
+    morphSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    morphSlider_.setRange(0.0, 100.0, 1.0);
+    morphSlider_.setValue(0.0, juce::dontSendNotification);
+    morphSlider_.setTextValueSuffix(" %");
+    morphSlider_.setNumDecimalPlacesToDisplay(0);
+    morphSlider_.setTooltip("Morph between factory preset A and preset B (0% = A, 100% = B).");
+    morphSlider_.onValueChange = [this]
+    {
+        const float m = static_cast<float>(morphSlider_.getValue());
+        if (std::abs(m - morphPercent_) < 0.5f)
+            return;
+        morphPercent_ = m;
+        morphActive_ = (morphPercent_ > 1.0f);
+        applyMorphParams();
+    };
+    addAndMakeVisible(morphSlider_);
+
+    morphModeBar_.setTooltip("Morph mode: Off = no morph, A = preset A only, Blend = interpolate, B = preset B only.");
+    morphModeBar_.onSelectionChanged = [this](int idx)
+    {
+        if (idx == 0) { morphSlider_.setValue(0.0, juce::dontSendNotification); morphPercent_ = 0.0f; morphActive_ = false; }
+        else if (idx == 1) { morphSlider_.setValue(0.0, juce::dontSendNotification); morphPercent_ = 0.0f; morphActive_ = false; }
+        else if (idx == 2) { /* keep current morphSlider_ value, morphActive_ = morphPercent > 1 */ morphActive_ = (morphPercent_ > 1.0f); }
+        else if (idx == 3) { morphSlider_.setValue(100.0, juce::dontSendNotification); morphPercent_ = 100.0f; morphActive_ = true; }
+        applyMorphParams();
+    };
+    addAndMakeVisible(morphModeBar_);
+
+    advancedToggleBtn_.setTooltip("Show/hide fine-tuning controls: Reverse-Reverb slice/tone/shimmer, curves, filter Hz, stutter, space, batch & seed (Shortcut: A).");
     advancedToggleBtn_.onClick = [this] { toggleAdvancedDrawer(); };
     addAndMakeVisible(advancedToggleBtn_);
 
-    // ---- Expandable Advanced Drawer (3 Organized Rows; includes Batch 1x|3x|5x per 04-ux-spec) ----
+    // ---- Expandable Advanced Drawer (4 Organized Rows: Reverse-Reverb Base + Curve/Filter/Space) ----
+    setupMiniSlider(sliceSecSlider_, 0.20, 2.00, 0.05, 0.75, "s",
+                    "Auto-slice length captured from the start of your sample before heavy reverb & reverse (0.20..2.00 s).", 44);
+    sliceSecSlider_.setNumDecimalPlacesToDisplay(2);
+    sliceSecSlider_.onValueChange = [this]
+    {
+        const double sec = sliceSecSlider_.getValue();
+        waveformView_.setAutoSliceSettings(sec, snapshot_.params.skipLeadingSilence);
+        processor_.mutateParams([sec](dsp::RenderParams& p) { p.sliceSec = sec; },
+                                "Slice length changed. Re-render required.");
+    };
+    addChildComponent(sliceSecSlider_);
+    attachContextMenu(sliceSecSlider_, "Reverse Slice", 0.75, [](double v) { return juce::String(v, 2) + " s"; });
+
+    setupMiniSlider(revToneSlider_, 0.0, 100.0, 1.0, 62.0, "%",
+                    "Brightness / damping of the heavy 100%-wet pre-reverse reverb cloud (0% warm dark .. 100% airy glass).", 38);
+    revToneSlider_.onValueChange = [this]
+    {
+        const double t = revToneSlider_.getValue() * 0.01;
+        processor_.mutateParams([t](dsp::RenderParams& p) { p.revTone = t; },
+                                "Reverb tone changed. Re-render required.");
+    };
+    addChildComponent(revToneSlider_);
+    attachContextMenu(revToneSlider_, "Reverb Tone", 62.0, formatPercent);
+
+    setupMiniSlider(revShimmerSlider_, 0.0, 100.0, 1.0, 0.0, "%",
+                    "Angelic octave-up (+12 st) shimmer blended into the reverse-reverb tank.", 38);
+    revShimmerSlider_.onValueChange = [this]
+    {
+        const double sh = revShimmerSlider_.getValue() * 0.01;
+        processor_.mutateParams([sh](dsp::RenderParams& p) { p.revShimmer = sh; },
+                                "Shimmer changed. Re-render required.");
+    };
+    addChildComponent(revShimmerSlider_);
+    attachContextMenu(revShimmerSlider_, "Reverb Shimmer", 0.0, formatPercent);
+
+    setupMiniSlider(revDensitySlider_, 20.0, 100.0, 1.0, 62.0, "%",
+                    "Reverse-reverb tail sustain fullness across bars (low = steep last-beat suction, high = huge cathedral wall).", 38);
+    revDensitySlider_.onValueChange = [this]
+    {
+        const double d = revDensitySlider_.getValue() * 0.01;
+        processor_.mutateParams([d](dsp::RenderParams& p) { p.revDensity = d; },
+                                "Tail density changed. Re-render required.");
+    };
+    addChildComponent(revDensitySlider_);
+    attachContextMenu(revDensitySlider_, "Tail Density", 62.0, formatPercent);
+
+    skipSilenceBtn_.setMouseClickGrabsKeyboardFocus(false);
+    skipSilenceBtn_.setClickingTogglesState(true);
+    skipSilenceBtn_.setTooltip("Automatically skip quiet lead-in silence before slicing the first syllable or transient.");
+    skipSilenceBtn_.onClick = [this]
+    {
+        const bool skip = skipSilenceBtn_.getToggleState();
+        skipSilenceBtn_.setButtonText(skip ? "Skip Silence" : "From Start");
+        waveformView_.setAutoSliceSettings(snapshot_.params.sliceSec, skip);
+        processor_.mutateParams([skip](dsp::RenderParams& p) { p.skipLeadingSilence = skip; },
+                                "Silence skip changed. Re-render required.");
+    };
+    addChildComponent(skipSilenceBtn_);
+
     curveBox_.setMouseClickGrabsKeyboardFocus(false);
     curveBox_.addItem("Linear", 1);
     curveBox_.addItem("Exponential", 2);
@@ -1368,6 +1458,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         std::string err;
         processor_.updateGlobalSettings(updated, err);
         applyUserScalePercent(updated.uiScalePercent);
+        lookAndFeel_.setAccentColor(juce::Colour(updated.accentColor));
     };
     settingsOverlay_.onResetExportDir = [this]
     {
@@ -1394,10 +1485,12 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     syncUiFromProcessor(true);
     hasInitializedSync_ = true;
 
-    // CRITICAL: setResizable / setResizeLimits / setSize MUST remain strictly last in ctor
-    // (after all child unique_ptrs exist, because setResizeLimits invokes resized()!).
-    setResizable(true, true);
-    setResizeLimits(kMinWidth, kMinCollapsedHeight, 1280, 980);
+    // CRITICAL: setResizable / setSize MUST remain strictly last in ctor
+    // (after all child unique_ptrs exist, because setSize invokes resized()!).
+    // Corner resizer handle is disabled for a clean bottom-right bar; scaling
+    // remains available via Settings -> UI Scale (100%..200%), and the More
+    // drawer expands/collapses programmatically via IPlugFrame::resizeView.
+    setResizable(false, false);
     setSize(kDefaultWidth, kCollapsedHeight);
 
     // Sync animations directly to the monitor's hardware VBlank (DXGI WaitForVBlank on Windows,
@@ -1568,14 +1661,8 @@ void RiseItAudioProcessorEditor::toggleAdvancedDrawer()
     if (advancedOpen_)
         advFadeAnim_ = 0.0f;
 
-    const int minH = advancedOpen_ ? kMinExpandedHeight : kMinCollapsedHeight;
-    setResizeLimits(kMinWidth, minH, 1280, 1020);
-
-    const int delta = kExpandedHeight - kCollapsedHeight;
-    const int targetH = advancedOpen_
-                            ? juce::jmax(kExpandedHeight, getHeight() + delta)
-                            : juce::jmax(kCollapsedHeight, getHeight() - delta);
-    setSize(getWidth(), targetH);
+    const int targetH = advancedOpen_ ? kExpandedHeight : kCollapsedHeight;
+    setSize(kDefaultWidth, targetH);
     resized();
     repaint();
 }
@@ -1777,6 +1864,7 @@ void RiseItAudioProcessorEditor::advanceAnimationFrame(double timestampSec, bool
         advFadeAnim_ = ui::dampTowards(advFadeAnim_, 1.0f, 18.0f, dt);
         const float a = std::clamp(advFadeAnim_, 0.0f, 1.0f);
         for (juce::Component* c : std::initializer_list<juce::Component*>{
+                 &sliceSecSlider_, &revToneSlider_, &revShimmerSlider_, &revDensitySlider_, &skipSilenceBtn_,
                  &curveBox_, &bendSlider_, &pitchStartSlider_, &resonanceSlider_, &batchBar_, &seedSlider_, &seedRandBtn_,
                  &hpStartSlider_, &hpEndSlider_, &lpStartSlider_, &lpEndSlider_, &stutterRateBox_, &stutterSrcBtn_,
                  &noiseAmtSlider_, &spaceBalSlider_, &reverbDecaySlider_, &delayDivBox_, &delayFbSlider_, &monoSafetyBtn_ })
@@ -1842,6 +1930,7 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     lastRevision_ = rev;
 
     applyUserScalePercent(snapshot_.settings.uiScalePercent);
+    lookAndFeel_.setAccentColor(juce::Colour(snapshot_.settings.accentColor));
 
     const bool animate = hasInitializedSync_;
     const bool isRendering = (snapshot_.state == WorkflowState::Rendering);
@@ -1964,6 +2053,14 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     noiseBar_.setBarEnabled(controlsEnabled);
 
     // Advanced drawer controls
+    sliceSecSlider_.setValue(snapshot_.params.sliceSec, juce::dontSendNotification);
+    revToneSlider_.setValue(std::round(snapshot_.params.revTone * 100.0), juce::dontSendNotification);
+    revShimmerSlider_.setValue(std::round(snapshot_.params.revShimmer * 100.0), juce::dontSendNotification);
+    revDensitySlider_.setValue(std::round(snapshot_.params.revDensity * 100.0), juce::dontSendNotification);
+    skipSilenceBtn_.setToggleState(snapshot_.params.skipLeadingSilence, juce::dontSendNotification);
+    skipSilenceBtn_.setButtonText(snapshot_.params.skipLeadingSilence ? "Skip Silence" : "From Start");
+    waveformView_.setAutoSliceSettings(snapshot_.params.sliceSec, snapshot_.params.skipLeadingSilence);
+
     const int curveId = (snapshot_.params.curve == dsp::CurveType::Linear)
                             ? 1
                             : (snapshot_.params.curve == dsp::CurveType::SCurve ? 3 : 2);
@@ -1989,6 +2086,11 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     monoSafetyBtn_.setToggleState(snapshot_.params.lowEndMonoSafety, juce::dontSendNotification);
     monoSafetyBtn_.setButtonText(snapshot_.params.lowEndMonoSafety ? "Mono <120Hz" : "Full Stereo");
 
+    sliceSecSlider_.setEnabled(controlsEnabled);
+    revToneSlider_.setEnabled(controlsEnabled);
+    revShimmerSlider_.setEnabled(controlsEnabled);
+    revDensitySlider_.setEnabled(controlsEnabled);
+    skipSilenceBtn_.setEnabled(controlsEnabled);
     curveBox_.setEnabled(controlsEnabled);
     bendSlider_.setEnabled(controlsEnabled);
     pitchStartSlider_.setEnabled(controlsEnabled);
@@ -2228,11 +2330,11 @@ void RiseItAudioProcessorEditor::resized()
     if (area.getWidth() < 120 || area.getHeight() < 120)
         return;
 
-    // 1. Airy Minimal Header (48 px)
-    headerRect_ = area.removeFromTop(48);
+    // 1. Airy Minimal Header (52 px - houses stacked RISEIT + BY SUSHIAN brand lockup)
+    headerRect_ = area.removeFromTop(52);
     {
-        auto h = headerRect_.reduced(20, 9);
-        h.removeFromLeft(116); // RISEIT mark drawn in paint()
+        auto h = headerRect_.reduced(20, 11);
+        h.removeFromLeft(156); // RISEIT / BY SUSHIAN mark drawn in paint()
 
         settingsBtn_.setBounds(h.removeFromRight(30));
         h.removeFromRight(8);
@@ -2284,9 +2386,10 @@ void RiseItAudioProcessorEditor::resized()
         batchRowRect_ = {};
     }
 
-    // 5. Expandable 3-Row Advanced Drawer (154 px when open; contains Batch 1x|3x|5x)
+    // 5. Expandable 4-Row Advanced Drawer (203 px when open: Reverse-Reverb Base + Curve/Filter/Space)
     const bool showAdv = advancedOpen_;
     for (juce::Component* c : std::initializer_list<juce::Component*>{
+             &sliceSecSlider_, &revToneSlider_, &revShimmerSlider_, &revDensitySlider_, &skipSilenceBtn_,
              &curveBox_, &bendSlider_, &pitchStartSlider_, &resonanceSlider_, &batchBar_, &seedSlider_, &seedRandBtn_,
              &hpStartSlider_, &hpEndSlider_, &lpStartSlider_, &lpEndSlider_, &stutterRateBox_, &stutterSrcBtn_,
              &noiseAmtSlider_, &spaceBalSlider_, &reverbDecaySlider_, &delayDivBox_, &delayFbSlider_, &monoSafetyBtn_ })
@@ -2296,7 +2399,7 @@ void RiseItAudioProcessorEditor::resized()
 
     if (showAdv)
     {
-        advancedRect_ = main.removeFromBottom(154);
+        advancedRect_ = main.removeFromBottom(203);
         main.removeFromBottom(7);
 
         auto adv = advancedRect_.reduced(14, 9);
@@ -2308,6 +2411,18 @@ void RiseItAudioProcessorEditor::resized()
             row.removeFromLeft(gap);
             return cell;
         };
+
+        // Row 0: Reverse-Reverb Base (Slice | Rev Tone | Shimmer | Tail Density | Skip Silence)
+        auto r0 = adv.removeFromTop(rowH);
+        const int r0BtnW = 96;
+        const int r0Flex = juce::jmax(96, (r0.getWidth() - r0BtnW - 36) / 4);
+        sliceSecSlider_.setBounds(layoutRowItem(r0, r0Flex));
+        revToneSlider_.setBounds(layoutRowItem(r0, r0Flex));
+        revShimmerSlider_.setBounds(layoutRowItem(r0, r0Flex));
+        revDensitySlider_.setBounds(layoutRowItem(r0, r0Flex));
+        skipSilenceBtn_.setBounds(r0.withTrimmedTop(14));
+
+        adv.removeFromTop(11);
 
         // Row 1: Curve | Bend | Pitch Start | Resonance | Batch 1x/3x/5x | Seed + Rand
         auto r1 = adv.removeFromTop(rowH);
@@ -2382,6 +2497,18 @@ void RiseItAudioProcessorEditor::resized()
         }
         row.removeFromLeft(groupGap);
         noiseBar_.setBounds(row.removeFromLeft(noiseW));
+        row.removeFromLeft(groupGap);
+        const int morphModeW = 118;
+        morphModeBar_.setBounds(row.removeFromLeft(morphModeW));
+    }
+
+    // Morph slider row (directly under switch row, only visible when morph mode is Blend)
+    const int morphH = morphActive_ ? 24 : 0;
+    auto morphRow = main.removeFromBottom(morphH);
+    if (morphActive_)
+    {
+        const int morphSliderW = 220;
+        morphSlider_.setBounds(morphRow.withLeft(morphRow.getRight() - morphSliderW).reduced(2, 0));
     }
 
     main.removeFromBottom(6);
@@ -2404,8 +2531,8 @@ void RiseItAudioProcessorEditor::resized()
     timingRowRect_ = main.removeFromTop(29);
     {
         const int barW = 228;
-        const int lblW = 42;
-        const int clkW = 78;
+        const int lblW = 48;
+        const int clkW = 82;
         const int gap = 14;
         const int totalW = lblW + barW + gap + clkW;
         auto tr = timingRowRect_.withSizeKeepingCentre(juce::jmin(totalW, timingRowRect_.getWidth()),
@@ -2557,35 +2684,72 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         }
     }
 
-    // 2. Airy Minimal Header (clean brand mark + RISEIT in Space Grotesk Bold)
+    // 2. Airy Minimal Header (luminous emblem + stacked RISEIT / BY SUSHIAN in Orbitron)
     {
         const auto hr = headerRect_.toFloat();
         juce::ColourGradient lineGrad(ui::colours::border.withAlpha(0.0f), hr.getX() + 20.0f, hr.getBottom(),
                                       ui::colours::border.withAlpha(0.0f), hr.getRight() - 20.0f, hr.getBottom(), false);
-        lineGrad.addColour(0.5, ui::colours::borderLight.withAlpha(0.32f));
+        lineGrad.addColour(0.5, ui::colours::borderLight.withAlpha(0.34f));
         g.setGradientFill(lineGrad);
         g.fillRect(hr.getX() + 20.0f, hr.getBottom() - 1.0f, hr.getWidth() - 40.0f, 1.0f);
 
-        const juce::Rectangle<float> markR(22.0f, hr.getCentreY() - 12.0f, 24.0f, 24.0f);
+        const juce::Rectangle<float> markR(20.0f, hr.getCentreY() - 15.0f, 30.0f, 30.0f);
         ui::drawBrandMark(g, markR);
 
+        const float textX = markR.getRight() + 10.0f;
+        const float textMaxW = 122.0f;
+        const auto titleR = juce::Rectangle<float>(textX, hr.getY() + 6.5f, textMaxW, 21.0f);
+        const auto brandFont = ui::makeBrandFont(17.8f, 0.14f, true);
+        g.setFont(brandFont);
+        g.setColour(ui::colours::accent.withAlpha(0.32f));
+        g.drawText("RISEIT", titleR.translated(0.0f, 1.0f), juce::Justification::centredLeft, false);
         g.setColour(ui::colours::textPrimary);
-        g.setFont(ui::makeDisplayFont(14.8f, 0.12f));
-        g.drawText("RISEIT", 54, headerRect_.getY(), 84, headerRect_.getHeight(),
+        g.drawText("RISEIT", titleR, juce::Justification::centredLeft, false);
+
+        // Prominent luminous "BY SUSHIAN" developer signature locked beneath RISEIT
+        const juce::String author = juce::String::fromUTF8(
+            kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
+        const float subY = hr.getY() + 28.5f;
+        const float subH = 15.0f;
+        const float dotCy = subY + subH * 0.5f;
+
+        g.setColour(ui::colours::accent.withAlpha(0.34f));
+        g.fillEllipse(textX - 1.4f, dotCy - 3.3f, 6.6f, 6.6f);
+        g.setColour(ui::colours::accentText);
+        g.fillEllipse(textX + 0.2f, dotCy - 1.7f, 3.4f, 3.4f);
+
+        const auto byFont = ui::makeTrackedLabelFont(7.8f, false);
+        const auto authFont = ui::makeBrandFont(9.8f, 0.16f, false);
+        const float byW = std::ceil(juce::TextLayout::getStringWidth(byFont, "BY"));
+        const float byX = textX + 7.6f;
+
+        g.setFont(byFont);
+        g.setColour(ui::colours::textLabel.withAlpha(0.90f));
+        g.drawText("BY", juce::Rectangle<float>(byX, subY, byW + 2.0f, subH),
                    juce::Justification::centredLeft, false);
+
+        const auto authR = juce::Rectangle<float>(byX + byW + 5.0f, subY,
+                                                  std::max(50.0f, textMaxW - (byX - textX) - byW), subH);
+        g.setFont(authFont);
+        g.setColour(ui::colours::accent.withAlpha(0.38f));
+        g.drawText(author, authR.translated(0.0f, 0.75f), juce::Justification::centredLeft, false);
+        g.setColour(ui::colours::accentText.interpolatedWith(ui::colours::textPrimary, 0.26f));
+        g.drawText(author, authR, juce::Justification::centredLeft, false);
     }
 
-    // 3. Calm Centered Timing Line Labels & Frameless Mono Output Clock
+    // 3. Calm Centered Timing Line Labels & Frameless Tabular Output Clock
     {
-        drawCompactLabel(g, barsLabelRect_, "BARS", juce::Justification::centredLeft, ui::colours::textDim);
+        g.setColour(ui::colours::textDim);
+        g.setFont(ui::makeOrbitronLabelFont(8.6f, 0.12f, true));
+        g.drawText("BARS", barsLabelRect_, juce::Justification::centredLeft, false);
 
         const double effBpm = processor_.getEffectiveBpm();
         const int bpb = processor_.getHostTimeSigNumerator();
         const double totalSec = durationSeconds(snapshot_.params.bars, effBpm, bpb)
                                 + (snapshot_.params.endBehavior == EndBehavior::Ring ? snapshot_.params.tailSec : 0.0);
 
-        g.setFont(ui::makeMonoFont(12.2f));
-        g.setColour(ui::colours::accentText.withAlpha(0.92f));
+        g.setFont(ui::makeMonoFont(12.6f, 0.02f));
+        g.setColour(ui::colours::accentText.withAlpha(0.94f));
         g.drawText(formatDurationClock(totalSec), clockInfoRect_, juce::Justification::centredLeft, false);
     }
 
@@ -2603,44 +2767,57 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         drawSepDot(static_cast<float>(endRight) + 8.0f);
     }
 
-    // 5. Expandable 3-Row Advanced Drawer
+    // 5. Expandable 4-Row Advanced Drawer
     if (advancedOpen_ && !advancedRect_.isEmpty())
     {
         const float a = std::clamp(advFadeAnim_, 0.15f, 1.0f);
         const auto ar = advancedRect_.toFloat();
         drawDrawerGlass(g, ar, 11.0f);
 
-        g.setColour(ui::colours::border.withAlpha(0.26f * a));
-        g.drawHorizontalLine(advancedRect_.getY() + 52, ar.getX() + 14.0f, ar.getRight() - 14.0f);
-        g.drawHorizontalLine(advancedRect_.getY() + 101, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        // Subtle emerald-cyan wash highlighting Row 0 (Reverse-Reverb Base)
+        g.setColour(ui::colours::ok.withAlpha(0.045f * a));
+        g.fillRoundedRectangle(ar.getX() + 4.0f, ar.getY() + 4.0f, ar.getWidth() - 8.0f, 46.0f, 7.0f);
 
+        g.setColour(ui::colours::ok.withAlpha(0.24f * a));
+        g.drawHorizontalLine(advancedRect_.getY() + 52, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        g.setColour(ui::colours::border.withAlpha(0.26f * a));
+        g.drawHorizontalLine(advancedRect_.getY() + 101, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        g.drawHorizontalLine(advancedRect_.getY() + 150, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+
+        const auto baseCol = ui::colours::ok.brighter(0.25f).withAlpha(a);
         const auto lblCol = ui::colours::textLabel.withAlpha(a);
-        auto labelAbove = [&](const juce::Component& c, const juce::String& title)
+        auto labelAbove = [&](const juce::Component& c, const juce::String& title, juce::Colour col)
         {
             const auto b = c.getBounds();
             drawCompactLabel(g, { b.getX(), b.getY() - 14, juce::jmax(56, b.getWidth()), 13 },
-                             title, juce::Justification::centredLeft, lblCol);
+                             title, juce::Justification::centredLeft, col);
         };
-        labelAbove(curveBox_, "CURVE");
-        labelAbove(bendSlider_, "BEND");
-        labelAbove(pitchStartSlider_, "PITCH START");
-        labelAbove(resonanceSlider_, "RESONANCE");
-        labelAbove(batchBar_, "BATCH");
-        labelAbove(seedSlider_, "SEED");
+        labelAbove(sliceSecSlider_, "REV SLICE", baseCol);
+        labelAbove(revToneSlider_, "REV TONE", baseCol);
+        labelAbove(revShimmerSlider_, "SHIMMER", baseCol);
+        labelAbove(revDensitySlider_, "TAIL DENSITY", baseCol);
+        labelAbove(skipSilenceBtn_, "ONSET", baseCol);
 
-        labelAbove(hpStartSlider_, "HP START");
-        labelAbove(hpEndSlider_, "HP END");
-        labelAbove(lpStartSlider_, "LP START");
-        labelAbove(lpEndSlider_, "LP END");
-        labelAbove(stutterRateBox_, "MAX RATE");
-        labelAbove(stutterSrcBtn_, "SOURCE");
+        labelAbove(curveBox_, "CURVE", lblCol);
+        labelAbove(bendSlider_, "BEND", lblCol);
+        labelAbove(pitchStartSlider_, "PITCH START", lblCol);
+        labelAbove(resonanceSlider_, "RESONANCE", lblCol);
+        labelAbove(batchBar_, "BATCH", lblCol);
+        labelAbove(seedSlider_, "SEED", lblCol);
 
-        labelAbove(noiseAmtSlider_, "NOISE AMT");
-        labelAbove(spaceBalSlider_, "REV / DLY");
-        labelAbove(reverbDecaySlider_, "DECAY");
-        labelAbove(delayDivBox_, "DLY DIV");
-        labelAbove(delayFbSlider_, "FEEDBACK");
-        labelAbove(monoSafetyBtn_, "LOW-END");
+        labelAbove(hpStartSlider_, "HP START", lblCol);
+        labelAbove(hpEndSlider_, "HP END", lblCol);
+        labelAbove(lpStartSlider_, "LP START", lblCol);
+        labelAbove(lpEndSlider_, "LP END", lblCol);
+        labelAbove(stutterRateBox_, "MAX RATE", lblCol);
+        labelAbove(stutterSrcBtn_, "SOURCE", lblCol);
+
+        labelAbove(noiseAmtSlider_, "NOISE AMT", lblCol);
+        labelAbove(spaceBalSlider_, "REV / DLY", lblCol);
+        labelAbove(reverbDecaySlider_, "DECAY", lblCol);
+        labelAbove(delayDivBox_, "DLY DIV", lblCol);
+        labelAbove(delayFbSlider_, "FEEDBACK", lblCol);
+        labelAbove(monoSafetyBtn_, "LOW-END", lblCol);
     }
 
     // 6. Optional Batch Variation Strip (Ready & batch > 1 only)
@@ -2693,8 +2870,14 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
     // 8. Quiet Minimal Single-Line Status Whisper with Breathing LED Dot
     {
         const auto sr = statusRect_.toFloat();
-        g.setColour(juce::Colour(0xff060910));
+        g.setColour(juce::Colour(0xff060911));
         g.fillRect(sr);
+
+        juce::ColourGradient topLine(ui::colours::border.withAlpha(0.0f), sr.getX(), sr.getY(),
+                                     ui::colours::border.withAlpha(0.0f), sr.getRight(), sr.getY(), false);
+        topLine.addColour(0.5, ui::colours::borderLight.withAlpha(0.28f));
+        g.setGradientFill(topLine);
+        g.fillRect(sr.getX(), sr.getY(), sr.getWidth(), 1.0f);
 
         juce::String stateWord = "EMPTY";
         juce::Colour dotCol = ui::colours::textDim;
@@ -2768,50 +2951,6 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.setFont(lblFont);
         g.setColour(dotCol);
         g.drawText(stateWord, inner.removeFromLeft(lblW), juce::Justification::centredLeft, false);
-
-        // Engraved personal hardware signature in the bottom-right corner (clear of resize grip)
-        {
-            const juce::String author = juce::String::fromUTF8(
-                kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
-            const auto byFont = ui::makeTrackedLabelFont(6.8f, false);
-            const auto nameFont = ui::makeTrackedLabelFont(8.2f, true);
-            const float byW = std::ceil(juce::TextLayout::getStringWidth(byFont, "BY"));
-            const float nameW = std::ceil(juce::TextLayout::getStringWidth(nameFont, author));
-            const float badgeW = 9.0f + 5.0f + byW + 4.5f + nameW + 9.0f;
-            const float badgeH = 15.5f;
-            if (inner.getWidth() > badgeW + 90.0f)
-            {
-                inner.removeFromRight(6.0f); // extra clearance from ResizableCornerComponent
-                const auto badgeSlot = inner.removeFromRight(badgeW);
-                inner.removeFromRight(12.0f);
-                const juce::Rectangle<float> badgeR(badgeSlot.getX(),
-                                                    badgeSlot.getCentreY() - badgeH * 0.5f,
-                                                    badgeW, badgeH);
-                g.setColour(ui::colours::surface.withAlpha(0.68f));
-                g.fillRoundedRectangle(badgeR, badgeH * 0.5f);
-                g.setColour(ui::colours::accent.withAlpha(0.28f));
-                g.drawRoundedRectangle(badgeR, badgeH * 0.5f, 0.70f);
-
-                const float pipX = badgeR.getX() + 7.5f;
-                const float pipY = badgeR.getCentreY();
-                g.setColour(ui::colours::accent.withAlpha(0.26f));
-                g.fillEllipse(pipX - 3.0f, pipY - 3.0f, 6.0f, 6.0f);
-                g.setColour(ui::colours::accentText.withAlpha(0.92f));
-                g.fillEllipse(pipX - 1.5f, pipY - 1.5f, 3.0f, 3.0f);
-
-                const float byX = pipX + 5.5f;
-                g.setFont(byFont);
-                g.setColour(ui::colours::textDim.withAlpha(0.86f));
-                g.drawText("BY", juce::Rectangle<float>(byX, badgeR.getY(), byW + 2.0f, badgeH),
-                           juce::Justification::centredLeft, false);
-
-                g.setFont(nameFont);
-                g.setColour(ui::colours::accentText.withAlpha(0.95f));
-                g.drawText(author,
-                           juce::Rectangle<float>(byX + byW + 4.5f, badgeR.getY(), nameW + 3.0f, badgeH),
-                           juce::Justification::centredLeft, false);
-            }
-        }
 
         g.setColour(snapshot_.state == WorkflowState::Error ? ui::colours::danger : ui::colours::textDim);
         g.setFont(ui::makeFont(9.8f, false));
@@ -3041,6 +3180,61 @@ void RiseItAudioProcessorEditor::revealExportsInExplorer()
     const auto dir = RiseItAudioProcessor::stdPathToJuceFile(snapshot_.resolvedExportDir);
     dir.createDirectory();
     dir.startAsProcess();
+}
+
+void RiseItAudioProcessorEditor::applyMorphParams()
+{
+    const auto& presets = dsp::getFactoryPresets();
+    const std::size_t a = static_cast<std::size_t>(std::clamp(presetAIndex_, 0, static_cast<int>(presets.size()) - 1));
+    const std::size_t b = static_cast<std::size_t>(std::clamp(presetBIndex_, 0, static_cast<int>(presets.size()) - 1));
+
+    const auto& pa = presets[a].params.sanitized();
+    const auto& pb = presets[b].params.sanitized();
+
+    const float t = morphPercent_ / 100.0f;
+
+    if (!morphActive_ || t <= 0.0f)
+    {
+        processor_.applyFactoryPreset(presetAIndex_);
+        return;
+    }
+    if (t >= 1.0f)
+    {
+        processor_.applyFactoryPreset(presetBIndex_);
+        return;
+    }
+
+    dsp::RenderParams blended = pa;
+    blended.presetName = "Morph: " + presets[a].name + " -> " + presets[b].name;
+
+    // Interpolate key musical parameters between preset A and preset B.
+    const auto lerp = [t](double a0, double b0) { return a0 + (b0 - a0) * static_cast<double>(t); };
+
+    blended.intensity = lerp(pa.intensity, pb.intensity);
+    blended.pitchStartSemitones = lerp(pa.pitchStartSemitones, pb.pitchStartSemitones);
+    blended.pitchEndSemitones = lerp(pa.pitchEndSemitones, pb.pitchEndSemitones);
+    blended.stutterAmount = lerp(pa.stutterAmount, pb.stutterAmount);
+    blended.filterAmount = lerp(pa.filterAmount, pb.filterAmount);
+    blended.spaceAmount = lerp(pa.spaceAmount, pb.spaceAmount);
+    blended.widthAmount = lerp(pa.widthAmount, pb.widthAmount);
+    blended.level = lerp(pa.level, pb.level);
+    blended.sliceSec = lerp(pa.sliceSec, pb.sliceSec);
+    blended.revTone = lerp(pa.revTone, pb.revTone);
+    blended.revDensity = lerp(pa.revDensity, pb.revDensity);
+    blended.curveBend = lerp(pa.curveBend, pb.curveBend);
+
+    // Keep timing/source context from current state (snapshot_ is message-thread safe).
+    blended.bars = snapshot_.params.bars;
+    blended.bpm = snapshot_.params.bpm;
+    blended.beatsPerBar = snapshot_.params.beatsPerBar;
+    blended.outputSampleRate = snapshot_.params.outputSampleRate;
+    blended.regionStartSec = snapshot_.params.regionStartSec;
+    blended.regionEndSec = snapshot_.params.regionEndSec;
+    blended.batchCount = snapshot_.params.batchCount;
+    blended.seed = snapshot_.params.seed;
+
+    processor_.mutateParams([blended](dsp::RenderParams& p) { p = blended.sanitized(); },
+                            "Preset morphed. Re-render required.");
 }
 
 } // namespace riseit

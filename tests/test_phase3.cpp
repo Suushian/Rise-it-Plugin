@@ -441,6 +441,10 @@ TEST_CASE("PresetLibrary: 112 factory presets (12 core + 100 curated), uniquenes
         d2 += sq(a.ampStartGain - b.ampStartGain);
         d2 += sq(a.ampEndGain - b.ampEndGain);
         d2 += sq((a.tailSec - b.tailSec) / 3.5);
+        d2 += sq((a.sliceSec - b.sliceSec) / 0.8);
+        d2 += sq(a.revTone - b.revTone);
+        d2 += sq(a.revShimmer - b.revShimmer);
+        d2 += sq(a.revDensity - b.revDensity);
         d2 += sq(std::log2(std::max(20.0, a.hpEndHz) / std::max(20.0, b.hpEndHz)) / 4.0);
         d2 += sq(std::log2(std::max(200.0, a.lpEndHz) / std::max(200.0, b.lpEndHz)) / 4.0);
         return std::sqrt(d2);

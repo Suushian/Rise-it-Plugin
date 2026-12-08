@@ -168,7 +168,7 @@ private:
 // RiseItAudioProcessorEditor (v4 - Iconic Orbital Center-Stage Single-Flow UI)
 // ==============================================================================
 // Ultra-clean, distraction-free boutique layout (AD-11, AD-12, 04-ux-spec.md):
-//   - Embedded Space Grotesk + JetBrains Mono typography (SIL OFL 1.1)
+//   - Embedded Orbitron + Oxanium + JetBrains Mono typography (SIL OFL 1.1)
 //   - Airy Header: RISEIT mark | < Preset v > | BPM + SYNC + rotating Settings gear
 //   - Wide obsidian-glass drop-zone / oscilloscope WaveformView (Replace / x on load)
 //   - Single calm timing line: BARS (1 2 4 8 16) + frameless mono clock (00:07.50)
@@ -224,6 +224,7 @@ private:
     void revealExportsInExplorer();
     void updateActionBar();
     void layoutActionBar();
+    void applyMorphParams();
     static bool hasSupportedAudioExtension(const juce::File& file);
     static bool isTextInputFocused();
     static std::filesystem::path getFavoritesFilePath();
@@ -231,9 +232,9 @@ private:
     static constexpr int kDefaultWidth = 860;
     static constexpr int kMinWidth = 780;
     static constexpr int kCollapsedHeight = 560;
-    static constexpr int kExpandedHeight = 724;
+    static constexpr int kExpandedHeight = 773;
     static constexpr int kMinCollapsedHeight = 516;
-    static constexpr int kMinExpandedHeight = 680;
+    static constexpr int kMinExpandedHeight = 729;
 
     RiseItAudioProcessor& processor_;
     ui::RiseItLookAndFeel lookAndFeel_;
@@ -253,6 +254,15 @@ private:
     bool previewSourceOverride_ = false;
     bool lastPreviewPlaying_ = false;
     bool isDraggingOut_ = false;
+
+    // Preset Morphing (FR-44): interpolate between two factory presets.
+    float morphPercent_ = 0.0f;          // 0..100, 0 = preset A, 100 = preset B
+    int presetAIndex_ = 0;               // factory preset index for morph source A
+    int presetBIndex_ = 1;               // factory preset index for morph target B
+    bool morphActive_ = false;           // true when morphPercent > 0
+    juce::Slider morphSlider_;
+    ui::BacklitSegmentBar morphModeBar_ { { "Off", "A", "Blend", "B" }, ui::colours::accent,
+                                          ui::BacklitSegmentBar::Style::SubtleGlass, false };
 
     float hostScale_ = 1.0f;
     float userScale_ = 1.0f;
@@ -295,7 +305,13 @@ private:
     ui::BacklitSegmentBar noiseBar_;
     ChevronToggleButton advancedToggleBtn_ { "More" };
 
-    // Expandable Advanced drawer (3 organized rows; Batch 1x|3x|5x lives cleanly here per 04-ux-spec)
+    // Expandable Advanced drawer (4 organized rows: Reverse-Reverb Base + Curve/Filter/Space)
+    juce::Slider sliceSecSlider_;
+    juce::Slider revToneSlider_;
+    juce::Slider revShimmerSlider_;
+    juce::Slider revDensitySlider_;
+    juce::TextButton skipSilenceBtn_ { "Skip Silence" };
+
     juce::ComboBox curveBox_;
     juce::Slider bendSlider_;
     juce::Slider pitchStartSlider_;

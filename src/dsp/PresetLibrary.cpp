@@ -99,71 +99,81 @@ std::vector<PresetDefinition> buildFactoryPresets()
     std::vector<PresetDefinition> list;
     list.reserve(112U);
 
-    // 1. Vocal Lift - airy +12 st spectral climb with lush reverb Ring tail
+    // 1. Vocal Lift - classic in-key 0.75s reverse-reverb vocal pull with airy shimmer
     {
         RenderParams p;
         p.presetName = "Vocal Lift";
         p.mode = RiserMode::Stretch;
         p.endBehavior = EndBehavior::Ring;
-        p.tailSec = 1.8;
-        p.intensity = 0.80;
+        p.tailSec = 1.4;
+        p.intensity = 0.82;
         p.pitchStartSemitones = 0.0;
-        p.pitchEndSemitones = 12.0;
+        p.pitchEndSemitones = 0.0;
+        p.sliceSec = 0.75;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.70;
+        p.revShimmer = 0.14;
+        p.revDensity = 0.68;
         p.stutterAmount = 0.0;
         p.stutterMaxRate = StutterRate::Sixteenth;
-        p.filterAmount = 0.56;
+        p.filterAmount = 0.38;
         p.hpEnabled = true;
-        p.hpStartHz = 85.0;
-        p.hpEndHz = 760.0;
+        p.hpStartHz = 95.0;
+        p.hpEndHz = 360.0;
         p.lpEnabled = true;
-        p.lpStartHz = 1800.0;
+        p.lpStartHz = 2800.0;
         p.lpEndHz = 19000.0;
-        p.resonance = 0.18;
-        p.spaceAmount = 0.62;
-        p.spaceMixBalance = 0.36;
-        p.reverbDecay = 0.72;
+        p.resonance = 0.12;
+        p.spaceAmount = 0.44;
+        p.spaceMixBalance = 0.48;
+        p.reverbDecay = 0.66;
         p.delayDivision = DelayDivision::DottedEighth;
-        p.delayFeedback = 0.40;
-        p.widthAmount = 0.68;
-        p.widthStart = 0.42;
-        p.widthEnd = 1.70;
+        p.delayFeedback = 0.36;
+        p.widthAmount = 0.64;
+        p.widthStart = 0.45;
+        p.widthEnd = 1.68;
         p.lowEndMonoSafety = true;
         p.lowEndMonoHz = 120.0;
-        p.noiseEnabled = true;
+        p.noiseEnabled = false;
         p.noiseType = NoiseType::Pink;
-        p.noiseAmount = 0.14;
+        p.noiseAmount = 0.10;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.0;
-        p.ampStartGain = 0.06;
+        p.curveBend = -0.10;
+        p.ampStartGain = 0.36;
         p.ampEndGain = 1.0;
-        p.level = 0.96;
-        list.push_back({ p.presetName, "Vocal", "Airy octave stretch with lush reverb wash and Ring tail.", p.sanitized() });
+        p.level = 1.02;
+        list.push_back({ p.presetName, "Vocal", "Classic in-key 0.75s reverse-reverb vocal pull with airy shimmer and lush Ring tail.", p.sanitized() });
     }
 
-    // 2. Lead Rise - bright resonant synth sweep with dotted-1/8 delay + hall
+    // 2. Lead Rise - bright resonant reverse-reverb sweep with octave pitch climb
     {
         RenderParams p;
         p.presetName = "Lead Rise";
         p.mode = RiserMode::Stretch;
         p.endBehavior = EndBehavior::Cut;
         p.tailSec = 1.5;
-        p.intensity = 0.85;
+        p.intensity = 0.86;
         p.pitchStartSemitones = 0.0;
         p.pitchEndSemitones = 12.0;
+        p.sliceSec = 0.70;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.78;
+        p.revShimmer = 0.22;
+        p.revDensity = 0.66;
         p.stutterAmount = 0.0;
-        p.filterAmount = 0.78;
+        p.filterAmount = 0.76;
         p.hpEnabled = true;
         p.hpStartHz = 60.0;
-        p.hpEndHz = 880.0;
+        p.hpEndHz = 780.0;
         p.lpEnabled = true;
-        p.lpStartHz = 750.0;
+        p.lpStartHz = 950.0;
         p.lpEndHz = 19000.0;
         p.resonance = 0.34;
-        p.spaceAmount = 0.55;
-        p.spaceMixBalance = 0.54;
-        p.reverbDecay = 0.65;
+        p.spaceAmount = 0.48;
+        p.spaceMixBalance = 0.56;
+        p.reverbDecay = 0.62;
         p.delayDivision = DelayDivision::DottedEighth;
-        p.delayFeedback = 0.44;
+        p.delayFeedback = 0.42;
         p.widthAmount = 0.72;
         p.widthStart = 0.35;
         p.widthEnd = 1.75;
@@ -173,14 +183,14 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseType = NoiseType::White;
         p.noiseAmount = 0.18;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.12;
-        p.ampStartGain = 0.05;
+        p.curveBend = 0.10;
+        p.ampStartGain = 0.30;
         p.ampEndGain = 1.0;
-        p.level = 0.96;
-        list.push_back({ p.presetName, "Synth", "Resonant filter open and octave pitch rise for leads and stabs.", p.sanitized() });
+        p.level = 1.02;
+        list.push_back({ p.presetName, "Synth", "Reverse-reverb chord cloud lifted +12 st with bright resonant filter open.", p.sanitized() });
     }
 
-    // 3. Drum Roll - quantized stepped grid stutter up to 1/64, moving playhead
+    // 3. Drum Roll - tight 0.42s slice reverse cloud chopped with 1/4->1/64 stutter
     {
         RenderParams p;
         p.presetName = "Drum Roll";
@@ -190,20 +200,25 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.intensity = 0.90;
         p.pitchStartSemitones = 0.0;
         p.pitchEndSemitones = 7.0;
+        p.sliceSec = 0.42;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.66;
+        p.revShimmer = 0.0;
+        p.revDensity = 0.60;
         p.stutterAmount = 0.92;
         p.stutterMaxRate = StutterRate::SixtyFourth;
         p.stutterSource = StutterSource::Moving;
         p.stutterCrossfadeMs = 2.8;
-        p.filterAmount = 0.46;
+        p.filterAmount = 0.44;
         p.hpEnabled = true;
-        p.hpStartHz = 40.0;
+        p.hpStartHz = 45.0;
         p.hpEndHz = 420.0;
         p.lpEnabled = true;
-        p.lpStartHz = 3200.0;
+        p.lpStartHz = 3400.0;
         p.lpEndHz = 19000.0;
         p.resonance = 0.18;
-        p.spaceAmount = 0.24;
-        p.spaceMixBalance = 0.25;
+        p.spaceAmount = 0.22;
+        p.spaceMixBalance = 0.32;
         p.reverbDecay = 0.36;
         p.delayDivision = DelayDivision::Eighth;
         p.delayFeedback = 0.28;
@@ -216,14 +231,14 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseType = NoiseType::White;
         p.noiseAmount = 0.12;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.18;
-        p.ampStartGain = 0.10;
+        p.curveBend = 0.16;
+        p.ampStartGain = 0.34;
         p.ampEndGain = 1.0;
-        p.level = 1.04;
-        list.push_back({ p.presetName, "Drums", "Grid-locked stepped acceleration (1/4 to 1/64) with clean bar-line Cut.", p.sanitized() });
+        p.level = 1.06;
+        list.push_back({ p.presetName, "Drums", "Tight 0.42s reverse-reverb transient cloud gated from 1/4 to 1/64 into clean Cut.", p.sanitized() });
     }
 
-    // 4. Tape Up - classic coupled speed + pitch tape climb
+    // 4. Tape Up - climax-aligned zero-loop tape acceleration over reverse reverb
     {
         RenderParams p;
         p.presetName = "Tape Up";
@@ -233,20 +248,25 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.intensity = 0.84;
         p.pitchStartSemitones = 0.0;
         p.pitchEndSemitones = 12.0;
+        p.sliceSec = 0.80;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.54;
+        p.revShimmer = 0.0;
+        p.revDensity = 0.68;
         p.stutterAmount = 0.0;
-        p.filterAmount = 0.50;
+        p.filterAmount = 0.46;
         p.hpEnabled = true;
         p.hpStartHz = 50.0;
-        p.hpEndHz = 540.0;
+        p.hpEndHz = 520.0;
         p.lpEnabled = true;
-        p.lpStartHz = 1400.0;
+        p.lpStartHz = 1600.0;
         p.lpEndHz = 19000.0;
         p.resonance = 0.20;
-        p.spaceAmount = 0.36;
-        p.spaceMixBalance = 0.44;
-        p.reverbDecay = 0.50;
+        p.spaceAmount = 0.32;
+        p.spaceMixBalance = 0.46;
+        p.reverbDecay = 0.48;
         p.delayDivision = DelayDivision::DottedEighth;
-        p.delayFeedback = 0.35;
+        p.delayFeedback = 0.34;
         p.widthAmount = 0.52;
         p.widthStart = 0.55;
         p.widthEnd = 1.55;
@@ -256,54 +276,59 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseType = NoiseType::Pink;
         p.noiseAmount = 0.14;
         p.curve = CurveType::SCurve;
-        p.curveBend = 0.14;
-        p.ampStartGain = 0.08;
+        p.curveBend = 0.12;
+        p.ampStartGain = 0.34;
         p.ampEndGain = 1.0;
-        p.level = 0.96;
-        list.push_back({ p.presetName, "Tape", "Coupled tape motor pitch and speed acceleration with subtle pink air.", p.sanitized() });
+        p.level = 1.02;
+        list.push_back({ p.presetName, "Tape", "Climax-locked +12 st tape motor sweep over a warm reverse-reverb tail.", p.sanitized() });
     }
 
-    // 5. Air Wash - atmospheric +7 st shimmer with deep Ring reverb tail
+    // 5. Air Wash - pure in-key cathedral reverse-reverb + angelic octave shimmer
     {
         RenderParams p;
         p.presetName = "Air Wash";
         p.mode = RiserMode::Stretch;
         p.endBehavior = EndBehavior::Ring;
-        p.tailSec = 2.5;
-        p.intensity = 0.78;
+        p.tailSec = 2.6;
+        p.intensity = 0.80;
         p.pitchStartSemitones = 0.0;
-        p.pitchEndSemitones = 7.0;
+        p.pitchEndSemitones = 0.0;
+        p.sliceSec = 1.15;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.86;
+        p.revShimmer = 0.48;
+        p.revDensity = 0.84;
         p.stutterAmount = 0.0;
-        p.filterAmount = 0.68;
+        p.filterAmount = 0.54;
         p.hpEnabled = true;
-        p.hpStartHz = 140.0;
-        p.hpEndHz = 1250.0;
+        p.hpStartHz = 160.0;
+        p.hpEndHz = 920.0;
         p.lpEnabled = true;
-        p.lpStartHz = 2200.0;
+        p.lpStartHz = 3400.0;
         p.lpEndHz = 19000.0;
-        p.resonance = 0.12;
-        p.spaceAmount = 0.86;
-        p.spaceMixBalance = 0.22;
+        p.resonance = 0.10;
+        p.spaceAmount = 0.78;
+        p.spaceMixBalance = 0.24;
         p.reverbDecay = 0.88;
         p.delayDivision = DelayDivision::Quarter;
-        p.delayFeedback = 0.45;
-        p.widthAmount = 0.84;
+        p.delayFeedback = 0.44;
+        p.widthAmount = 0.86;
         p.widthStart = 0.32;
-        p.widthEnd = 1.82;
+        p.widthEnd = 1.84;
         p.lowEndMonoSafety = true;
         p.lowEndMonoHz = 120.0;
         p.noiseEnabled = true;
         p.noiseType = NoiseType::Pink;
-        p.noiseAmount = 0.28;
+        p.noiseAmount = 0.24;
         p.curve = CurveType::SCurve;
-        p.curveBend = -0.08;
-        p.ampStartGain = 0.04;
+        p.curveBend = -0.10;
+        p.ampStartGain = 0.44;
         p.ampEndGain = 1.0;
-        p.level = 0.92;
-        list.push_back({ p.presetName, "Atmosphere", "Lush high-passed reverb swell and pink noise with long Ring tail.", p.sanitized() });
+        p.level = 0.96;
+        list.push_back({ p.presetName, "Atmosphere", "In-key 1.15s angelic reverse-reverb shimmer swell with pink air and Ring tail.", p.sanitized() });
     }
 
-    // 6. Dark Tension - delayed moody rise from -5 to +7 st with dark delay & 1/16 pulse
+    // 6. Dark Tension - velvet low-damped reverse cloud bending from -5 to +7 st
     {
         RenderParams p;
         p.presetName = "Dark Tension";
@@ -313,23 +338,28 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.intensity = 0.86;
         p.pitchStartSemitones = -5.0;
         p.pitchEndSemitones = 7.0;
-        p.stutterAmount = 0.50;
+        p.sliceSec = 0.95;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.26;
+        p.revShimmer = 0.0;
+        p.revDensity = 0.76;
+        p.stutterAmount = 0.46;
         p.stutterMaxRate = StutterRate::Sixteenth;
         p.stutterSource = StutterSource::Moving;
         p.stutterCrossfadeMs = 3.5;
-        p.filterAmount = 0.82;
+        p.filterAmount = 0.78;
         p.hpEnabled = true;
         p.hpStartHz = 55.0;
-        p.hpEndHz = 920.0;
+        p.hpEndHz = 820.0;
         p.lpEnabled = true;
-        p.lpStartHz = 480.0;
-        p.lpEndHz = 10500.0;
-        p.resonance = 0.44;
-        p.spaceAmount = 0.58;
-        p.spaceMixBalance = 0.62;
+        p.lpStartHz = 620.0;
+        p.lpEndHz = 11000.0;
+        p.resonance = 0.42;
+        p.spaceAmount = 0.50;
+        p.spaceMixBalance = 0.64;
         p.reverbDecay = 0.68;
         p.delayDivision = DelayDivision::DottedEighth;
-        p.delayFeedback = 0.50;
+        p.delayFeedback = 0.48;
         p.widthAmount = 0.60;
         p.widthStart = 0.30;
         p.widthEnd = 1.60;
@@ -339,54 +369,59 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseType = NoiseType::Pink;
         p.noiseAmount = 0.18;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.32;
-        p.ampStartGain = 0.06;
+        p.curveBend = 0.28;
+        p.ampStartGain = 0.32;
         p.ampEndGain = 1.0;
-        p.level = 0.96;
-        list.push_back({ p.presetName, "Tension", "Late-bending moody climb with resonant filter and dotted-1/8 delay.", p.sanitized() });
+        p.level = 1.02;
+        list.push_back({ p.presetName, "Tension", "Dark velvety reverse-reverb climb (-5 to +7 st) with resonant pulse and delay.", p.sanitized() });
     }
 
-    // 7. Wide Bloom - dramatic mono-to-wide stereo expansion with 120 Hz mono safety
+    // 7. Wide Bloom - in-key mono-to-huge 3D reverse-reverb expansion
     {
         RenderParams p;
         p.presetName = "Wide Bloom";
         p.mode = RiserMode::Stretch;
         p.endBehavior = EndBehavior::Ring;
         p.tailSec = 2.0;
-        p.intensity = 0.82;
+        p.intensity = 0.84;
         p.pitchStartSemitones = 0.0;
-        p.pitchEndSemitones = 12.0;
+        p.pitchEndSemitones = 0.0;
+        p.sliceSec = 1.00;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.72;
+        p.revShimmer = 0.28;
+        p.revDensity = 0.78;
         p.stutterAmount = 0.0;
-        p.filterAmount = 0.62;
+        p.filterAmount = 0.52;
         p.hpEnabled = true;
         p.hpStartHz = 70.0;
-        p.hpEndHz = 700.0;
+        p.hpEndHz = 560.0;
         p.lpEnabled = true;
-        p.lpStartHz = 1100.0;
+        p.lpStartHz = 1800.0;
         p.lpEndHz = 19000.0;
-        p.resonance = 0.22;
-        p.spaceAmount = 0.70;
-        p.spaceMixBalance = 0.35;
+        p.resonance = 0.20;
+        p.spaceAmount = 0.64;
+        p.spaceMixBalance = 0.38;
         p.reverbDecay = 0.78;
         p.delayDivision = DelayDivision::DottedEighth;
         p.delayFeedback = 0.42;
-        p.widthAmount = 0.95;
-        p.widthStart = 0.15;
-        p.widthEnd = 1.88;
+        p.widthAmount = 0.96;
+        p.widthStart = 0.12;
+        p.widthEnd = 1.92;
         p.lowEndMonoSafety = true;
         p.lowEndMonoHz = 120.0;
         p.noiseEnabled = true;
         p.noiseType = NoiseType::White;
         p.noiseAmount = 0.12;
         p.curve = CurveType::SCurve;
-        p.curveBend = 0.0;
-        p.ampStartGain = 0.05;
+        p.curveBend = -0.04;
+        p.ampStartGain = 0.40;
         p.ampEndGain = 1.0;
-        p.level = 0.94;
-        list.push_back({ p.presetName, "Stereo", "Opens smoothly from near-mono to wide stereo with <120 Hz mono safety.", p.sanitized() });
+        p.level = 0.98;
+        list.push_back({ p.presetName, "Stereo", "In-key reverse-reverb blooming from near-mono into huge wide stereo (<120 Hz mono).", p.sanitized() });
     }
 
-    // 8. Snare Build - aggressive frozen-slice transient roll up to 1/64
+    // 8. Snare Build - crisp 0.32s slice frozen gated reverse-reverb snare roll
     {
         RenderParams p;
         p.presetName = "Snare Build";
@@ -395,22 +430,27 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.tailSec = 0.8;
         p.intensity = 0.92;
         p.pitchStartSemitones = 0.0;
-        p.pitchEndSemitones = 7.0;
+        p.pitchEndSemitones = 0.0;
+        p.sliceSec = 0.32;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.74;
+        p.revShimmer = 0.0;
+        p.revDensity = 0.56;
         p.stutterAmount = 0.96;
         p.stutterMaxRate = StutterRate::SixtyFourth;
         p.stutterSource = StutterSource::Frozen;
-        p.stutterFrozenPos = 0.20;
+        p.stutterFrozenPos = 0.76;
         p.stutterCrossfadeMs = 2.5;
-        p.filterAmount = 0.48;
+        p.filterAmount = 0.44;
         p.hpEnabled = true;
         p.hpStartHz = 90.0;
-        p.hpEndHz = 720.0;
+        p.hpEndHz = 680.0;
         p.lpEnabled = true;
-        p.lpStartHz = 4500.0;
+        p.lpStartHz = 4800.0;
         p.lpEndHz = 19000.0;
         p.resonance = 0.22;
-        p.spaceAmount = 0.28;
-        p.spaceMixBalance = 0.20;
+        p.spaceAmount = 0.24;
+        p.spaceMixBalance = 0.24;
         p.reverbDecay = 0.38;
         p.delayDivision = DelayDivision::Eighth;
         p.delayFeedback = 0.24;
@@ -421,16 +461,16 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.lowEndMonoHz = 120.0;
         p.noiseEnabled = true;
         p.noiseType = NoiseType::White;
-        p.noiseAmount = 0.12;
+        p.noiseAmount = 0.14;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.24;
-        p.ampStartGain = 0.20;
+        p.curveBend = 0.22;
+        p.ampStartGain = 0.36;
         p.ampEndGain = 1.0;
-        p.level = 1.05;
-        list.push_back({ p.presetName, "Drums", "Transient-locked frozen slice snare roll accelerating into the drop.", p.sanitized() });
+        p.level = 1.06;
+        list.push_back({ p.presetName, "Drums", "Crisp 0.32s reverse-reverb snare wash with frozen 1/64 roll into the drop.", p.sanitized() });
     }
 
-    // 9. Noise Climb - dedicated filtered white noise sweep blended over pitched source
+    // 9. Noise Climb - in-key bright reverse reverb layered with swept white noise
     {
         RenderParams p;
         p.presetName = "Noise Climb";
@@ -439,18 +479,23 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.tailSec = 1.4;
         p.intensity = 0.86;
         p.pitchStartSemitones = 0.0;
-        p.pitchEndSemitones = 12.0;
+        p.pitchEndSemitones = 0.0;
+        p.sliceSec = 0.65;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.82;
+        p.revShimmer = 0.12;
+        p.revDensity = 0.64;
         p.stutterAmount = 0.0;
-        p.filterAmount = 0.72;
+        p.filterAmount = 0.68;
         p.hpEnabled = true;
         p.hpStartHz = 160.0;
-        p.hpEndHz = 1500.0;
+        p.hpEndHz = 1400.0;
         p.lpEnabled = true;
-        p.lpStartHz = 900.0;
+        p.lpStartHz = 1200.0;
         p.lpEndHz = 19000.0;
-        p.resonance = 0.32;
-        p.spaceAmount = 0.52;
-        p.spaceMixBalance = 0.40;
+        p.resonance = 0.30;
+        p.spaceAmount = 0.48;
+        p.spaceMixBalance = 0.42;
         p.reverbDecay = 0.62;
         p.delayDivision = DelayDivision::DottedEighth;
         p.delayFeedback = 0.38;
@@ -461,40 +506,45 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.lowEndMonoHz = 120.0;
         p.noiseEnabled = true;
         p.noiseType = NoiseType::White;
-        p.noiseAmount = 0.62;
+        p.noiseAmount = 0.60;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.10;
-        p.ampStartGain = 0.04;
+        p.curveBend = 0.06;
+        p.ampStartGain = 0.30;
         p.ampEndGain = 1.0;
-        p.level = 0.95;
-        list.push_back({ p.presetName, "Noise", "Bright swept white noise layer glued smoothly over your pitched sample.", p.sanitized() });
+        p.level = 0.98;
+        list.push_back({ p.presetName, "Noise", "Bright swept white noise glued seamlessly onto an in-key reverse-reverb lift.", p.sanitized() });
     }
 
-    // 10. Subtle Transition - gentle transparent lift for full-mix excerpts & breaks
+    // 10. Subtle Transition - pure neutral Edison-style in-key ghost swell
     {
         RenderParams p;
         p.presetName = "Subtle Transition";
         p.mode = RiserMode::Stretch;
         p.endBehavior = EndBehavior::Ring;
         p.tailSec = 1.0;
-        p.intensity = 0.58;
+        p.intensity = 0.62;
         p.pitchStartSemitones = 0.0;
-        p.pitchEndSemitones = 5.0;
+        p.pitchEndSemitones = 0.0;
+        p.sliceSec = 0.60;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.58;
+        p.revShimmer = 0.0;
+        p.revDensity = 0.56;
         p.stutterAmount = 0.0;
-        p.filterAmount = 0.44;
+        p.filterAmount = 0.32;
         p.hpEnabled = true;
-        p.hpStartHz = 40.0;
-        p.hpEndHz = 440.0;
+        p.hpStartHz = 45.0;
+        p.hpEndHz = 340.0;
         p.lpEnabled = true;
-        p.lpStartHz = 2800.0;
+        p.lpStartHz = 3600.0;
         p.lpEndHz = 19000.0;
-        p.resonance = 0.10;
-        p.spaceAmount = 0.36;
-        p.spaceMixBalance = 0.45;
-        p.reverbDecay = 0.48;
+        p.resonance = 0.08;
+        p.spaceAmount = 0.26;
+        p.spaceMixBalance = 0.48;
+        p.reverbDecay = 0.46;
         p.delayDivision = DelayDivision::Quarter;
-        p.delayFeedback = 0.30;
-        p.widthAmount = 0.38;
+        p.delayFeedback = 0.28;
+        p.widthAmount = 0.34;
         p.widthStart = 0.78;
         p.widthEnd = 1.32;
         p.lowEndMonoSafety = true;
@@ -504,13 +554,13 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseAmount = 0.10;
         p.curve = CurveType::SCurve;
         p.curveBend = 0.0;
-        p.ampStartGain = 0.15;
+        p.ampStartGain = 0.46;
         p.ampEndGain = 1.0;
-        p.level = 0.92;
-        list.push_back({ p.presetName, "Utility", "Gentle, mix-friendly lift ideal for full-mix excerpts and subtle breaks.", p.sanitized() });
+        p.level = 0.96;
+        list.push_back({ p.presetName, "Utility", "Pure transparent in-key reverse-reverb pull for effortless transitions and intros.", p.sanitized() });
     }
 
-    // 11. Hyper Tape - extreme +24 st tape jet climb for DnB / Dubstep
+    // 11. Hyper Tape - extreme +24 st climax-aligned tape jet over reverse reverb
     {
         RenderParams p;
         p.presetName = "Hyper Tape";
@@ -520,20 +570,25 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.intensity = 0.92;
         p.pitchStartSemitones = 0.0;
         p.pitchEndSemitones = 24.0;
-        p.stutterAmount = 0.68;
+        p.sliceSec = 0.55;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.70;
+        p.revShimmer = 0.18;
+        p.revDensity = 0.70;
+        p.stutterAmount = 0.66;
         p.stutterMaxRate = StutterRate::ThirtySecond;
         p.stutterSource = StutterSource::Moving;
         p.stutterCrossfadeMs = 2.8;
-        p.filterAmount = 0.66;
+        p.filterAmount = 0.62;
         p.hpEnabled = true;
         p.hpStartHz = 75.0;
-        p.hpEndHz = 1100.0;
+        p.hpEndHz = 1000.0;
         p.lpEnabled = true;
-        p.lpStartHz = 1200.0;
+        p.lpStartHz = 1400.0;
         p.lpEndHz = 19000.0;
         p.resonance = 0.28;
-        p.spaceAmount = 0.42;
-        p.spaceMixBalance = 0.52;
+        p.spaceAmount = 0.36;
+        p.spaceMixBalance = 0.54;
         p.reverbDecay = 0.52;
         p.delayDivision = DelayDivision::Eighth;
         p.delayFeedback = 0.42;
@@ -546,14 +601,14 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseType = NoiseType::White;
         p.noiseAmount = 0.26;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.18;
-        p.ampStartGain = 0.08;
+        p.curveBend = 0.16;
+        p.ampStartGain = 0.34;
         p.ampEndGain = 1.0;
-        p.level = 0.96;
-        list.push_back({ p.presetName, "Bass", "Two-octave (+24 st) tape turbine acceleration with 1/32 stutter.", p.sanitized() });
+        p.level = 1.02;
+        list.push_back({ p.presetName, "Bass", "Two-octave (+24 st) climax-locked tape turbine reverse reverb with 1/32 stutter.", p.sanitized() });
     }
 
-    // 12. Trap Chopper - crisp frozen-slice rhythmic roll + dotted-1/8 delay tail
+    // 12. Trap Chopper - crisp 0.48s frozen reverse chop + dotted-1/8 delay Ring tail
     {
         RenderParams p;
         p.presetName = "Trap Chopper";
@@ -563,21 +618,26 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.intensity = 0.86;
         p.pitchStartSemitones = 0.0;
         p.pitchEndSemitones = 12.0;
+        p.sliceSec = 0.48;
+        p.skipLeadingSilence = true;
+        p.revTone = 0.64;
+        p.revShimmer = 0.08;
+        p.revDensity = 0.62;
         p.stutterAmount = 0.78;
         p.stutterMaxRate = StutterRate::ThirtySecond;
         p.stutterSource = StutterSource::Frozen;
-        p.stutterFrozenPos = 0.18;
+        p.stutterFrozenPos = 0.72;
         p.stutterCrossfadeMs = 3.0;
-        p.filterAmount = 0.58;
+        p.filterAmount = 0.54;
         p.hpEnabled = true;
         p.hpStartHz = 85.0;
-        p.hpEndHz = 880.0;
+        p.hpEndHz = 820.0;
         p.lpEnabled = true;
-        p.lpStartHz = 1600.0;
+        p.lpStartHz = 1800.0;
         p.lpEndHz = 19000.0;
         p.resonance = 0.26;
-        p.spaceAmount = 0.48;
-        p.spaceMixBalance = 0.58;
+        p.spaceAmount = 0.46;
+        p.spaceMixBalance = 0.60;
         p.reverbDecay = 0.55;
         p.delayDivision = DelayDivision::DottedEighth;
         p.delayFeedback = 0.46;
@@ -590,11 +650,11 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseType = NoiseType::White;
         p.noiseAmount = 0.15;
         p.curve = CurveType::Exponential;
-        p.curveBend = 0.15;
-        p.ampStartGain = 0.14;
+        p.curveBend = 0.14;
+        p.ampStartGain = 0.36;
         p.ampEndGain = 1.0;
-        p.level = 0.98;
-        list.push_back({ p.presetName, "Trap", "Frozen rhythmic vocal/synth chop with tempo-synced delay Ring tail.", p.sanitized() });
+        p.level = 1.02;
+        list.push_back({ p.presetName, "Trap", "Frozen 0.48s reverse-reverb chop with +12 st rise and dotted-1/8 delay tail.", p.sanitized() });
     }
 
     // =========================================================================
@@ -995,8 +1055,12 @@ std::vector<PresetDefinition> buildFactoryPresets()
 
     static_assert(std::size(kCurated100) == 100U, "Expected exactly 100 additional curated presets.");
 
-    for (const auto& s : kCurated100)
+    for (std::size_t idx = 0; idx < std::size(kCurated100); ++idx)
     {
+        const auto& s = kCurated100[idx];
+        const std::string_view cat = s.category;
+        const double spread = static_cast<double>(idx % 5U) * 0.25; // [0..1] deterministic diversity
+
         RenderParams p;
         p.presetName = s.name;
         p.mode = s.mode;
@@ -1008,7 +1072,11 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.stutterAmount = s.stutAmt;
         p.stutterMaxRate = s.stutRate;
         p.stutterSource = s.stutSrc;
-        p.stutterFrozenPos = s.stutPos;
+        // For frozen stutter on a reversed reverb cloud, anchor near the lush upper half
+        // so repeated chops stay full-bodied instead of grabbing near-silent tail head.
+        p.stutterFrozenPos = (s.stutSrc == StutterSource::Frozen)
+                                 ? std::clamp(0.56 + 0.30 * s.stutPos, 0.50, 0.86)
+                                 : s.stutPos;
         p.stutterCrossfadeMs = s.stutXfadeMs;
         p.filterAmount = s.filtAmt;
         p.hpEnabled = (s.filtAmt > 0.0 && (s.hpStart > 20.5 || s.hpEnd > 20.5));
@@ -1033,9 +1101,103 @@ std::vector<PresetDefinition> buildFactoryPresets()
         p.noiseAmount = s.noiseAmt;
         p.curve = s.curve;
         p.curveBend = s.bend;
-        p.ampStartGain = s.ampStart;
+        // Lift gentle rising ampStartGain so the reverse-reverb tail's natural exponential
+        // growth remains rich and audible instead of double-choking bars 1-2.
+        p.ampStartGain = (s.ampStart < s.ampEnd)
+                             ? std::clamp(0.24 + s.ampStart * 0.85, 0.24, 0.62)
+                             : s.ampStart;
         p.ampEndGain = s.ampEnd;
-        p.level = s.level;
+        p.level = std::clamp(s.level * 1.04, 0.65, 1.30);
+
+        // Category-crafted Reverse-Reverb Base voicing (v1.1+):
+        p.skipLeadingSilence = true;
+        if (cat == "Vocal")
+        {
+            p.sliceSec = 0.55 + 0.50 * spread;
+            p.revTone = 0.62 + 0.24 * spread;
+            p.revShimmer = (s.end == EndBehavior::Ring) ? (0.18 + 0.34 * spread) : (0.06 * spread);
+            p.revDensity = 0.58 + 0.24 * spread;
+            // Pure gentle harmonic vocal swells lock to in-key 0 st; expressive sirens/rolls keep sweep.
+            if (s.mode == RiserMode::Stretch && s.pitchStart == 0.0 && s.pitchEnd > 0.0 && s.pitchEnd <= 9.0)
+                p.pitchEndSemitones = 0.0;
+        }
+        else if (cat == "Atmosphere")
+        {
+            p.sliceSec = 0.90 + 0.70 * spread;
+            p.revTone = 0.42 + 0.48 * spread;
+            p.revShimmer = 0.22 + 0.46 * spread;
+            p.revDensity = 0.72 + 0.24 * spread;
+            if (s.mode == RiserMode::Stretch && s.pitchStart == 0.0 && s.pitchEnd > 0.0 && s.pitchEnd <= 7.0)
+                p.pitchEndSemitones = 0.0;
+        }
+        else if (cat == "Utility")
+        {
+            p.sliceSec = 0.45 + 0.55 * spread;
+            p.revTone = 0.50 + 0.26 * spread;
+            p.revShimmer = (idx % 2U == 0U) ? 0.0 : 0.10;
+            p.revDensity = 0.48 + 0.26 * spread;
+            if (s.mode == RiserMode::Stretch && s.pitchStart == 0.0 && s.pitchEnd > 0.0 && s.pitchEnd <= 7.0)
+                p.pitchEndSemitones = 0.0;
+        }
+        else if (cat == "Stereo")
+        {
+            p.sliceSec = 0.75 + 0.55 * spread;
+            p.revTone = 0.58 + 0.30 * spread;
+            p.revShimmer = 0.14 + 0.30 * spread;
+            p.revDensity = 0.66 + 0.24 * spread;
+            if (s.mode == RiserMode::Stretch && s.pitchStart == 0.0 && s.pitchEnd > 0.0 && s.pitchEnd <= 7.0)
+                p.pitchEndSemitones = 0.0;
+        }
+        else if (cat == "Drums" || cat == "Trap")
+        {
+            p.sliceSec = 0.28 + 0.34 * spread;
+            p.revTone = 0.56 + 0.28 * spread;
+            p.revShimmer = (cat == "Trap" && s.end == EndBehavior::Ring) ? 0.14 : 0.0;
+            p.revDensity = 0.48 + 0.24 * spread;
+        }
+        else if (cat == "Tension" || cat == "Bass")
+        {
+            p.sliceSec = 0.65 + 0.55 * spread;
+            p.revTone = 0.22 + 0.36 * spread;
+            p.revShimmer = (s.pitchEnd >= 18.0) ? 0.16 : 0.0;
+            p.revDensity = 0.62 + 0.26 * spread;
+        }
+        else if (cat == "Cinematic")
+        {
+            p.sliceSec = 1.05 + 0.75 * spread;
+            p.revTone = 0.36 + 0.44 * spread;
+            p.revShimmer = 0.18 + 0.44 * spread;
+            p.revDensity = 0.76 + 0.22 * spread;
+        }
+        else if (cat == "Noise")
+        {
+            p.sliceSec = 0.55 + 0.45 * spread;
+            p.revTone = 0.72 + 0.24 * spread;
+            p.revShimmer = 0.10 + 0.22 * spread;
+            p.revDensity = 0.56 + 0.24 * spread;
+        }
+        else if (cat == "Downlifter")
+        {
+            p.sliceSec = 0.85 + 0.65 * spread;
+            p.revTone = 0.24 + 0.34 * spread;
+            p.revShimmer = (s.end == EndBehavior::Ring) ? 0.16 : 0.0;
+            // Full sustained reverse-reverb cloud + early falling curve so downlifters drop decisively.
+            p.revDensity = 0.96 + 0.04 * spread;
+            p.curve = (s.curve == CurveType::Exponential) ? CurveType::Linear : s.curve;
+            p.curveBend = std::min(s.bend, -0.50);
+            p.ampStartGain = 1.0;
+            p.ampEndGain = 0.0;
+            p.spaceAmount = std::min(s.spaceAmt, 0.38);
+            p.noiseAmount = std::min(s.noiseAmt, 0.14);
+        }
+        else // Synth, Tape
+        {
+            p.sliceSec = 0.60 + 0.50 * spread;
+            p.revTone = 0.52 + 0.36 * spread;
+            p.revShimmer = (cat == "Synth" && s.end == EndBehavior::Ring) ? (0.16 + 0.24 * spread) : (0.08 * spread);
+            p.revDensity = 0.58 + 0.26 * spread;
+        }
+
         list.push_back({ p.presetName, s.category, s.description, p.sanitized() });
     }
 
@@ -1339,6 +1501,11 @@ std::string serializePresetJson(const RenderParams& rawParams, std::string_view 
     oss << "    \"noiseEnabled\": " << (p.noiseEnabled ? "true" : "false") << ",\n";
     oss << "    \"level\": " << p.level << ",\n";
     oss << "    \"advanced\": {\n";
+    oss << "      \"sliceSec\": " << p.sliceSec << ",\n";
+    oss << "      \"skipLeadingSilence\": " << (p.skipLeadingSilence ? "true" : "false") << ",\n";
+    oss << "      \"revTone\": " << p.revTone << ",\n";
+    oss << "      \"revShimmer\": " << p.revShimmer << ",\n";
+    oss << "      \"revDensity\": " << p.revDensity << ",\n";
     oss << "      \"curve\": \"" << curveToKey(p.curve) << "\",\n";
     oss << "      \"curveBend\": " << p.curveBend << ",\n";
     oss << "      \"stutterMaxRate\": " << static_cast<int>(p.stutterMaxRate) << ",\n";
@@ -1459,6 +1626,11 @@ bool parsePresetJson(std::string_view jsonText,
                 {
                     return pr.readObject([&](const std::string& ak, MiniJsonReader& ar) -> bool
                     {
+                        if (ak == "sliceSec")          { if (!ar.readNumber(num)) return false; restored.sliceSec = num; return true; }
+                        if (ak == "skipLeadingSilence"){ if (!ar.readBool(flag)) return false; restored.skipLeadingSilence = flag; return true; }
+                        if (ak == "revTone")           { if (!ar.readNumber(num)) return false; restored.revTone = num; return true; }
+                        if (ak == "revShimmer")        { if (!ar.readNumber(num)) return false; restored.revShimmer = num; return true; }
+                        if (ak == "revDensity")        { if (!ar.readNumber(num)) return false; restored.revDensity = num; return true; }
                         if (ak == "curve")             { if (!ar.readString(str)) return false; restored.curve = curveFromKey(str); return true; }
                         if (ak == "curveBend")         { if (!ar.readNumber(num)) return false; restored.curveBend = num; return true; }
                         if (ak == "stutterMaxRate")    { if (!ar.readNumber(num)) return false; restored.stutterMaxRate = sanitizeStutterRate(static_cast<int>(std::llround(num))); return true; }

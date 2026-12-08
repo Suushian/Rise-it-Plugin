@@ -31,6 +31,7 @@ public:
                    const dsp::SourceMetadata& meta);
     void clearSource();
     void setRegion(double startSec, double endSec);
+    void setAutoSliceSettings(double sliceSec, bool skipLeadingSilence);
     void setCurvePreview(dsp::CurveType curve,
                          double bend,
                          double intensity,
@@ -71,6 +72,7 @@ private:
     };
 
     void rebuildPeaks();
+    void recomputeAutoSlice();
     void showContextMenu(juce::Point<int> screenPos);
     void resetRegionAndNotify();
     juce::Rectangle<float> getWaveRect() const;
@@ -84,6 +86,11 @@ private:
     double durationSec_ = 0.0;
     double regionStartSec_ = 0.0;
     double regionEndSec_ = 0.0;
+    double sliceSec_ = 0.75;
+    bool skipLeadingSilence_ = true;
+    double autoSliceStartSec_ = 0.0;
+    double autoSliceEndSec_ = 0.0;
+    bool autoSliceSkippedSilence_ = false;
     std::vector<dsp::WaveformBucket> peaks_;
 
     dsp::CurveType curveType_ = dsp::CurveType::Exponential;

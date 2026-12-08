@@ -46,7 +46,9 @@ SettingsOverlay::SettingsOverlay()
     : sampleRateBar_({ "Follow DAW", "44.1 kHz", "48 kHz" }, colours::accent,
                      BacklitSegmentBar::Style::SubtleGlass, false),
       scaleBar_({ "100%", "125%", "150%", "200%" }, colours::accent,
-                BacklitSegmentBar::Style::SolidAccent, true)
+                BacklitSegmentBar::Style::SolidAccent, true),
+      accentBar_({ "Cyan", "Magenta", "Emerald", "Amber", "Violet", "Rose" }, colours::accent,
+                 BacklitSegmentBar::Style::SubtleGlass, false)
 {
     setWantsKeyboardFocus(true);
 
@@ -63,7 +65,7 @@ SettingsOverlay::SettingsOverlay()
     pathField_.setReadOnly(true);
     pathField_.setJustification(juce::Justification::centredLeft);
     pathField_.setIndents(10, 0);
-    pathField_.setFont(makeMonoFont(10.5f));
+    pathField_.setFont(makePathMonoFont(10.5f));
     pathField_.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff070a12));
     pathField_.setColour(juce::TextEditor::outlineColourId, colours::border.withAlpha(0.55f));
     pathField_.setColour(juce::TextEditor::textColourId, colours::textPrimary);
@@ -128,6 +130,26 @@ SettingsOverlay::SettingsOverlay()
         showSavedFeedback("UI scale set to " + juce::String(pct) + "%.");
     };
     addAndMakeVisible(scaleBar_);
+
+    // Accent LED colour picker (6 curated hardware palette swatches)
+    accentBar_.setTooltip("Choose the accent LED colour for knobs, buttons, bars, and glow.");
+    accentBar_.onSelectionChanged = [this](int idx)
+    {
+        if (idx < 0 || idx >= 6)
+            return;
+        static constexpr std::uint32_t kAccentValues[6] = {
+            0xff22c8ffU, 0xffd946efU, 0xff10b981U, 0xfff59e0bU, 0xff8b5cf6U, 0xffef4444U
+        };
+        static constexpr const char* kAccentNames[6] = {
+            "Cyan", "Magenta", "Emerald", "Amber", "Violet", "Rose"
+        };
+        current_.accentColor = kAccentValues[static_cast<std::size_t>(idx)];
+        accentBar_.setActiveColour(juce::Colour(current_.accentColor));
+        if (onApply)
+            onApply(current_);
+        showSavedFeedback("Accent LED colour set to " + juce::String(kAccentNames[static_cast<std::size_t>(idx)]) + ".");
+    };
+    addAndMakeVisible(accentBar_);
 
     closeBtn_.setMouseClickGrabsKeyboardFocus(false);
     closeBtn_.setVisualStyle(colours::accent, true, false, colours::textOnAccent);
@@ -219,6 +241,21 @@ void SettingsOverlay::syncFromSettings(const GlobalSettings& settings,
             scaleIdx = i;
     scaleBar_.setSelectedIndex(scaleIdx, false);
 
+    // Set accent colour segment from saved setting
+    static constexpr std::uint32_t kAccentValues[6] = {
+        0xff22c8ffU, 0xffd946efU, 0xff10b981U, 0xfff59e0bU, 0xff8b5cf6U, 0xffef4444U
+    };
+    int accentIdx = 0;
+    for (int i = 0; i < 6; ++i)
+    {
+        if (kAccentValues[i] == settings.accentColor)
+        {
+            accentIdx = i;
+            break;
+        }
+    }
+    accentBar_.setSelectedIndex(accentIdx, false);
+
     hasSavedFeedback_ = false;
     feedbackText_ = "Changes save automatically.";
     if (prevOneDrive != isOneDrive_)
@@ -257,9 +294,9 @@ void SettingsOverlay::browseExportFolder()
 juce::Rectangle<int> SettingsOverlay::computeCardRect() const
 {
     const float ease = easeOutCubic(openAnim_);
-    const int baseW = juce::jlimit(340, 604, getWidth() - 52);
-    const int targetH = isOneDrive_ ? 472 : 440;
-    const int baseH = std::min(targetH, std::max(360, getHeight() - 44));
+    const int baseW = juce::jlimit(340, 612, getWidth() - 48);
+    const int targetH = isOneDrive_ ? 528 : 500;
+    const int baseH = std::min(targetH, std::max(380, getHeight() - 32));
     const int shrink = static_cast<int>(std::round((1.0f - ease) * 16.0f));
     const int slideY = static_cast<int>(std::round((1.0f - ease) * -12.0f));
     return getLocalBounds().withSizeKeepingCentre(baseW - shrink, baseH - shrink / 2).translated(0, slideY);
@@ -269,52 +306,68 @@ void SettingsOverlay::resized()
 {
     cardRect_ = computeCardRect();
 
-    // Header top strip (62 px)
-    auto header = cardRect_.withHeight(62).reduced(22, 0);
+    // Header top strip (58 px)
+    auto header = cardRect_.withHeight(58).reduced(22, 0);
     headerCloseBtn_.setBounds(header.removeFromRight(32).withSizeKeepingCentre(32, 32));
 
-    auto body = cardRect_.withTrimmedTop(62).withTrimmedBottom(58).reduced(22, 16);
+    auto body = cardRect_.withTrimmedTop(58).withTrimmedBottom(52).reduced(22, 11);
 
     // Module Card 1: Export Destination
-    const int exportH = isOneDrive_ ? 144 : 112;
+    const int exportH = isOneDrive_ ? 134 : 106;
     exportCardRect_ = body.removeFromTop(exportH);
     {
-        auto ec = exportCardRect_.reduced(16, 12);
-        ec.removeFromTop(22); // label header row
-        auto pathRow = ec.removeFromTop(30);
+        auto ec = exportCardRect_.reduced(16, 10);
+        ec.removeFromTop(20); // label header row
+        auto pathRow = ec.removeFromTop(28);
         browseBtn_.setBounds(pathRow.removeFromRight(110));
         pathRow.removeFromRight(8);
         pathField_.setBounds(pathRow);
 
-        ec.removeFromTop(7);
-        auto actionRow = ec.removeFromTop(29);
+        ec.removeFromTop(6);
+        auto actionRow = ec.removeFromTop(27);
         openBtn_.setBounds(actionRow.removeFromLeft(116));
         actionRow.removeFromLeft(6);
         resetBtn_.setBounds(actionRow.removeFromLeft(112));
     }
 
-    body.removeFromTop(12);
+    body.removeFromTop(9);
 
     // Module Card 2: Audio & Interface (2 horizontal rows)
-    audioCardRect_ = body.removeFromTop(118);
+    audioCardRect_ = body.removeFromTop(104);
     {
-        auto ac = audioCardRect_.reduced(16, 6);
-        srRowRect_ = ac.removeFromTop(52);
+        auto ac = audioCardRect_.reduced(16, 4);
+        srRowRect_ = ac.removeFromTop(47);
         ac.removeFromTop(2);
-        scaleRowRect_ = ac.removeFromTop(52);
+        scaleRowRect_ = ac.removeFromTop(47);
 
         const int segW = std::min(276, std::max(180, srRowRect_.getWidth() - 196));
-        sampleRateBar_.setBounds(srRowRect_.withLeft(srRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 32));
-        scaleBar_.setBounds(scaleRowRect_.withLeft(scaleRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 32));
+        sampleRateBar_.setBounds(srRowRect_.withLeft(srRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 30));
+        scaleBar_.setBounds(scaleRowRect_.withLeft(scaleRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 30));
     }
 
-    body.removeFromTop(12);
+    body.removeFromTop(9);
+
+    // Module Card 3: Accent LED Colour (single row)
+    accentRowRect_ = body.removeFromTop(47);
+    {
+        auto acRow = accentRowRect_.reduced(16, 4);
+        acRow.removeFromTop(10); // label header row handled by paint()
+        const int accentSegW = std::min(320, std::max(220, accentRowRect_.getWidth() - 200));
+        accentBar_.setBounds(accentRowRect_.withLeft(accentRowRect_.getRight() - accentSegW).withSizeKeepingCentre(accentSegW, 30));
+    }
+
+    body.removeFromTop(9);
 
     // Compact keyboard shortcut tray
-    guideBoxRect_ = body.removeFromTop(34);
+    guideBoxRect_ = body.removeFromTop(31);
 
-    // Footer bar (58 px)
-    footerRect_ = cardRect_.withTop(cardRect_.getBottom() - 58).reduced(22, 12);
+    body.removeFromTop(9);
+
+    // Dedicated Developer Signature Banner ("DEVELOPED BY SUSHIAN")
+    devCardRect_ = body.removeFromTop(44);
+
+    // Footer bar (52 px)
+    footerRect_ = cardRect_.withTop(cardRect_.getBottom() - 52).reduced(22, 10);
     closeBtn_.setBounds(footerRect_.withLeft(footerRect_.getRight() - 102));
 }
 
@@ -362,7 +415,7 @@ void SettingsOverlay::paint(juce::Graphics& g)
 
         // Subtle recessed header band
         g.setColour(colours::well.withAlpha(0.46f));
-        g.fillRect(card.withHeight(62.0f));
+        g.fillRect(card.withHeight(58.0f));
 
         // Faint ornamental orbital guide arc echo from the main stage
         const float arcRx = card.getWidth() * 0.44f;
@@ -373,7 +426,7 @@ void SettingsOverlay::paint(juce::Graphics& g)
 
         // Subtle recessed footer band
         g.setColour(colours::well.withAlpha(0.54f));
-        g.fillRect(card.withTop(card.getBottom() - 58.0f));
+        g.fillRect(card.withTop(card.getBottom() - 52.0f));
     }
 
     // Cyan-kissed top specular catchlight & beveled chassis hairline
@@ -383,8 +436,8 @@ void SettingsOverlay::paint(juce::Graphics& g)
     g.drawRoundedRectangle(card, rad, 1.0f);
 
     // ---- Header strip ----
-    const auto hdr = cardRect_.withHeight(62).reduced(22, 0).toFloat();
-    const juce::Rectangle<float> iconTile(hdr.getX(), hdr.getCentreY() - 16.5f, 33.0f, 33.0f);
+    const auto hdr = cardRect_.withHeight(58).reduced(22, 0).toFloat();
+    const juce::Rectangle<float> iconTile(hdr.getX(), hdr.getCentreY() - 16.0f, 32.0f, 32.0f);
     drawSoftGlowRect(g, iconTile, 8.0f, colours::accent, 0.22f, 4.0f);
     juce::ColourGradient tileGrad(juce::Colour(0xff11192b), iconTile.getX(), iconTile.getY(),
                                   juce::Colour(0xff070b14), iconTile.getX(), iconTile.getBottom(), false);
@@ -395,31 +448,32 @@ void SettingsOverlay::paint(juce::Graphics& g)
     drawGearIcon(g, iconTile.reduced(7.5f), colours::accentText);
 
     const float titleX = iconTile.getRight() + 12.0f;
-    const auto tagFont = makeTrackedLabelFont(8.1f, true);
+    const auto tagFont = makeTrackedLabelFont(8.3f, true);
+    const auto authTagFont = makeOrbitronLabelFont(8.2f, 0.13f, true);
     const juce::String verStr = "V" + juce::String::fromUTF8(kPluginVersion.data(), static_cast<int>(kPluginVersion.size()));
     const juce::String authorStr = juce::String::fromUTF8(kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
     const float verW = std::ceil(juce::TextLayout::getStringWidth(tagFont, verStr)) + 13.0f;
-    const float authorW = std::ceil(juce::TextLayout::getStringWidth(tagFont, authorStr)) + 13.0f;
+    const float authorW = std::ceil(juce::TextLayout::getStringWidth(authTagFont, authorStr)) + 16.0f;
     const float verX = static_cast<float>(headerCloseBtn_.getX()) - verW - 10.0f;
     const float authorX = verX - authorW - 6.0f;
     const float titleMaxW = std::max(60.0f, authorX - titleX - 10.0f);
 
     g.setColour(colours::textPrimary);
-    g.setFont(makeDisplayFont(16.2f, -0.01f));
+    g.setFont(makeDisplayFont(16.6f, 0.05f));
     g.drawText("Settings",
-               juce::Rectangle<float>(titleX, hdr.getY() + 12.0f, titleMaxW, 20.0f),
+               juce::Rectangle<float>(titleX, hdr.getY() + 10.0f, titleMaxW, 20.0f),
                juce::Justification::centredLeft, false);
 
     g.setColour(colours::textDim);
-    g.setFont(makeMonoFont(9.1f));
+    g.setFont(makePathMonoFont(9.0f));
     g.drawText(settingsPathText_,
-               juce::Rectangle<float>(titleX, hdr.getY() + 33.0f, titleMaxW, 15.0f),
+               juce::Rectangle<float>(titleX, hdr.getY() + 31.0f, titleMaxW, 15.0f),
                juce::Justification::centredLeft, true);
 
-    drawTagChip(g, authorX, hdr.getCentreY(), authorStr, colours::textLabel, false);
-    drawTagChip(g, verX, hdr.getCentreY(), verStr, colours::accentText, true);
+    drawTagChip(g, authorX, hdr.getCentreY(), authorStr, colours::accentText, true, true);
+    drawTagChip(g, verX, hdr.getCentreY(), verStr, colours::indigoGlow.brighter(0.35f), true, false);
 
-    drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getY() + 62.0f, 0.58f);
+    drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getY() + 58.0f, 0.58f);
 
     // ---- Module Card 1: Export Folder ----
     const auto expF = exportCardRect_.toFloat();
@@ -435,7 +489,7 @@ void SettingsOverlay::paint(juce::Graphics& g)
                    juce::Justification::centredLeft, false);
 
         const juce::String fmtTag = "24-BIT PCM WAV";
-        const float tagW = std::ceil(juce::TextLayout::getStringWidth(makeTrackedLabelFont(8.1f, true), fmtTag)) + 13.0f;
+        const float tagW = std::ceil(juce::TextLayout::getStringWidth(makeTrackedLabelFont(8.3f, true), fmtTag)) + 13.0f;
         drawTagChip(g, expF.getRight() - 16.0f - tagW, ly + 8.2f, fmtTag, colours::textLabel, false);
 
         if (isOneDrive_)
@@ -478,6 +532,23 @@ void SettingsOverlay::paint(juce::Graphics& g)
         drawHairlineGradientDivider(g, audF.getX() + 14.0f, audF.getRight() - 14.0f,
                                     static_cast<float>(srRowRect_.getBottom()) + 0.5f, 0.36f);
         drawRowLabel(scaleRowRect_, "UI SCALE", "HiDPI & 4K display scaling");
+
+        // Accent colour row label
+        {
+            const float maxW = std::max(80.0f, static_cast<float>(accentBar_.getX() - accentRowRect_.getX() - 12));
+            const float rx = static_cast<float>(accentRowRect_.getX());
+            const float cy = static_cast<float>(accentRowRect_.getCentreY());
+            g.setColour(colours::textPrimary);
+            g.setFont(makeTrackedLabelFont(8.8f, true));
+            g.drawText("ACCENT LED COLOUR",
+                       juce::Rectangle<float>(rx, cy - 14.5f, maxW, 14.0f),
+                       juce::Justification::centredLeft, false);
+            g.setColour(colours::textDim);
+            g.setFont(makeFont(10.1f));
+            g.drawText("Knobs, buttons, bars, glow",
+                       juce::Rectangle<float>(rx, cy + 1.0f, maxW, 14.0f),
+                       juce::Justification::centredLeft, true);
+        }
     }
 
     // ---- Keyboard Shortcuts Tray (mathematically centered) ----
@@ -509,8 +580,84 @@ void SettingsOverlay::paint(juce::Graphics& g)
             kx += drawKeycapBadge(g, kx, kcy, sc.key, sc.desc);
     }
 
+    // ---- Dedicated Developer Signature Banner ("DEVELOPED BY SUSHIAN") ----
+    if (devCardRect_.getHeight() >= 28)
+    {
+        const auto devF = devCardRect_.toFloat();
+        const float devRad = 10.0f;
+        drawSoftGlowRect(g, devF, devRad, colours::accent, 0.16f, 6.0f);
+
+        juce::ColourGradient devGrad(juce::Colour(0xff101a2f), devF.getX(), devF.getY(),
+                                     juce::Colour(0xff13142a), devF.getRight(), devF.getBottom(), false);
+        devGrad.addColour(0.55, juce::Colour(0xff0b1222));
+        g.setGradientFill(devGrad);
+        g.fillRoundedRectangle(devF, devRad);
+
+        // Ambient left cyan aura wash inside the banner
+        {
+            juce::Graphics::ScopedSaveState ss(g);
+            juce::Path clip;
+            clip.addRoundedRectangle(devF, devRad);
+            g.reduceClipRegion(clip);
+            juce::ColourGradient wash(colours::accent.withAlpha(0.11f), devF.getX() + 28.0f, devF.getCentreY(),
+                                      juce::Colours::transparentBlack, devF.getX() + 220.0f, devF.getCentreY(), true);
+            g.setGradientFill(wash);
+            g.fillRect(devF);
+        }
+
+        drawSpecularTopEdge(g, devF, 14.0f, 0.18f, colours::accentText);
+
+        juce::ColourGradient rim(colours::accent.withAlpha(0.46f), devF.getX(), devF.getY(),
+                                 colours::indigoGlow.brighter(0.20f).withAlpha(0.42f), devF.getRight(), devF.getBottom(), false);
+        g.setGradientFill(rim);
+        g.drawRoundedRectangle(devF, devRad, 0.90f);
+
+        // Signature left vertical cyan-to-indigo pill accent
+        const juce::Rectangle<float> bar(devF.getX() + 8.0f, devF.getY() + 9.0f, 2.5f, devF.getHeight() - 18.0f);
+        juce::ColourGradient barG(colours::accentText, bar.getX(), bar.getY(),
+                                  colours::indigoGlow.brighter(0.25f), bar.getX(), bar.getBottom(), false);
+        g.setGradientFill(barG);
+        g.fillRoundedRectangle(bar, 1.25f);
+
+        const juce::Rectangle<float> markR(devF.getX() + 18.0f, devF.getCentreY() - 12.0f, 24.0f, 24.0f);
+        drawBrandMark(g, markR);
+
+        const float tx = markR.getRight() + 11.0f;
+        const float midY = devF.getCentreY();
+        const float rightMetaW = 225.0f;
+        const float leftW = std::max(100.0f, devF.getRight() - tx - rightMetaW - 14.0f);
+
+        g.setFont(makeTrackedLabelFont(7.8f, true));
+        g.setColour(colours::accentText.withAlpha(0.82f));
+        g.drawText("DEVELOPED & DESIGNED BY",
+                   juce::Rectangle<float>(tx, midY - 15.5f, leftW, 11.5f),
+                   juce::Justification::centredLeft, false);
+
+        const auto devNameFont = makeBrandFont(15.4f, 0.17f, true);
+        const juce::Rectangle<float> nameR(tx, midY - 2.5f, leftW, 19.5f);
+        g.setFont(devNameFont);
+        g.setColour(colours::accent.withAlpha(0.36f));
+        g.drawText(authorStr, nameR.translated(0.0f, 1.0f), juce::Justification::centredLeft, false);
+        g.setColour(colours::textPrimary.interpolatedWith(colours::accentText, 0.24f));
+        g.drawText(authorStr, nameR, juce::Justification::centredLeft, false);
+
+        // Right-aligned plugin identity summary
+        const auto rightArea = juce::Rectangle<float>(devF.getRight() - rightMetaW - 14.0f,
+                                                      devF.getY(), rightMetaW, devF.getHeight());
+        g.setFont(makeOrbitronLabelFont(8.8f, 0.12f, true));
+        g.setColour(colours::textPrimary.withAlpha(0.88f));
+        g.drawText("RISEIT " + verStr,
+                   juce::Rectangle<float>(rightArea.getX(), midY - 12.5f, rightArea.getWidth(), 12.0f),
+                   juce::Justification::centredRight, false);
+        g.setFont(makeMediumFont(9.2f, 0.01f));
+        g.setColour(colours::textDim);
+        g.drawText("Reverse-Reverb Riser Engine  -  VST3",
+                   juce::Rectangle<float>(rightArea.getX(), midY + 1.5f, rightArea.getWidth(), 12.5f),
+                   juce::Justification::centredRight, true);
+    }
+
     // ---- Footer strip ----
-    drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getBottom() - 58.0f, 0.50f);
+    drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getBottom() - 52.0f, 0.50f);
 
     const auto fF = footerRect_.toFloat();
     const juce::Colour dotCol = hasSavedFeedback_ ? colours::ok : colours::accentText.withAlpha(0.55f);

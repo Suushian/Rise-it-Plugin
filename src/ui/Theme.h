@@ -57,18 +57,36 @@ inline constexpr const char* kRippleAnimProp = "riseit_ripple_anim";
 inline constexpr const char* kKnobAccentProp = "riseit_knob_accent"; // optional ARGB override
 
 // ==============================================================================
-// Embedded Boutique Typography (SIL OFL 1.1):
-//   - Space Grotesk (Regular / Medium / Bold): geometric audio-hardware sans
-//   - JetBrains Mono (Medium): zero-jitter tabular numerals for all readouts
+// Embedded Stylized Sci-Fi Audio Typography (SIL OFL 1.1):
+//   - Orbitron v2.001 (SemiBold / Bold / ExtraBold): iconic futuristic display
+//     typeface for RISEIT wordmark, SUSHIAN signature, Hero Orb %, CTA titles,
+//     and orbital macro labels.
+//   - Oxanium v2.000 (Regular / Medium / SemiBold / Bold): harmonized geometric
+//     synth-hardware UI family with native 578-unit zero-jitter tabular digits
+//     for all numeric readouts, buttons, preset lists, tooltips, and menus.
+//   - JetBrains Mono (Medium): crisp monospace for OS export file paths.
+//
+// Optical cap-height calibration (JUCE portable asc+desc metrics):
+//   - Oxanium hhea (790, -210) -> capH/(asc+desc) = 0.690  -> scale 0.82f
+//   - Orbitron hhea (1011, -243) -> capH/(asc+desc) = 0.574 -> scale 0.95f
+//   - JetBrains Mono hhea (1020, -300) -> capH/(asc+desc) = 0.553 -> scale 1.0f
+//
 // Managed via juce::SharedResourcePointer so typefaces are parsed once per
 // active editor lifetime and released cleanly with zero JUCE leak alerts.
 // ==============================================================================
+inline constexpr float kOxaniumOpticalScale  = 0.82f;
+inline constexpr float kOrbitronOpticalScale = 0.95f;
+
 struct FontBundle
 {
+    juce::Typeface::Ptr displaySemiBold;
+    juce::Typeface::Ptr displayBold;
+    juce::Typeface::Ptr displayExtraBold;
     juce::Typeface::Ptr sansRegular;
     juce::Typeface::Ptr sansMedium;
+    juce::Typeface::Ptr sansSemiBold;
     juce::Typeface::Ptr sansBold;
-    juce::Typeface::Ptr monoMedium;
+    juce::Typeface::Ptr pathMonoMedium;
 
     // Lock-free fast-path pointer kept valid while RiseItLookAndFeel holds
     // a SharedResourcePointer<FontBundle>, avoiding per-call SpinLock contention
@@ -81,16 +99,28 @@ struct FontBundle
 
     FontBundle()
     {
+        displaySemiBold = juce::Typeface::createSystemTypefaceFor(
+            RiseItAssets::OrbitronSemiBold_ttf,
+            static_cast<std::size_t>(RiseItAssets::OrbitronSemiBold_ttfSize));
+        displayBold = juce::Typeface::createSystemTypefaceFor(
+            RiseItAssets::OrbitronBold_ttf,
+            static_cast<std::size_t>(RiseItAssets::OrbitronBold_ttfSize));
+        displayExtraBold = juce::Typeface::createSystemTypefaceFor(
+            RiseItAssets::OrbitronExtraBold_ttf,
+            static_cast<std::size_t>(RiseItAssets::OrbitronExtraBold_ttfSize));
         sansRegular = juce::Typeface::createSystemTypefaceFor(
-            RiseItAssets::SpaceGroteskRegular_ttf,
-            static_cast<std::size_t>(RiseItAssets::SpaceGroteskRegular_ttfSize));
+            RiseItAssets::OxaniumRegular_ttf,
+            static_cast<std::size_t>(RiseItAssets::OxaniumRegular_ttfSize));
         sansMedium = juce::Typeface::createSystemTypefaceFor(
-            RiseItAssets::SpaceGroteskMedium_ttf,
-            static_cast<std::size_t>(RiseItAssets::SpaceGroteskMedium_ttfSize));
+            RiseItAssets::OxaniumMedium_ttf,
+            static_cast<std::size_t>(RiseItAssets::OxaniumMedium_ttfSize));
+        sansSemiBold = juce::Typeface::createSystemTypefaceFor(
+            RiseItAssets::OxaniumSemiBold_ttf,
+            static_cast<std::size_t>(RiseItAssets::OxaniumSemiBold_ttfSize));
         sansBold = juce::Typeface::createSystemTypefaceFor(
-            RiseItAssets::SpaceGroteskBold_ttf,
-            static_cast<std::size_t>(RiseItAssets::SpaceGroteskBold_ttfSize));
-        monoMedium = juce::Typeface::createSystemTypefaceFor(
+            RiseItAssets::OxaniumBold_ttf,
+            static_cast<std::size_t>(RiseItAssets::OxaniumBold_ttfSize));
+        pathMonoMedium = juce::Typeface::createSystemTypefaceFor(
             RiseItAssets::JetBrainsMonoMedium_ttf,
             static_cast<std::size_t>(RiseItAssets::JetBrainsMonoMedium_ttfSize));
         activeInstance().store(this, std::memory_order_release);
@@ -122,42 +152,85 @@ inline juce::Font makeFontFromTypeface(const juce::Typeface::Ptr& tf,
 
 inline juce::Font makeFont(float sizePt, bool bold = false)
 {
+    const float h = sizePt * kOxaniumOpticalScale;
     if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
-        return makeFontFromTypeface(bold ? fb->sansBold : fb->sansRegular, sizePt);
+        return makeFontFromTypeface(bold ? fb->sansBold : fb->sansRegular, h);
     juce::SharedResourcePointer<FontBundle> fb;
-    return makeFontFromTypeface(bold ? fb->sansBold : fb->sansRegular, sizePt);
+    return makeFontFromTypeface(bold ? fb->sansBold : fb->sansRegular, h);
 }
 
 inline juce::Font makeMediumFont(float sizePt, float tracking = 0.0f)
 {
+    const float h = sizePt * kOxaniumOpticalScale;
     if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
-        return makeFontFromTypeface(fb->sansMedium, sizePt, tracking);
+        return makeFontFromTypeface(fb->sansMedium, h, tracking);
     juce::SharedResourcePointer<FontBundle> fb;
-    return makeFontFromTypeface(fb->sansMedium, sizePt, tracking);
+    return makeFontFromTypeface(fb->sansMedium, h, tracking);
+}
+
+inline juce::Font makeSemiBoldFont(float sizePt, float tracking = 0.0f)
+{
+    const float h = sizePt * kOxaniumOpticalScale;
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(fb->sansSemiBold, h, tracking);
+    juce::SharedResourcePointer<FontBundle> fb;
+    return makeFontFromTypeface(fb->sansSemiBold, h, tracking);
 }
 
 inline juce::Font makeDisplayFont(float sizePt, float tracking = 0.0f)
 {
+    const float h = sizePt * kOrbitronOpticalScale;
     if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
-        return makeFontFromTypeface(fb->sansBold, sizePt, tracking);
+        return makeFontFromTypeface(fb->displayBold, h, tracking);
     juce::SharedResourcePointer<FontBundle> fb;
-    return makeFontFromTypeface(fb->sansBold, sizePt, tracking);
+    return makeFontFromTypeface(fb->displayBold, h, tracking);
+}
+
+inline juce::Font makeBrandFont(float sizePt, float tracking = 0.0f, bool extraBold = false)
+{
+    const float h = sizePt * kOrbitronOpticalScale;
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(extraBold ? fb->displayExtraBold : fb->displayBold, h, tracking);
+    juce::SharedResourcePointer<FontBundle> fb;
+    return makeFontFromTypeface(extraBold ? fb->displayExtraBold : fb->displayBold, h, tracking);
+}
+
+inline juce::Font makeOrbitronLabelFont(float sizePt, float tracking = 0.11f, bool bold = false)
+{
+    const float h = sizePt * kOrbitronOpticalScale;
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(bold ? fb->displayBold : fb->displaySemiBold, h, tracking);
+    juce::SharedResourcePointer<FontBundle> fb;
+    return makeFontFromTypeface(bold ? fb->displayBold : fb->displaySemiBold, h, tracking);
 }
 
 inline juce::Font makeTrackedLabelFont(float sizePt, bool bold = true)
 {
+    const float h = sizePt * kOxaniumOpticalScale;
     if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
-        return makeFontFromTypeface(bold ? fb->sansBold : fb->sansMedium, sizePt, 0.11f);
+        return makeFontFromTypeface(bold ? fb->sansBold : fb->sansSemiBold, h, 0.11f);
     juce::SharedResourcePointer<FontBundle> fb;
-    return makeFontFromTypeface(bold ? fb->sansBold : fb->sansMedium, sizePt, 0.11f);
+    return makeFontFromTypeface(bold ? fb->sansBold : fb->sansSemiBold, h, 0.11f);
 }
 
+// Oxanium features exact 578-unit native tabular digits across all weights,
+// giving zero-jitter numeric readouts fully harmonized with Orbitron.
 inline juce::Font makeMonoFont(float sizePt, float tracking = 0.0f)
 {
+    const float h = sizePt * kOxaniumOpticalScale;
     if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
-        return makeFontFromTypeface(fb->monoMedium, sizePt, tracking);
+        return makeFontFromTypeface(fb->sansSemiBold, h, tracking);
     juce::SharedResourcePointer<FontBundle> fb;
-    return makeFontFromTypeface(fb->monoMedium, sizePt, tracking);
+    return makeFontFromTypeface(fb->sansSemiBold, h, tracking);
+}
+
+// True fixed-width monospace retained for OS folder/settings file paths.
+inline juce::Font makePathMonoFont(float sizePt, float tracking = 0.0f)
+{
+    if (const auto* fb = FontBundle::activeInstance().load(std::memory_order_acquire))
+        return makeFontFromTypeface(fb->pathMonoMedium, sizePt, tracking);
+    juce::SharedResourcePointer<FontBundle> fb;
+    return makeFontFromTypeface(fb->pathMonoMedium, sizePt, tracking);
 }
 
 // Smooth cubic-out easing for fluid deceleration on reveals, slides, and ripples.
@@ -274,17 +347,22 @@ inline float drawTagChip(juce::Graphics& g,
                          float cy,
                          const juce::String& text,
                          juce::Colour accentTint = colours::textLabel,
-                         bool highlighted = false)
+                         bool highlighted = false,
+                         bool useOrbitron = false)
 {
-    const auto font = makeTrackedLabelFont(8.1f, true);
+    const auto font = useOrbitron ? makeOrbitronLabelFont(8.2f, 0.13f, true)
+                                  : makeTrackedLabelFont(8.3f, true);
     const float textW = std::ceil(juce::TextLayout::getStringWidth(font, text));
-    const float w = textW + 13.0f;
-    const float h = 16.5f;
+    const float w = textW + (useOrbitron ? 16.0f : 13.0f);
+    const float h = 17.5f;
     const juce::Rectangle<float> r(x, cy - h * 0.5f, w, h);
 
-    g.setColour(highlighted ? accentTint.withAlpha(0.14f) : colours::surfaceAlt.withAlpha(0.68f));
+    if (highlighted && useOrbitron)
+        drawSoftGlowRect(g, r, h * 0.5f, accentTint, 0.24f, 3.0f);
+
+    g.setColour(highlighted ? accentTint.withAlpha(0.15f) : colours::surfaceAlt.withAlpha(0.68f));
     g.fillRoundedRectangle(r, h * 0.5f);
-    g.setColour(highlighted ? accentTint.withAlpha(0.45f) : colours::border.withAlpha(0.50f));
+    g.setColour(highlighted ? accentTint.withAlpha(0.50f) : colours::border.withAlpha(0.50f));
     g.drawRoundedRectangle(r, h * 0.5f, 0.75f);
 
     g.setFont(font);
@@ -772,7 +850,7 @@ private:
 };
 
 // ==============================================================================
-// RiseItLookAndFeel v4 - Quiet-luxury obsidian glass + Space Grotesk / JetBrains Mono
+// RiseItLookAndFeel v4 - Obsidian glass + Orbitron & Oxanium synth typography
 // Zero stroked focus circles around dragged knobs!
 // ==============================================================================
 class RiseItLookAndFeel final : public juce::LookAndFeel_V4
@@ -783,12 +861,30 @@ public:
         if (fonts_->sansRegular != nullptr)
             setDefaultSansSerifTypeface(fonts_->sansRegular);
 
+        applyAccentColours(accentColour_);
+    }
+
+    // Dynamically override the electric-cyan accent LED colour at runtime
+    // (used by Settings -> Accent Color picker). Re-applies all JUCE colour IDs.
+    void setAccentColor(juce::Colour newAccent) noexcept
+    {
+        accentColour_ = newAccent;
+        applyAccentColours(accentColour_);
+    }
+
+    juce::Colour getAccentColor() const noexcept { return accentColour_; }
+
+private:
+    juce::Colour accentColour_ { colours::accent };
+
+    void applyAccentColours(juce::Colour accent) noexcept
+    {
         setColour(juce::ResizableWindow::backgroundColourId, colours::bg);
         setColour(juce::Label::textColourId, colours::textPrimary);
         setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
 
         setColour(juce::TextButton::buttonColourId, colours::surfaceAlt.darker(0.14f));
-        setColour(juce::TextButton::buttonOnColourId, colours::accent.withAlpha(0.18f));
+        setColour(juce::TextButton::buttonOnColourId, accent.withAlpha(0.18f));
         setColour(juce::TextButton::textColourOffId, colours::textPrimary);
         setColour(juce::TextButton::textColourOnId, colours::accentText);
 
@@ -799,25 +895,25 @@ public:
 
         setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xff0d111c));
         setColour(juce::PopupMenu::textColourId, colours::textPrimary);
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, colours::accent.withAlpha(0.20f));
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha(0.20f));
         setColour(juce::PopupMenu::highlightedTextColourId, colours::textPrimary);
         setColour(juce::PopupMenu::headerTextColourId, colours::accentText);
 
         setColour(juce::Slider::backgroundColourId, colours::well);
-        setColour(juce::Slider::trackColourId, colours::accent);
+        setColour(juce::Slider::trackColourId, accent);
         setColour(juce::Slider::thumbColourId, colours::textPrimary);
-        setColour(juce::Slider::rotarySliderFillColourId, colours::accent);
+        setColour(juce::Slider::rotarySliderFillColourId, accent);
         setColour(juce::Slider::rotarySliderOutlineColourId, colours::border);
         setColour(juce::Slider::textBoxTextColourId, colours::textPrimary);
         setColour(juce::Slider::textBoxBackgroundColourId, colours::well);
         setColour(juce::Slider::textBoxOutlineColourId, colours::border.withAlpha(0.55f));
-        setColour(juce::Slider::textBoxHighlightColourId, colours::accent.withAlpha(0.32f));
+        setColour(juce::Slider::textBoxHighlightColourId, accent.withAlpha(0.32f));
 
         setColour(juce::TextEditor::backgroundColourId, colours::well);
         setColour(juce::TextEditor::textColourId, colours::textPrimary);
         setColour(juce::TextEditor::outlineColourId, colours::border.withAlpha(0.65f));
-        setColour(juce::TextEditor::focusedOutlineColourId, colours::accent.withAlpha(0.85f));
-        setColour(juce::TextEditor::highlightColourId, colours::accent.withAlpha(0.32f));
+        setColour(juce::TextEditor::focusedOutlineColourId, accent.withAlpha(0.85f));
+        setColour(juce::TextEditor::highlightColourId, accent.withAlpha(0.32f));
         setColour(juce::CaretComponent::caretColourId, colours::accentText);
 
         setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff0a0e18));
@@ -858,6 +954,15 @@ public:
     juce::Font getLabelFont(juce::Label& label) override
     {
         return label.getFont();
+    }
+
+    juce::Label* createSliderTextBox(juce::Slider& slider) override
+    {
+        auto* l = LookAndFeel_V4::createSliderTextBox(slider);
+        const bool isBar = (slider.getSliderStyle() == juce::Slider::LinearBar
+                            || slider.getSliderStyle() == juce::Slider::LinearBarVertical);
+        l->setFont(makeMonoFont(isBar ? 11.4f : 10.6f, 0.01f));
+        return l;
     }
 
     void drawButtonBackground(juce::Graphics& g,
@@ -1168,7 +1273,7 @@ public:
         g.setColour(colours::borderLight.interpolatedWith(colours::accent, 0.25f).withAlpha(0.76f));
         g.drawRoundedRectangle(card, rad, 0.95f);
 
-        // Embedded Space Grotesk text layout
+        // Embedded Oxanium text layout
         const auto tl = buildTooltipLayout(text);
         const auto textArea = card.withTrimmedLeft(16.0f).withTrimmedRight(12.0f);
         const float textY = textArea.getCentreY() - tl.getHeight() * 0.5f;
@@ -1281,7 +1386,7 @@ public:
                                  : 0.0f;
         const float kbdBoost = (enabled && slider.hasKeyboardFocus(true)) ? 0.36f : 0.0f;
 
-        juce::Colour accentCol = colours::accent;
+        juce::Colour accentCol = accentColour_;
         if (slider.getProperties().contains(kKnobAccentProp))
             accentCol = juce::Colour(static_cast<juce::uint32>(static_cast<juce::int64>(slider.getProperties()[kKnobAccentProp])));
 

@@ -6,6 +6,7 @@
 #include "dsp/FilterLane.h"
 #include "dsp/LoopExtender.h"
 #include "dsp/NoiseLane.h"
+#include "dsp/ReverseReverbBase.h"
 #include "dsp/SourceManager.h"
 #include "dsp/SpaceLane.h"
 #include "dsp/StutterLane.h"
@@ -75,10 +76,8 @@ RenderOutput renderOffline(const StereoAudioBuffer& source,
         return out;
     }
 
-    // 2. Input DC removal (skipped automatically on silence).
-    if (params.enableDcRemoval)
-        removeDcOffset(region, 10.0);
-
+    // 2. Skip full-region DC subtraction here; generateReverseReverbBase() removes DC locally
+    //    on ONLY the captured slice (faster on 60s stems and invariant to un-sliced audio tail).
     reportProgress(onProgress, 0.10);
 
     // 3. Exact target frame counts.
@@ -92,18 +91,62 @@ RenderOutput renderOffline(const StereoAudioBuffer& source,
                          params.tailSec,
                          params.beatsPerBar));
 
-    // 4. Stretch (Signalsmith spectral) or Tape (coupled speed/pitch) — 10%..58% of progress.
-    auto stretchProgress = [&onProgress](double p)
-    {
-        reportProgress(onProgress, 0.10 + 0.48 * std::clamp(p, 0.0, 1.0));
-    };
+    // 4. Universal Reverse-Reverb Riser Base (v1.1+):
+    //    Auto-slice initial `sliceSec` (default 0.75 s, skipping leading silence) ->
+    //    100%-wet modulated 8-line Hadamard FDN reverb (+ optional shimmer) ->
+    //    true climax-aligned Reverse. Pitch sweep (Stretch / Tape) layers cleanly on top;
+    //    when pitch is 0 st -> 0 st (in-key vocal/chord pull), Stretch/Tape is bypassed
+    //    with zero phase-vocoder coloration!
+    const double effPitchEnd = params.effectivePitchEndSemitones();
+    const bool hasPitchSweep = (std::abs(params.pitchStartSemitones) > 1e-3)
+                               || (std::abs(effPitchEnd) > 1e-3);
 
     StereoAudioBuffer work;
     bool ok = false;
-    if (params.mode == RiserMode::Tape)
-        ok = renderTapeMode(region, params, buildFrames, work, cancelFlag, stretchProgress);
+
+    if (!hasPitchSweep)
+    {
+        auto revProgress = [&onProgress](double p)
+        {
+            reportProgress(onProgress, 0.10 + 0.48 * std::clamp(p, 0.0, 1.0));
+        };
+        ok = generateReverseReverbBase(region, params, buildFrames, work, cancelFlag, revProgress);
+    }
+    else if (params.mode == RiserMode::Tape)
+    {
+        const std::size_t cloudFrames = computeTapeCloudFrames(params, buildFrames);
+        StereoAudioBuffer reversedCloud;
+        auto revProgress = [&onProgress](double p)
+        {
+            reportProgress(onProgress, 0.10 + 0.34 * std::clamp(p, 0.0, 1.0));
+        };
+        ok = generateReverseReverbBase(region, params, cloudFrames, reversedCloud, cancelFlag, revProgress);
+        if (ok && !isCanceled(cancelFlag))
+        {
+            auto tapeProgress = [&onProgress](double p)
+            {
+                reportProgress(onProgress, 0.44 + 0.14 * std::clamp(p, 0.0, 1.0));
+            };
+            ok = applyClimaxAlignedTapeSweep(reversedCloud, params, buildFrames, work, cancelFlag, tapeProgress);
+        }
+    }
     else
-        ok = renderStretchMode(region, params, buildFrames, work, cancelFlag, stretchProgress);
+    {
+        StereoAudioBuffer reversedCloud;
+        auto revProgress = [&onProgress](double p)
+        {
+            reportProgress(onProgress, 0.10 + 0.24 * std::clamp(p, 0.0, 1.0));
+        };
+        ok = generateReverseReverbBase(region, params, buildFrames, reversedCloud, cancelFlag, revProgress);
+        if (ok && !isCanceled(cancelFlag))
+        {
+            auto stretchProgress = [&onProgress](double p)
+            {
+                reportProgress(onProgress, 0.34 + 0.24 * std::clamp(p, 0.0, 1.0));
+            };
+            ok = renderStretchMode(reversedCloud, params, buildFrames, work, cancelFlag, stretchProgress);
+        }
+    }
 
     if (!ok || isCanceled(cancelFlag))
     {
