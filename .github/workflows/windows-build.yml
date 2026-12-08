@@ -202,6 +202,12 @@ jobs:
           }
           Copy-Item -Recurse -Force $vst3 "$stage/RiseIt.vst3"
           Copy-Item -Force "tools/install-vst3.ps1" "$stage/install-vst3.ps1"
+          if (Test-Path "CHANGELOG.md") {
+            Copy-Item -Force "CHANGELOG.md" "$stage/CHANGELOG.md"
+          }
+          if (Test-Path "docs/USER-GUIDE.md") {
+            Copy-Item -Force "docs/USER-GUIDE.md" "$stage/USER-GUIDE.md"
+          }
           if (Test-Path "dist/pluginval/pluginval-report.txt") {
             Copy-Item -Force "dist/pluginval/pluginval-report.txt" "$stage/pluginval-report.txt"
           }
@@ -210,6 +216,11 @@ jobs:
             if (Test-Path $exe) {
               Copy-Item -Force $exe "$stage/RiseIt.exe"
             }
+          }
+          $binFile = "$stage/RiseIt.vst3/Contents/x86_64-win/RiseIt.vst3"
+          if (Test-Path $binFile) {
+            $h = (Get-FileHash -Algorithm SHA256 $binFile).Hash
+            "$h  RiseIt.vst3/Contents/x86_64-win/RiseIt.vst3" | Out-File -Encoding ascii "$stage/SHA256SUMS.txt"
           }
           Get-ChildItem -Recurse $stage | Select-Object FullName, Length
 

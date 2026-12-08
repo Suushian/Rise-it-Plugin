@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 # JUCE 9 requires C in LANGUAGES in addition to CXX.
-project(RiseIt VERSION 0.1.0 LANGUAGES C CXX)
+project(RiseIt VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -119,7 +119,7 @@ if(RISEIT_BUILD_PLUGIN)
 
     juce_add_plugin(RiseIt
         VERSION ${PROJECT_VERSION}
-        COMPANY_NAME "RiseIt"
+        COMPANY_NAME "SUSHIAN"
         PRODUCT_NAME "RiseIt"
         PLUGIN_MANUFACTURER_CODE Rsit
         PLUGIN_CODE Rst0
@@ -207,7 +207,7 @@ if(RISEIT_BUILD_TESTS)
     )
 
     if(RISEIT_FETCH_SIGNALSMITH)
-        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp tests/test_phase3.cpp tests/test_phase4.cpp)
+        target_sources(riseit_tests PRIVATE tests/test_dsp.cpp tests/test_phase2.cpp tests/test_phase3.cpp tests/test_phase4.cpp tests/test_phase5.cpp)
         target_link_libraries(riseit_tests PRIVATE riseit_dsp)
         target_compile_definitions(riseit_tests PRIVATE RISEIT_HAS_SIGNALSMITH=1)
     endif()

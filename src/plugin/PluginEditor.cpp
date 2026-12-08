@@ -2769,6 +2769,50 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(dotCol);
         g.drawText(stateWord, inner.removeFromLeft(lblW), juce::Justification::centredLeft, false);
 
+        // Engraved personal hardware signature in the bottom-right corner (clear of resize grip)
+        {
+            const juce::String author = juce::String::fromUTF8(
+                kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
+            const auto byFont = ui::makeTrackedLabelFont(6.8f, false);
+            const auto nameFont = ui::makeTrackedLabelFont(8.2f, true);
+            const float byW = std::ceil(juce::TextLayout::getStringWidth(byFont, "BY"));
+            const float nameW = std::ceil(juce::TextLayout::getStringWidth(nameFont, author));
+            const float badgeW = 9.0f + 5.0f + byW + 4.5f + nameW + 9.0f;
+            const float badgeH = 15.5f;
+            if (inner.getWidth() > badgeW + 90.0f)
+            {
+                inner.removeFromRight(6.0f); // extra clearance from ResizableCornerComponent
+                const auto badgeSlot = inner.removeFromRight(badgeW);
+                inner.removeFromRight(12.0f);
+                const juce::Rectangle<float> badgeR(badgeSlot.getX(),
+                                                    badgeSlot.getCentreY() - badgeH * 0.5f,
+                                                    badgeW, badgeH);
+                g.setColour(ui::colours::surface.withAlpha(0.68f));
+                g.fillRoundedRectangle(badgeR, badgeH * 0.5f);
+                g.setColour(ui::colours::accent.withAlpha(0.28f));
+                g.drawRoundedRectangle(badgeR, badgeH * 0.5f, 0.70f);
+
+                const float pipX = badgeR.getX() + 7.5f;
+                const float pipY = badgeR.getCentreY();
+                g.setColour(ui::colours::accent.withAlpha(0.26f));
+                g.fillEllipse(pipX - 3.0f, pipY - 3.0f, 6.0f, 6.0f);
+                g.setColour(ui::colours::accentText.withAlpha(0.92f));
+                g.fillEllipse(pipX - 1.5f, pipY - 1.5f, 3.0f, 3.0f);
+
+                const float byX = pipX + 5.5f;
+                g.setFont(byFont);
+                g.setColour(ui::colours::textDim.withAlpha(0.86f));
+                g.drawText("BY", juce::Rectangle<float>(byX, badgeR.getY(), byW + 2.0f, badgeH),
+                           juce::Justification::centredLeft, false);
+
+                g.setFont(nameFont);
+                g.setColour(ui::colours::accentText.withAlpha(0.95f));
+                g.drawText(author,
+                           juce::Rectangle<float>(byX + byW + 4.5f, badgeR.getY(), nameW + 3.0f, badgeH),
+                           juce::Justification::centredLeft, false);
+            }
+        }
+
         g.setColour(snapshot_.state == WorkflowState::Error ? ui::colours::danger : ui::colours::textDim);
         g.setFont(ui::makeFont(9.8f, false));
         g.drawFittedText(detail, inner.toNearestInt(), juce::Justification::centredLeft, 1);

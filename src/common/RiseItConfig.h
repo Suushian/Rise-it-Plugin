@@ -9,7 +9,8 @@ namespace riseit
 {
 
 inline constexpr std::string_view kPluginName = "RiseIt";
-inline constexpr std::string_view kPluginVersion = "0.1.0";
+inline constexpr std::string_view kPluginVersion = "1.0.0";
+inline constexpr std::string_view kPluginAuthor = "SUSHIAN";
 
 // Binary state container header ("RSIT", version 1 — AD-05, AD-16).
 inline constexpr std::array<char, 4> kStateMagic { 'R', 'S', 'I', 'T' };
