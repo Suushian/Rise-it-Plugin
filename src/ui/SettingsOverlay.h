@@ -62,6 +62,7 @@ private:
     juce::Rectangle<int> srRowRect_;
     juce::Rectangle<int> scaleRowRect_;
     juce::Rectangle<int> guideBoxRect_;
+    juce::Rectangle<int> devCardRect_;
     juce::Rectangle<int> footerRect_;
     juce::Rectangle<int> computeCardRect() const;
 

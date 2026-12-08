@@ -1,4 +1,5 @@
 #include "ui/PresetBrowserOverlay.h"
+#include "common/RiseItConfig.h"
 
 #include <algorithm>
 #include <cmath>
@@ -589,7 +590,7 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
     const auto drawColHeader = [&](float x, float w, const juce::String& title)
     {
         g.setColour(colours::textDim);
-        g.setFont(makeTrackedLabelFont(8.8f, true));
+        g.setFont(makeOrbitronLabelFont(7.7f, 0.12f, true));
         g.drawText(title, juce::Rectangle<float>(x + 14.0f, colHdrY, w - 28.0f, colHdrH),
                    juce::Justification::centredLeft, false);
     };
@@ -828,15 +829,48 @@ void PresetBrowserOverlay::paint(juce::Graphics& g)
             const auto tint = (t == 1) ? colours::curveAlt : colours::accentText;
             const float w = drawTagChip(g, cx, cy, tags[t], tint, isFirst || t == 1);
             cx += w + 5.0f;
-            if (cx > fInner.getRight() - 120.0f)
+            if (cx > fInner.getRight() - 235.0f)
                 break;
         }
     }
 
+    const auto fRight = footer.reduced(16.0f, 7.0f);
     g.setColour(colours::textDim);
     g.setFont(makeFont(9.4f));
     g.drawText("Click: Apply  |  Dbl-Click: Close",
-               footer.reduced(16.0f, 8.0f), juce::Justification::topRight, false);
+               fRight.withHeight(15.0f), juce::Justification::centredRight, false);
+
+    // Subtle engraved developer signature tucked beneath the action hint
+    {
+        const juce::String author = juce::String::fromUTF8(
+            kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
+        const auto preFont = makeTrackedLabelFont(7.5f, false);
+        const auto authFont = makeBrandFont(9.2f, 0.14f, false);
+        const juce::String preTxt = "FACTORY SOUND DESIGN BY";
+        const float preW = std::ceil(juce::TextLayout::getStringWidth(preFont, preTxt));
+        const float authW = std::ceil(juce::TextLayout::getStringWidth(authFont, author));
+        const float rowY = fRight.getBottom() - 16.0f;
+        const float rowH = 15.0f;
+        const float authX = fRight.getRight() - authW;
+        const float preX = authX - 5.0f - preW;
+        const float dotX = preX - 8.0f;
+        const float dotY = rowY + rowH * 0.5f;
+
+        g.setColour(colours::accent.withAlpha(0.28f));
+        g.fillEllipse(dotX - 2.6f, dotY - 2.6f, 5.2f, 5.2f);
+        g.setColour(colours::accentText.withAlpha(0.88f));
+        g.fillEllipse(dotX - 1.3f, dotY - 1.3f, 2.6f, 2.6f);
+
+        g.setFont(preFont);
+        g.setColour(colours::textDim.withAlpha(0.85f));
+        g.drawText(preTxt, juce::Rectangle<float>(preX, rowY, preW + 2.0f, rowH),
+                   juce::Justification::centredLeft, false);
+
+        g.setFont(authFont);
+        g.setColour(colours::accentText.withAlpha(0.92f));
+        g.drawText(author, juce::Rectangle<float>(authX, rowY, authW + 2.0f, rowH),
+                   juce::Justification::centredLeft, false);
+    }
 
     drawSpecularTopEdge(g, card, 18.0f, 0.14f);
     g.setColour(colours::borderLight.withAlpha(0.68f));

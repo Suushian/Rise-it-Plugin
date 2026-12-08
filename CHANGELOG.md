@@ -2,6 +2,18 @@
 
 All notable milestones and releases for **RiseIt** (`VST3`, Windows x64, FL Studio 26) are documented in this file.
 
+## [1.1.1] — 2026-12-08 (Stylized Sci-Fi Typography & Prominent `SUSHIAN` Developer Branding)
+### Changed
+- **Embedded `Orbitron` + `Oxanium` Typography (`assets/fonts/`, `src/ui/Theme.h`, `CMakeLists.txt`):**
+  - Upgraded UI fonts from `Space Grotesk` to official unmodified SIL OFL 1.1 static TTFs: **`Orbitron v2.001`** (`SemiBold`, `Bold`, `ExtraBold`, `ttfautohint`-hinted) for display branding (`RISEIT`, `SUSHIAN`), Hero `INTENSITY` orb `%` readout & caption, primary CTA buttons (`Render Riser`, `Drag to FL Studio`), waveform empty-state headline, `Settings` title, browser column headers, and orbital macro knob labels (`PITCH`, `STUTTER`, `FILTER`, `SPACE`, `WIDTH`, `LEVEL`).
+  - Paired with **`Oxanium v2.000`** (`Regular`, `Medium`, `SemiBold`, `Bold`) across all buttons, preset pills, 112-preset browser rows, tooltips, popup menus, status bar whispers, and tabular numeric readouts (leveraging `Oxanium`'s native `578`-unit zero-jitter tabular digits!), plus **`JetBrains Mono`** retained for fixed-width OS file paths.
+  - Added exact DirectWrite/HarfBuzz portable-metrics optical cap-height calibration (`kOxaniumOpticalScale = 0.82f`, `kOrbitronOpticalScale = 0.95f`), `createSliderTextBox` scaling, and dynamic Hero Orb `%` auto-fit so zero labels clip at any size or HiDPI scale (`100%..200%`). Total embedded font footprint dropped from `611.7 KiB` to `506.9 KiB`.
+- **Prominent `SUSHIAN` Developer Branding (`PluginEditor`, `SettingsOverlay`, `PresetBrowserOverlay`):**
+  - **Header Lockup:** Stacked luminous **`RISEIT`** (`Orbitron ExtraBold` with subtle cyan glow) directly above **`● BY SUSHIAN`** (`Orbitron Bold`, luminous glowing cyan) beside an enlarged `28×28` emblem in the `50 px` header (`146 px` reserved zone, clear even at `780 px` minimum width).
+  - **Bottom-Right Status Plaque:** Upgraded `28 px` status bar with a prominent luminous obsidian-glass **`● DEVELOPED BY SUSHIAN`** pill badge (cyan-to-indigo beveled rim, subtle ambient glow, `Orbitron Bold`, auto-compacting to `● BY SUSHIAN` when narrow so long error whispers never clip).
+  - **`Settings` Overlay:** Added a dedicated `44 px` glass **`DEVELOPED & DESIGNED BY SUSHIAN`** signature banner card alongside **`RISEIT V1.1.1 / Reverse-Reverb Riser Engine`**, plus an upgraded glowing `Orbitron` **`SUSHIAN`** chip in the header (fits cleanly inside both `560 px` default and `516 px` minimum height).
+  - **`Preset Browser` Footer:** Added an engraved **`● FACTORY SOUND DESIGN BY SUSHIAN`** micro-signature beneath the bottom-right click hint.
+
 ## [1.1.0] — 2026-12-08 (Core DSP Overhaul — True Reverse-Reverb Riser Engine)
 ### Changed
 - **Universal Reverse-Reverb Riser Base (`src/dsp/ReverseReverbBase.{h,cpp}`):** Every riser and all **112 factory presets** are now built on the classic studio **Reverse-Reverb swell** pipeline instead of looping raw forward audio:

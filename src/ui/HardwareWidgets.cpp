@@ -450,10 +450,12 @@ void AnimatedActionButton::paintButton(juce::Graphics& g,
 
     const auto ink = enabled ? textColour_ : colours::textDim;
     const auto text = getButtonText();
-    const auto font = heroFilled_ ? makeDisplayFont(13.2f, 0.02f) : makeMediumFont(12.0f);
-    const float textW = text.isNotEmpty() ? std::ceil(juce::TextLayout::getStringWidth(font, text)) : 0.0f;
+    const auto font = heroFilled_ ? makeDisplayFont(13.4f, 0.055f) : makeSemiBoldFont(12.2f, 0.01f);
     const float iconSize = iconFn_ ? (heroFilled_ ? 14.5f : 12.5f) : 0.0f;
     const float gap = (iconFn_ && text.isNotEmpty()) ? 7.5f : 0.0f;
+    const float maxTextW = std::max(16.0f, bounds.getWidth() - 18.0f - iconSize - gap);
+    const float rawTextW = text.isNotEmpty() ? std::ceil(juce::TextLayout::getStringWidth(font, text)) : 0.0f;
+    const float textW = std::min(rawTextW, maxTextW);
     const float totalW = iconSize + gap + textW;
 
     if (subtitle_.isNotEmpty() && bounds.getHeight() >= 38.0f)
@@ -465,11 +467,11 @@ void AnimatedActionButton::paintButton(juce::Graphics& g,
             iconFn_(g, { startX, topY + (topH - iconSize) * 0.5f, iconSize, iconSize }, ink);
         g.setFont(font);
         g.setColour(ink);
-        g.drawText(text, juce::Rectangle<float>(startX + iconSize + gap, topY, textW + 4.0f, topH),
-                   juce::Justification::centredLeft, false);
+        g.drawFittedText(text, juce::Rectangle<float>(startX + iconSize + gap, topY, textW + 4.0f, topH).toNearestInt(),
+                         juce::Justification::centredLeft, 1);
 
-        g.setFont(makeMonoFont(9.4f));
-        g.setColour(enabled ? ink.withAlpha(heroFilled_ ? 0.72f : 0.68f) : colours::textDim.withAlpha(0.75f));
+        g.setFont(makeMonoFont(9.5f, 0.015f));
+        g.setColour(enabled ? ink.withAlpha(heroFilled_ ? 0.76f : 0.70f) : colours::textDim.withAlpha(0.75f));
         g.drawText(subtitle_, bounds.withTop(bounds.getY() + bounds.getHeight() * 0.58f).reduced(10.0f, 0.0f),
                    juce::Justification::centredTop, true);
     }
@@ -480,8 +482,8 @@ void AnimatedActionButton::paintButton(juce::Graphics& g,
             iconFn_(g, { startX, bounds.getCentreY() - iconSize * 0.5f, iconSize, iconSize }, ink);
         g.setFont(font);
         g.setColour(ink);
-        g.drawText(text, juce::Rectangle<float>(startX + iconSize + gap, bounds.getY(), textW + 4.0f, bounds.getHeight()),
-                   juce::Justification::centredLeft, false);
+        g.drawFittedText(text, juce::Rectangle<float>(startX + iconSize + gap, bounds.getY(), textW + 4.0f, bounds.getHeight()).toNearestInt(),
+                         juce::Justification::centredLeft, 1);
     }
 }
 
@@ -889,14 +891,25 @@ void HeroIntensityOrb::paint(juce::Graphics& g)
                                     ? juce::String(static_cast<int>(std::llround(renderProg_ * 100.0f)))
                                     : juce::String(pctVal);
 
-    const float numH = std::clamp(capR * 0.72f, 24.0f, 38.0f);
-    const auto numFont = makeMonoFont(numH, -0.03f);
-    const auto pctFont = makeMediumFont(numH * 0.38f);
-    const float numW = std::ceil(juce::TextLayout::getStringWidth(numFont, numStr));
-    const float pctW = std::ceil(juce::TextLayout::getStringWidth(pctFont, "%"));
-    const float groupW = numW + pctW + 1.0f;
+    float numH = std::clamp(capR * 0.72f, 23.0f, 40.0f);
+    auto numFont = makeDisplayFont(numH, 0.015f);
+    auto pctFont = makeOrbitronLabelFont(numH * 0.36f, 0.02f, false);
+    float numW = std::ceil(juce::TextLayout::getStringWidth(numFont, numStr));
+    float pctW = std::ceil(juce::TextLayout::getStringWidth(pctFont, "%"));
+    float groupW = numW + pctW + 2.0f;
+    const float maxGroupW = capR * 1.62f;
+    if (groupW > maxGroupW && groupW > 1.0f)
+    {
+        const float shrink = maxGroupW / groupW;
+        numH *= shrink;
+        numFont = makeDisplayFont(numH, 0.01f);
+        pctFont = makeOrbitronLabelFont(numH * 0.36f, 0.01f, false);
+        numW = std::ceil(juce::TextLayout::getStringWidth(numFont, numStr));
+        pctW = std::ceil(juce::TextLayout::getStringWidth(pctFont, "%"));
+        groupW = numW + pctW + 2.0f;
+    }
     const float numX = cx - groupW * 0.5f;
-    const float numY = cy - numH * 0.58f;
+    const float numY = cy - numH * 0.60f;
 
     const auto numCol = enabled_
                             ? colours::textPrimary.interpolatedWith(colours::accentText, 0.24f + 0.55f * dragAnim_)
@@ -905,8 +918,8 @@ void HeroIntensityOrb::paint(juce::Graphics& g)
     if (enabled_)
     {
         g.setFont(numFont);
-        g.setColour(colours::accent.withAlpha(0.18f + 0.22f * dragAnim_));
-        g.drawText(numStr, juce::Rectangle<float>(numX, numY + 1.0f, numW + 4.0f, numH),
+        g.setColour(colours::accent.withAlpha(0.24f + 0.26f * dragAnim_));
+        g.drawText(numStr, juce::Rectangle<float>(numX, numY + 1.2f, numW + 4.0f, numH),
                    juce::Justification::centredLeft, false);
     }
 
@@ -916,18 +929,18 @@ void HeroIntensityOrb::paint(juce::Graphics& g)
                juce::Justification::centredLeft, false);
 
     g.setFont(pctFont);
-    g.setColour(enabled_ ? colours::accentText.withAlpha(0.75f) : colours::textDim.withAlpha(0.6f));
-    g.drawText("%", juce::Rectangle<float>(numX + numW + 1.0f, numY + numH * 0.14f, pctW + 4.0f, numH * 0.45f),
+    g.setColour(enabled_ ? colours::accentText.withAlpha(0.80f) : colours::textDim.withAlpha(0.6f));
+    g.drawText("%", juce::Rectangle<float>(numX + numW + 2.0f, numY + numH * 0.14f, pctW + 4.0f, numH * 0.45f),
                juce::Justification::centredLeft, false);
 
-    // Tracked uppercase micro label directly under the readout
+    // Tracked uppercase Orbitron micro label directly under the readout
     const juce::String capTitle = rendering_ ? "RENDERING" : "INTENSITY";
-    g.setFont(makeTrackedLabelFont(8.4f, true));
+    g.setFont(makeOrbitronLabelFont(8.5f, 0.13f, true));
     g.setColour(rendering_ ? colours::accentText
                            : (enabled_ ? colours::textLabel.interpolatedWith(colours::accentText, std::max(hoverAnim_ * 0.5f, dragAnim_))
                                        : colours::textDim));
     g.drawText(capTitle,
-               juce::Rectangle<float>(cx - capR * 0.85f, cy + numH * 0.34f, capR * 1.7f, 14.0f),
+               juce::Rectangle<float>(cx - capR * 0.88f, cy + numH * 0.34f, capR * 1.76f, 14.0f),
                juce::Justification::centred, false);
 
     // Whisper-quiet dBTP indicator tucked at the open 6 o'clock notch of the arc when Ready

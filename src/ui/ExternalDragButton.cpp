@@ -147,18 +147,18 @@ void ExternalDragButton::paint(juce::Graphics& g)
     if (compact_ || subtitle_.isEmpty())
     {
         g.setColour(ink);
-        g.setFont(compact_ ? makeMediumFont(10.6f) : makeDisplayFont(13.2f, 0.02f));
+        g.setFont(compact_ ? makeSemiBoldFont(10.8f, 0.01f) : makeDisplayFont(13.4f, 0.05f));
         g.drawFittedText(title_, content.toNearestInt(), juce::Justification::centred, 1);
     }
     else
     {
         auto topR = content.removeFromTop(content.getHeight() * 0.58f);
         g.setColour(ink);
-        g.setFont(makeDisplayFont(13.2f, 0.015f));
+        g.setFont(makeDisplayFont(13.4f, 0.045f));
         g.drawFittedText(title_, topR.toNearestInt(), juce::Justification::centred, 1);
 
-        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.74f) : colours::textDim);
-        g.setFont(makeMonoFont(9.4f));
+        g.setColour((ready_ || dragging_) ? ink.withAlpha(0.78f) : colours::textDim);
+        g.setFont(makeMonoFont(9.5f, 0.015f));
         g.drawFittedText(subtitle_, content.toNearestInt(), juce::Justification::centred, 1);
     }
 }

@@ -52,17 +52,17 @@ struct ScopedTempDir
 
 } // namespace
 
-TEST_CASE("Phase 5 Metadata: v1.1.0 release version and SUSHIAN signature identity")
+TEST_CASE("Phase 5 Metadata: v1.1.1 release version and SUSHIAN signature identity")
 {
     CHECK(riseit::kPluginName == "RiseIt");
-    CHECK(riseit::kPluginVersion == "1.1.0");
+    CHECK(riseit::kPluginVersion == "1.1.1");
     CHECK(riseit::kPluginAuthor == "SUSHIAN");
     CHECK(riseit::kStateContainerVersion == 1U);
     CHECK(riseit::kStateSchemaVersion == 2U);
     CHECK(riseit::kMaxSourceDurationSec == doctest::Approx(60.0));
     CHECK(riseit::kMaxSourceFileBytes == 50ULL * 1024ULL * 1024ULL);
 
-    // Preset JSON metadata carries the v1.1.0 release version string & Reverse-Reverb fields.
+    // Preset JSON metadata carries the v1.1.1 release version string & Reverse-Reverb fields.
     const auto& presets = riseit::dsp::getFactoryPresets();
     REQUIRE(presets.size() == 112U);
     CHECK(presets[0].name == "Vocal Lift");
@@ -71,7 +71,7 @@ TEST_CASE("Phase 5 Metadata: v1.1.0 release version and SUSHIAN signature identi
     CHECK(presets[0].params.skipLeadingSilence == true);
 
     const std::string json = riseit::dsp::serializePresetJson(presets[0].params, presets[0].name);
-    CHECK(json.find("\"pluginVersion\": \"1.1.0\"") != std::string::npos);
+    CHECK(json.find("\"pluginVersion\": \"1.1.1\"") != std::string::npos);
     CHECK(json.find("\"sliceSec\": 0.75") != std::string::npos);
     CHECK(json.find("\"skipLeadingSilence\": true") != std::string::npos);
     CHECK(json.find("\"revShimmer\":") != std::string::npos);

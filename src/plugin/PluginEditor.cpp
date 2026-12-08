@@ -361,7 +361,7 @@ void PresetPillButton::paintButton(juce::Graphics& g,
 
     const float ease = ui::easeOutCubic(slideAnim_);
     const float travel = (slideDir_ != 0) ? (20.0f * static_cast<float>(slideDir_)) : 0.0f;
-    const auto titleFont = ui::makeMediumFont(12.6f, 0.01f);
+    const auto titleFont = ui::makeSemiBoldFont(13.0f, 0.025f);
     const auto textColour = enabled
                                 ? (modified_ ? ui::colours::accentText : ui::colours::textPrimary)
                                 : ui::colours::textDim;
@@ -563,7 +563,7 @@ MacroKnob::MacroKnob(const juce::String& labelText,
     addAndMakeVisible(slider_);
 
     valueLabel_.setJustificationType(juce::Justification::centred);
-    valueLabel_.setFont(ui::makeMonoFont(10.0f));
+    valueLabel_.setFont(ui::makeMonoFont(10.4f, 0.01f));
     valueLabel_.setColour(juce::Label::textColourId, ui::colours::textMuted);
     valueLabel_.setText(formatter_(defaultVal), juce::dontSendNotification);
     valueLabel_.setInterceptsMouseClicks(false, false);
@@ -705,10 +705,10 @@ void MacroKnob::paint(juce::Graphics& g)
 
     const float labelBoost = std::max(hoverAnim_ * 0.65f, dragAnim_);
     g.setColour(enabled_
-                    ? ui::colours::textPrimary.withAlpha(0.84f).interpolatedWith(
+                    ? ui::colours::textPrimary.withAlpha(0.86f).interpolatedWith(
                           accentCol_.interpolatedWith(juce::Colours::white, 0.4f), labelBoost)
                     : ui::colours::textDim);
-    g.setFont(ui::makeTrackedLabelFont(8.4f, true));
+    g.setFont(ui::makeOrbitronLabelFont(8.8f, 0.11f, false));
     g.drawText(labelText_, lblArea, juce::Justification::centred, false);
 }
 
@@ -2301,11 +2301,11 @@ void RiseItAudioProcessorEditor::resized()
     if (area.getWidth() < 120 || area.getHeight() < 120)
         return;
 
-    // 1. Airy Minimal Header (48 px)
-    headerRect_ = area.removeFromTop(48);
+    // 1. Airy Minimal Header (52 px - houses stacked RISEIT + BY SUSHIAN brand lockup)
+    headerRect_ = area.removeFromTop(52);
     {
-        auto h = headerRect_.reduced(20, 9);
-        h.removeFromLeft(116); // RISEIT mark drawn in paint()
+        auto h = headerRect_.reduced(20, 11);
+        h.removeFromLeft(156); // RISEIT / BY SUSHIAN mark drawn in paint()
 
         settingsBtn_.setBounds(h.removeFromRight(30));
         h.removeFromRight(8);
@@ -2324,8 +2324,8 @@ void RiseItAudioProcessorEditor::resized()
         presetPillBtn_.setBounds(pGroup);
     }
 
-    // 2. Calm Minimal Status Bar (24 px)
-    statusRect_ = area.removeFromBottom(24);
+    // 2. Calm Minimal Status Bar with prominent SUSHIAN developer plaque (28 px)
+    statusRect_ = area.removeFromBottom(28);
 
     auto main = area.reduced(22, 8);
 
@@ -2490,8 +2490,8 @@ void RiseItAudioProcessorEditor::resized()
     timingRowRect_ = main.removeFromTop(29);
     {
         const int barW = 228;
-        const int lblW = 42;
-        const int clkW = 78;
+        const int lblW = 48;
+        const int clkW = 82;
         const int gap = 14;
         const int totalW = lblW + barW + gap + clkW;
         auto tr = timingRowRect_.withSizeKeepingCentre(juce::jmin(totalW, timingRowRect_.getWidth()),
@@ -2643,35 +2643,72 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         }
     }
 
-    // 2. Airy Minimal Header (clean brand mark + RISEIT in Space Grotesk Bold)
+    // 2. Airy Minimal Header (luminous emblem + stacked RISEIT / BY SUSHIAN in Orbitron)
     {
         const auto hr = headerRect_.toFloat();
         juce::ColourGradient lineGrad(ui::colours::border.withAlpha(0.0f), hr.getX() + 20.0f, hr.getBottom(),
                                       ui::colours::border.withAlpha(0.0f), hr.getRight() - 20.0f, hr.getBottom(), false);
-        lineGrad.addColour(0.5, ui::colours::borderLight.withAlpha(0.32f));
+        lineGrad.addColour(0.5, ui::colours::borderLight.withAlpha(0.34f));
         g.setGradientFill(lineGrad);
         g.fillRect(hr.getX() + 20.0f, hr.getBottom() - 1.0f, hr.getWidth() - 40.0f, 1.0f);
 
-        const juce::Rectangle<float> markR(22.0f, hr.getCentreY() - 12.0f, 24.0f, 24.0f);
+        const juce::Rectangle<float> markR(20.0f, hr.getCentreY() - 15.0f, 30.0f, 30.0f);
         ui::drawBrandMark(g, markR);
 
+        const float textX = markR.getRight() + 10.0f;
+        const float textMaxW = 122.0f;
+        const auto titleR = juce::Rectangle<float>(textX, hr.getY() + 6.5f, textMaxW, 21.0f);
+        const auto brandFont = ui::makeBrandFont(17.8f, 0.14f, true);
+        g.setFont(brandFont);
+        g.setColour(ui::colours::accent.withAlpha(0.32f));
+        g.drawText("RISEIT", titleR.translated(0.0f, 1.0f), juce::Justification::centredLeft, false);
         g.setColour(ui::colours::textPrimary);
-        g.setFont(ui::makeDisplayFont(14.8f, 0.12f));
-        g.drawText("RISEIT", 54, headerRect_.getY(), 84, headerRect_.getHeight(),
+        g.drawText("RISEIT", titleR, juce::Justification::centredLeft, false);
+
+        // Prominent luminous "BY SUSHIAN" developer signature locked beneath RISEIT
+        const juce::String author = juce::String::fromUTF8(
+            kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
+        const float subY = hr.getY() + 28.5f;
+        const float subH = 15.0f;
+        const float dotCy = subY + subH * 0.5f;
+
+        g.setColour(ui::colours::accent.withAlpha(0.34f));
+        g.fillEllipse(textX - 1.4f, dotCy - 3.3f, 6.6f, 6.6f);
+        g.setColour(ui::colours::accentText);
+        g.fillEllipse(textX + 0.2f, dotCy - 1.7f, 3.4f, 3.4f);
+
+        const auto byFont = ui::makeTrackedLabelFont(7.8f, false);
+        const auto authFont = ui::makeBrandFont(9.8f, 0.16f, false);
+        const float byW = std::ceil(juce::TextLayout::getStringWidth(byFont, "BY"));
+        const float byX = textX + 7.6f;
+
+        g.setFont(byFont);
+        g.setColour(ui::colours::textLabel.withAlpha(0.90f));
+        g.drawText("BY", juce::Rectangle<float>(byX, subY, byW + 2.0f, subH),
                    juce::Justification::centredLeft, false);
+
+        const auto authR = juce::Rectangle<float>(byX + byW + 5.0f, subY,
+                                                  std::max(50.0f, textMaxW - (byX - textX) - byW), subH);
+        g.setFont(authFont);
+        g.setColour(ui::colours::accent.withAlpha(0.38f));
+        g.drawText(author, authR.translated(0.0f, 0.75f), juce::Justification::centredLeft, false);
+        g.setColour(ui::colours::accentText.interpolatedWith(ui::colours::textPrimary, 0.26f));
+        g.drawText(author, authR, juce::Justification::centredLeft, false);
     }
 
-    // 3. Calm Centered Timing Line Labels & Frameless Mono Output Clock
+    // 3. Calm Centered Timing Line Labels & Frameless Tabular Output Clock
     {
-        drawCompactLabel(g, barsLabelRect_, "BARS", juce::Justification::centredLeft, ui::colours::textDim);
+        g.setColour(ui::colours::textDim);
+        g.setFont(ui::makeOrbitronLabelFont(8.6f, 0.12f, true));
+        g.drawText("BARS", barsLabelRect_, juce::Justification::centredLeft, false);
 
         const double effBpm = processor_.getEffectiveBpm();
         const int bpb = processor_.getHostTimeSigNumerator();
         const double totalSec = durationSeconds(snapshot_.params.bars, effBpm, bpb)
                                 + (snapshot_.params.endBehavior == EndBehavior::Ring ? snapshot_.params.tailSec : 0.0);
 
-        g.setFont(ui::makeMonoFont(12.2f));
-        g.setColour(ui::colours::accentText.withAlpha(0.92f));
+        g.setFont(ui::makeMonoFont(12.6f, 0.02f));
+        g.setColour(ui::colours::accentText.withAlpha(0.94f));
         g.drawText(formatDurationClock(totalSec), clockInfoRect_, juce::Justification::centredLeft, false);
     }
 
@@ -2789,11 +2826,18 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.fillRect(dr.withHeight(1.2f));
     }
 
-    // 8. Quiet Minimal Single-Line Status Whisper with Breathing LED Dot
+    // 8. Quiet Minimal Single-Line Status Whisper with Breathing LED Dot & SUSHIAN Plaque
     {
         const auto sr = statusRect_.toFloat();
-        g.setColour(juce::Colour(0xff060910));
+        g.setColour(juce::Colour(0xff060911));
         g.fillRect(sr);
+
+        juce::ColourGradient topLine(ui::colours::border.withAlpha(0.0f), sr.getX(), sr.getY(),
+                                     ui::colours::border.withAlpha(0.0f), sr.getRight(), sr.getY(), false);
+        topLine.addColour(0.5, ui::colours::borderLight.withAlpha(0.28f));
+        topLine.addColour(0.88, ui::colours::accent.withAlpha(0.26f));
+        g.setGradientFill(topLine);
+        g.fillRect(sr.getX(), sr.getY(), sr.getWidth(), 1.0f);
 
         juce::String stateWord = "EMPTY";
         juce::Colour dotCol = ui::colours::textDim;
@@ -2868,47 +2912,73 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         g.setColour(dotCol);
         g.drawText(stateWord, inner.removeFromLeft(lblW), juce::Justification::centredLeft, false);
 
-        // Engraved personal hardware signature in the bottom-right corner (clear of resize grip)
+        // Prominent luminous developer signature plaque in bottom-right corner (clear of resize grip)
         {
             const juce::String author = juce::String::fromUTF8(
                 kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
-            const auto byFont = ui::makeTrackedLabelFont(6.8f, false);
-            const auto nameFont = ui::makeTrackedLabelFont(8.2f, true);
-            const float byW = std::ceil(juce::TextLayout::getStringWidth(byFont, "BY"));
+            const auto byFont = ui::makeTrackedLabelFont(8.0f, false);
+            const auto nameFont = ui::makeBrandFont(10.2f, 0.15f, false);
+            const juce::String fullPrefix = "DEVELOPED BY";
+            const juce::String shortPrefix = "BY";
             const float nameW = std::ceil(juce::TextLayout::getStringWidth(nameFont, author));
-            const float badgeW = 9.0f + 5.0f + byW + 4.5f + nameW + 9.0f;
-            const float badgeH = 15.5f;
+            const float fullPreW = std::ceil(juce::TextLayout::getStringWidth(byFont, fullPrefix));
+            const float shortPreW = std::ceil(juce::TextLayout::getStringWidth(byFont, shortPrefix));
+
+            const float padL = 10.5f;
+            const float pipGap = 8.5f;
+            const float midGap = 6.5f;
+            const float padR = 11.5f;
+            const float fullW = padL + pipGap + fullPreW + midGap + nameW + padR;
+            const float shortW = padL + pipGap + shortPreW + midGap + nameW + padR;
+            const bool useFull = (inner.getWidth() > fullW + 145.0f);
+            const float badgeW = useFull ? fullW : shortW;
+            const float preW = useFull ? fullPreW : shortPreW;
+            const juce::String& prefix = useFull ? fullPrefix : shortPrefix;
+            const float badgeH = 20.5f;
+
             if (inner.getWidth() > badgeW + 90.0f)
             {
-                inner.removeFromRight(6.0f); // extra clearance from ResizableCornerComponent
+                inner.removeFromRight(8.0f); // clean clearance from ResizableCornerComponent
                 const auto badgeSlot = inner.removeFromRight(badgeW);
                 inner.removeFromRight(12.0f);
                 const juce::Rectangle<float> badgeR(badgeSlot.getX(),
                                                     badgeSlot.getCentreY() - badgeH * 0.5f,
                                                     badgeW, badgeH);
-                g.setColour(ui::colours::surface.withAlpha(0.68f));
+                ui::drawSoftGlowRect(g, badgeR, badgeH * 0.5f, ui::colours::accent, 0.25f, 3.8f);
+
+                juce::ColourGradient pillGrad(juce::Colour(0xff141e34), badgeR.getX(), badgeR.getY(),
+                                              juce::Colour(0xff0a0f1c), badgeR.getRight(), badgeR.getBottom(), false);
+                g.setGradientFill(pillGrad);
                 g.fillRoundedRectangle(badgeR, badgeH * 0.5f);
-                g.setColour(ui::colours::accent.withAlpha(0.28f));
-                g.drawRoundedRectangle(badgeR, badgeH * 0.5f, 0.70f);
+                ui::drawSpecularTopEdge(g, badgeR, 9.0f, 0.16f, ui::colours::accentText);
 
-                const float pipX = badgeR.getX() + 7.5f;
+                juce::ColourGradient rimGrad(ui::colours::accent.withAlpha(0.52f), badgeR.getX(), badgeR.getY(),
+                                             ui::colours::indigoGlow.brighter(0.25f).withAlpha(0.52f),
+                                             badgeR.getRight(), badgeR.getBottom(), false);
+                g.setGradientFill(rimGrad);
+                g.drawRoundedRectangle(badgeR, badgeH * 0.5f, 0.85f);
+
+                const float pipX = badgeR.getX() + 9.0f;
                 const float pipY = badgeR.getCentreY();
-                g.setColour(ui::colours::accent.withAlpha(0.26f));
-                g.fillEllipse(pipX - 3.0f, pipY - 3.0f, 6.0f, 6.0f);
-                g.setColour(ui::colours::accentText.withAlpha(0.92f));
-                g.fillEllipse(pipX - 1.5f, pipY - 1.5f, 3.0f, 3.0f);
+                const float sigPulse = 0.60f + 0.40f * std::sin(statusPulsePhase_ * 0.7f);
+                g.setColour(ui::colours::accent.withAlpha(0.20f + 0.18f * sigPulse));
+                g.fillEllipse(pipX - 3.6f, pipY - 3.6f, 7.2f, 7.2f);
+                g.setColour(ui::colours::accentText);
+                g.fillEllipse(pipX - 1.7f, pipY - 1.7f, 3.4f, 3.4f);
 
-                const float byX = pipX + 5.5f;
+                const float preX = pipX + 6.8f;
                 g.setFont(byFont);
-                g.setColour(ui::colours::textDim.withAlpha(0.86f));
-                g.drawText("BY", juce::Rectangle<float>(byX, badgeR.getY(), byW + 2.0f, badgeH),
+                g.setColour(ui::colours::textLabel.withAlpha(0.92f));
+                g.drawText(prefix, juce::Rectangle<float>(preX, badgeR.getY(), preW + 2.0f, badgeH),
                            juce::Justification::centredLeft, false);
 
+                const auto nameR = juce::Rectangle<float>(preX + preW + midGap, badgeR.getY(),
+                                                          nameW + 4.0f, badgeH);
                 g.setFont(nameFont);
-                g.setColour(ui::colours::accentText.withAlpha(0.95f));
-                g.drawText(author,
-                           juce::Rectangle<float>(byX + byW + 4.5f, badgeR.getY(), nameW + 3.0f, badgeH),
-                           juce::Justification::centredLeft, false);
+                g.setColour(ui::colours::accent.withAlpha(0.32f));
+                g.drawText(author, nameR.translated(0.0f, 0.6f), juce::Justification::centredLeft, false);
+                g.setColour(ui::colours::textPrimary.interpolatedWith(ui::colours::accentText, 0.48f));
+                g.drawText(author, nameR, juce::Justification::centredLeft, false);
             }
         }
 

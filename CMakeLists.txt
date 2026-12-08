@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 # JUCE 9 requires C in LANGUAGES in addition to CXX.
-project(RiseIt VERSION 1.1.0 LANGUAGES C CXX)
+project(RiseIt VERSION 1.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -168,9 +168,13 @@ if(RISEIT_BUILD_PLUGIN)
         NAMESPACE RiseItAssets
         HEADER_NAME RiseItAssets.h
         SOURCES
-            assets/fonts/SpaceGroteskRegular.ttf
-            assets/fonts/SpaceGroteskMedium.ttf
-            assets/fonts/SpaceGroteskBold.ttf
+            assets/fonts/OrbitronSemiBold.ttf
+            assets/fonts/OrbitronBold.ttf
+            assets/fonts/OrbitronExtraBold.ttf
+            assets/fonts/OxaniumRegular.ttf
+            assets/fonts/OxaniumMedium.ttf
+            assets/fonts/OxaniumSemiBold.ttf
+            assets/fonts/OxaniumBold.ttf
             assets/fonts/JetBrainsMonoMedium.ttf
     )
 

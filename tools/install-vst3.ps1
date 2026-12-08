@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs or uninstalls the RiseIt.vst3 bundle (v1.0.0, by SUSHIAN) on Windows x64 for FL Studio 26.
+    Installs or uninstalls the RiseIt.vst3 bundle (v1.1.1, by SUSHIAN) on Windows x64 for FL Studio 26.
 .DESCRIPTION
     Copies RiseIt.vst3 cleanly into the system VST3 directory (default:
     C:\Program Files\Common Files\VST3) or the per-user VST3 directory (-UserLocal,
@@ -78,7 +78,7 @@ try {
         New-Item -ItemType Directory -Force -Path $Destination | Out-Null
     }
 
-    Write-Host "Installing RiseIt v1.1.0 (by SUSHIAN)" -ForegroundColor Cyan
+    Write-Host "Installing RiseIt v1.1.1 (by SUSHIAN)" -ForegroundColor Cyan
     Write-Host "  From: $Source"
     Write-Host "  To:   $target"
 

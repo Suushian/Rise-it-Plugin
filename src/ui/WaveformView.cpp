@@ -490,14 +490,14 @@ void WaveformView::paint(juce::Graphics& g)
             dropHoverAnim_);
 
         g.setColour(fileDragHover_ ? colours::accentText : colours::textPrimary);
-        g.setFont(makeDisplayFont(13.8f, -0.01f));
+        g.setFont(makeDisplayFont(14.0f, 0.055f));
         g.drawText(fileDragHover_ ? "Release to load audio"
                                   : "Drop an audio sample here",
                    inner.withY(cy - 1.0f).withHeight(20.0f),
                    juce::Justification::centred, false);
 
         g.setColour(colours::textDim);
-        g.setFont(makeMediumFont(10.6f));
+        g.setFont(makeMediumFont(10.8f, 0.02f));
         g.drawText("or click to browse   -   WAV  FLAC  AIFF  OGG  MP3",
                    inner.withY(cy + 19.0f).withHeight(15.0f),
                    juce::Justification::centred, false);
@@ -513,7 +513,7 @@ void WaveformView::paint(juce::Graphics& g)
     header.removeFromLeft(12.0f);
 
     const auto textZone = header.withTrimmedRight(120.0f);
-    const auto titleFont = makeMediumFont(11.3f);
+    const auto titleFont = makeSemiBoldFont(11.6f, 0.01f);
     const float titleW = std::min(textZone.getWidth() - 48.0f,
                                   std::ceil(juce::TextLayout::getStringWidth(titleFont, badgeTitle_)) + 6.0f);
     g.setFont(titleFont);

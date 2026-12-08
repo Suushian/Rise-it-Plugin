@@ -168,7 +168,7 @@ private:
 // RiseItAudioProcessorEditor (v4 - Iconic Orbital Center-Stage Single-Flow UI)
 // ==============================================================================
 // Ultra-clean, distraction-free boutique layout (AD-11, AD-12, 04-ux-spec.md):
-//   - Embedded Space Grotesk + JetBrains Mono typography (SIL OFL 1.1)
+//   - Embedded Orbitron + Oxanium + JetBrains Mono typography (SIL OFL 1.1)
 //   - Airy Header: RISEIT mark | < Preset v > | BPM + SYNC + rotating Settings gear
 //   - Wide obsidian-glass drop-zone / oscilloscope WaveformView (Replace / x on load)
 //   - Single calm timing line: BARS (1 2 4 8 16) + frameless mono clock (00:07.50)
