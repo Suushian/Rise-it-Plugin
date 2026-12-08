@@ -734,8 +734,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
               ui::BacklitSegmentBar::Style::SubtleGlass, false),
       noiseBar_({ "Off", "White", "Pink" }, ui::colours::accent,
                 ui::BacklitSegmentBar::Style::SubtleGlass, false),
-      morphModeBar_({ "Off", "A", "Blend", "B" }, colours::accent,
-                    BacklitSegmentBar::Style::SubtleGlass, false),
+      morphModeBar_({ "Off", "A", "Blend", "B" }, ui::colours::accent,
+                    ui::BacklitSegmentBar::Style::SubtleGlass, false),
       batchBar_({ "1x", "3x", "5x" }, ui::colours::accent,
                 ui::BacklitSegmentBar::Style::SubtleGlass, true),
       reRenderIconBtn_("ReRenderQuick", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float angle)
@@ -3223,18 +3223,15 @@ void RiseItAudioProcessorEditor::applyMorphParams()
     blended.revDensity = lerp(pa.revDensity, pb.revDensity);
     blended.curveBend = lerp(pa.curveBend, pb.curveBend);
 
-    // Keep timing/source context from current state.
-    {
-        std::lock_guard<std::mutex> lock(processor_.stateMutex_);
-        blended.bars = snapshot_.params.bars;
-        blended.bpm = snapshot_.params.bpm;
-        blended.beatsPerBar = snapshot_.params.beatsPerBar;
-        blended.outputSampleRate = snapshot_.params.outputSampleRate;
-        blended.regionStartSec = snapshot_.params.regionStartSec;
-        blended.regionEndSec = snapshot_.params.regionEndSec;
-        blended.batchCount = snapshot_.params.batchCount;
-        blended.seed = snapshot_.params.seed;
-    }
+    // Keep timing/source context from current state (snapshot_ is message-thread safe).
+    blended.bars = snapshot_.params.bars;
+    blended.bpm = snapshot_.params.bpm;
+    blended.beatsPerBar = snapshot_.params.beatsPerBar;
+    blended.outputSampleRate = snapshot_.params.outputSampleRate;
+    blended.regionStartSec = snapshot_.params.regionStartSec;
+    blended.regionEndSec = snapshot_.params.regionEndSec;
+    blended.batchCount = snapshot_.params.batchCount;
+    blended.seed = snapshot_.params.seed;
 
     processor_.mutateParams([blended](dsp::RenderParams& p) { p = blended.sanitized(); },
                             "Preset morphed. Re-render required.");

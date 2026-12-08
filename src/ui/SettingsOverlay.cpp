@@ -46,7 +46,9 @@ SettingsOverlay::SettingsOverlay()
     : sampleRateBar_({ "Follow DAW", "44.1 kHz", "48 kHz" }, colours::accent,
                      BacklitSegmentBar::Style::SubtleGlass, false),
       scaleBar_({ "100%", "125%", "150%", "200%" }, colours::accent,
-                BacklitSegmentBar::Style::SolidAccent, true)
+                BacklitSegmentBar::Style::SolidAccent, true),
+      accentBar_({ "Cyan", "Magenta", "Emerald", "Amber", "Violet", "Rose" }, colours::accent,
+                 BacklitSegmentBar::Style::SubtleGlass, false)
 {
     setWantsKeyboardFocus(true);
 
@@ -130,11 +132,6 @@ SettingsOverlay::SettingsOverlay()
     addAndMakeVisible(scaleBar_);
 
     // Accent LED colour picker (6 curated hardware palette swatches)
-    accentBar_ = BacklitSegmentBar(
-        { "Cyan", "Magenta", "Emerald", "Amber", "Violet", "Rose" },
-        colours::accent,
-        BacklitSegmentBar::Style::SolidAccent,
-        false);
     accentBar_.setTooltip("Choose the accent LED colour for knobs, buttons, bars, and glow.");
     accentBar_.onSelectionChanged = [this](int idx)
     {
