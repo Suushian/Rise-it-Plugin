@@ -261,8 +261,8 @@ private:
     int presetBIndex_ = 1;               // factory preset index for morph target B
     bool morphActive_ = false;           // true when morphPercent > 0
     juce::Slider morphSlider_;
-    ui::BacklitSegmentBar morphModeBar_ { { "Off", "A", "Blend", "B" }, colours::accent,
-                                          BacklitSegmentBar::Style::SubtleGlass, false };
+    ui::BacklitSegmentBar morphModeBar_ { { "Off", "A", "Blend", "B" }, ui::colours::accent,
+                                          ui::BacklitSegmentBar::Style::SubtleGlass, false };
 
     float hostScale_ = 1.0f;
     float userScale_ = 1.0f;
