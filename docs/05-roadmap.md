@@ -1,6 +1,6 @@
 # 05 — Roadmap / Phase Plan
 
-> **وضعیت فعلی:** **فاز ۰، فاز ۱، فاز ۲، فاز ۳ و فاز ۴ تکمیل و با وضعیت `PASS` بسته شدند** (رک. [reports/phase-0.md](reports/phase-0.md)، [reports/phase-1.md](reports/phase-1.md)، [reports/phase-2.md](reports/phase-2.md)، [reports/phase-3.md](reports/phase-3.md) و [reports/phase-4.md](reports/phase-4.md)). آماده شروع **فاز ۵ (پایداری، بسته‌بندی شخصی و تحویل نهایی)**. پایان هر فاز گزارش جداگانه دارد.
+> **وضعیت فعلی:** **تمامی فازها (فاز ۰ تا فاز ۵) تکمیل و با وضعیت `PASS` بسته شدند — `RiseIt v1.0.0 (by SUSHIAN)` نهایی شد** (رک. [reports/phase-0.md](reports/phase-0.md) تا [reports/phase-5.md](reports/phase-5.md)). پایان هر فاز گزارش جداگانه دارد.
 
 ## فاز ۰ — bootstrap، CI و spike حیاتی *(تکمیل‌شده — `PASS`)*
 **هدف:** پین کردن dependencyها، راه‌اندازی build/validation خودکار ویندوز، و اثبات اینکه مسیر A (به‌ویژه drag-out تکی و batch) روی **FL Studio 26** واقعی کاربر جواب می‌دهد.
@@ -113,27 +113,28 @@
 - [x] هیچ کنترل شکسته یا متن ناخوانا در scaleهای هدف نباشد.
 - [x] ظاهر با اصول مینیمال تعیین‌شده سازگار باشد.
 
-## فاز ۵ — پایداری، بسته‌بندی شخصی و تحویل نهایی
-**هدف:** نسخه قابل اتکا برای استفاده روزمره.
+## فاز ۵ — پایداری، بسته‌بندی شخصی و تحویل نهایی *(تکمیل‌شده — `PASS`)*
+**هدف:** نسخه قابل اتکا برای استفاده روزمره (`v1.0.0` با امضای شخصی **`SUSHIAN`**).
 
 کارها:
-- تست `pluginval` (اجرای خودکار روی CI ویندوز در صورت امکان + بررسی نتیجه).
-- تست stress: فایل‌های بزرگ (تا 60s / 50 MB)، تغییر سریع parameter، cancel/render مکرر.
-- تست save/load چندباره در FL Studio.
-- بررسی نهایی مصرف حافظه (`< 300 MB`) و زمان رندر (`< 5 s` برای 4 bar @ 128 BPM).
-- ساخت اسکریپت build/install شخصی برای ویندوز.
-- نسخه‌گذاری، changelog و راهنمای کوتاه استفاده.
-- گزارش نهایی و known limitations.
+- [x] تست `pluginval v1.0.4` سطح ۵ (اجرای خودکار روی CI ویندوز شامل Editor، State، Automation و Bus layouts — `SUCCESS`).
+- [x] تست stress (`tests/test_phase5.cpp`): فایل‌های بزرگ (تا `60 s` / `50 MiB` + رد مرزها)، ۲۵۰ تست fuzz پارامتر، cancel/render مکرر (۲۰ job + Batch 3x اتمی)، ۱۵ چرخه `RSIT v1` save/load و استرس دو تردی `PreviewPlayer` (`41/41`، `20,380/20,380` assertion).
+- [x] امضای شخصی **`SUSHIAN`** در گوشه پایین-راست UI، هدر `Settings` و `COMPANY_NAME` (با حفظ FUID `Rsit`/`Rst0`).
+- [x] تست save/load و تأیید نهایی کاربر در **FL Studio 26**.
+- [x] بررسی نهایی مصرف حافظه (**`115.4 MB`** `< 300 MB`) و زمان رندر (**`184.4 ms`** `Stretch` / **`111.9 ms`** `Tape` / **`283.2 ms`** `Vocal Lift` `< 5 s`).
+- [x] ساخت اسکریپت‌های build/install شخصی برای ویندوز (`tools/build-windows.ps1` و `tools/install-vst3.ps1` با `-UserLocal`، `-Uninstall` و چک `FL64.exe`).
+- [x] نسخه‌گذاری (`v1.0.0`)، [CHANGELOG.md](../CHANGELOG.md) و راهنمای کوتاه استفاده ([USER-GUIDE.md](USER-GUIDE.md)).
+- [x] گزارش نهایی و known limitations ([docs/reports/phase-5.md](reports/phase-5.md)).
 
 خروجی:
-- VST3 build شخصی پایدار.
-- راهنمای نصب و استفاده.
-- گزارش نهایی `docs/reports/phase-5.md`.
+- VST3 build شخصی پایدار (`v1.0.0`، CI `#48028847790`، آرتیفکت `16153177930`، همراه با `SHA256SUMS.txt` و `pluginval-report.txt`).
+- راهنمای نصب و استفاده ([USER-GUIDE.md](USER-GUIDE.md)) و اسکریپت‌های PowerShell.
+- گزارش نهایی [docs/reports/phase-5.md](reports/phase-5.md) (`PASS`).
 
 شرط پایان:
-- crash شناخته‌شده در سناریوهای اصلی وجود نداشته باشد.
-- build و install شخصی تکرارپذیر باشد.
-- کاربر بتواند بدون مراجعه به کد از پلاگین استفاده کند.
+- [x] crash شناخته‌شده در سناریوهای اصلی وجود نداشته باشد.
+- [x] build و install شخصی تکرارپذیر باشد.
+- [x] کاربر بتواند بدون مراجعه به کد از پلاگین استفاده کند.
 
 ## قانون گزارش‌دهی
 در پایان هر فاز:

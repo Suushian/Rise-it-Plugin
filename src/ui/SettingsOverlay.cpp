@@ -395,10 +395,14 @@ void SettingsOverlay::paint(juce::Graphics& g)
     drawGearIcon(g, iconTile.reduced(7.5f), colours::accentText);
 
     const float titleX = iconTile.getRight() + 12.0f;
+    const auto tagFont = makeTrackedLabelFont(8.1f, true);
     const juce::String verStr = "V" + juce::String::fromUTF8(kPluginVersion.data(), static_cast<int>(kPluginVersion.size()));
-    const float chipFontW = std::ceil(juce::TextLayout::getStringWidth(makeTrackedLabelFont(8.1f, true), verStr)) + 13.0f;
-    const float chipX = static_cast<float>(headerCloseBtn_.getX()) - chipFontW - 10.0f;
-    const float titleMaxW = std::max(60.0f, chipX - titleX - 10.0f);
+    const juce::String authorStr = juce::String::fromUTF8(kPluginAuthor.data(), static_cast<int>(kPluginAuthor.size()));
+    const float verW = std::ceil(juce::TextLayout::getStringWidth(tagFont, verStr)) + 13.0f;
+    const float authorW = std::ceil(juce::TextLayout::getStringWidth(tagFont, authorStr)) + 13.0f;
+    const float verX = static_cast<float>(headerCloseBtn_.getX()) - verW - 10.0f;
+    const float authorX = verX - authorW - 6.0f;
+    const float titleMaxW = std::max(60.0f, authorX - titleX - 10.0f);
 
     g.setColour(colours::textPrimary);
     g.setFont(makeDisplayFont(16.2f, -0.01f));
@@ -412,7 +416,8 @@ void SettingsOverlay::paint(juce::Graphics& g)
                juce::Rectangle<float>(titleX, hdr.getY() + 33.0f, titleMaxW, 15.0f),
                juce::Justification::centredLeft, true);
 
-    drawTagChip(g, chipX, hdr.getCentreY(), verStr, colours::accentText, true);
+    drawTagChip(g, authorX, hdr.getCentreY(), authorStr, colours::textLabel, false);
+    drawTagChip(g, verX, hdr.getCentreY(), verStr, colours::accentText, true);
 
     drawHairlineGradientDivider(g, card.getX() + 1.0f, card.getRight() - 1.0f, card.getY() + 62.0f, 0.58f);
 
