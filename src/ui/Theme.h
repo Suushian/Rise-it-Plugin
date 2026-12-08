@@ -861,12 +861,30 @@ public:
         if (fonts_->sansRegular != nullptr)
             setDefaultSansSerifTypeface(fonts_->sansRegular);
 
+        applyAccentColours(accentColour_);
+    }
+
+    // Dynamically override the electric-cyan accent LED colour at runtime
+    // (used by Settings -> Accent Color picker). Re-applies all JUCE colour IDs.
+    void setAccentColor(juce::Colour newAccent) noexcept
+    {
+        accentColour_ = newAccent;
+        applyAccentColours(accentColour_);
+    }
+
+    juce::Colour getAccentColor() const noexcept { return accentColour_; }
+
+private:
+    juce::Colour accentColour_ { colours::accent };
+
+    void applyAccentColours(juce::Colour accent) noexcept
+    {
         setColour(juce::ResizableWindow::backgroundColourId, colours::bg);
         setColour(juce::Label::textColourId, colours::textPrimary);
         setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
 
         setColour(juce::TextButton::buttonColourId, colours::surfaceAlt.darker(0.14f));
-        setColour(juce::TextButton::buttonOnColourId, colours::accent.withAlpha(0.18f));
+        setColour(juce::TextButton::buttonOnColourId, accent.withAlpha(0.18f));
         setColour(juce::TextButton::textColourOffId, colours::textPrimary);
         setColour(juce::TextButton::textColourOnId, colours::accentText);
 
@@ -877,25 +895,25 @@ public:
 
         setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xff0d111c));
         setColour(juce::PopupMenu::textColourId, colours::textPrimary);
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, colours::accent.withAlpha(0.20f));
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha(0.20f));
         setColour(juce::PopupMenu::highlightedTextColourId, colours::textPrimary);
         setColour(juce::PopupMenu::headerTextColourId, colours::accentText);
 
         setColour(juce::Slider::backgroundColourId, colours::well);
-        setColour(juce::Slider::trackColourId, colours::accent);
+        setColour(juce::Slider::trackColourId, accent);
         setColour(juce::Slider::thumbColourId, colours::textPrimary);
-        setColour(juce::Slider::rotarySliderFillColourId, colours::accent);
+        setColour(juce::Slider::rotarySliderFillColourId, accent);
         setColour(juce::Slider::rotarySliderOutlineColourId, colours::border);
         setColour(juce::Slider::textBoxTextColourId, colours::textPrimary);
         setColour(juce::Slider::textBoxBackgroundColourId, colours::well);
         setColour(juce::Slider::textBoxOutlineColourId, colours::border.withAlpha(0.55f));
-        setColour(juce::Slider::textBoxHighlightColourId, colours::accent.withAlpha(0.32f));
+        setColour(juce::Slider::textBoxHighlightColourId, accent.withAlpha(0.32f));
 
         setColour(juce::TextEditor::backgroundColourId, colours::well);
         setColour(juce::TextEditor::textColourId, colours::textPrimary);
         setColour(juce::TextEditor::outlineColourId, colours::border.withAlpha(0.65f));
-        setColour(juce::TextEditor::focusedOutlineColourId, colours::accent.withAlpha(0.85f));
-        setColour(juce::TextEditor::highlightColourId, colours::accent.withAlpha(0.32f));
+        setColour(juce::TextEditor::focusedOutlineColourId, accent.withAlpha(0.85f));
+        setColour(juce::TextEditor::highlightColourId, accent.withAlpha(0.32f));
         setColour(juce::CaretComponent::caretColourId, colours::accentText);
 
         setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff0a0e18));
@@ -1368,7 +1386,7 @@ public:
                                  : 0.0f;
         const float kbdBoost = (enabled && slider.hasKeyboardFocus(true)) ? 0.36f : 0.0f;
 
-        juce::Colour accentCol = colours::accent;
+        juce::Colour accentCol = accentColour_;
         if (slider.getProperties().contains(kKnobAccentProp))
             accentCol = juce::Colour(static_cast<juce::uint32>(static_cast<juce::int64>(slider.getProperties()[kKnobAccentProp])));
 

@@ -224,6 +224,7 @@ private:
     void revealExportsInExplorer();
     void updateActionBar();
     void layoutActionBar();
+    void applyMorphParams();
     static bool hasSupportedAudioExtension(const juce::File& file);
     static bool isTextInputFocused();
     static std::filesystem::path getFavoritesFilePath();
@@ -253,6 +254,15 @@ private:
     bool previewSourceOverride_ = false;
     bool lastPreviewPlaying_ = false;
     bool isDraggingOut_ = false;
+
+    // Preset Morphing (FR-44): interpolate between two factory presets.
+    float morphPercent_ = 0.0f;          // 0..100, 0 = preset A, 100 = preset B
+    int presetAIndex_ = 0;               // factory preset index for morph source A
+    int presetBIndex_ = 1;               // factory preset index for morph target B
+    bool morphActive_ = false;           // true when morphPercent > 0
+    juce::Slider morphSlider_;
+    ui::BacklitSegmentBar morphModeBar_ { { "Off", "A", "Blend", "B" }, colours::accent,
+                                          BacklitSegmentBar::Style::SubtleGlass, false };
 
     float hostScale_ = 1.0f;
     float userScale_ = 1.0f;

@@ -734,6 +734,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
               ui::BacklitSegmentBar::Style::SubtleGlass, false),
       noiseBar_({ "Off", "White", "Pink" }, ui::colours::accent,
                 ui::BacklitSegmentBar::Style::SubtleGlass, false),
+      morphModeBar_({ "Off", "A", "Blend", "B" }, colours::accent,
+                    BacklitSegmentBar::Style::SubtleGlass, false),
       batchBar_({ "1x", "3x", "5x" }, ui::colours::accent,
                 ui::BacklitSegmentBar::Style::SubtleGlass, true),
       reRenderIconBtn_("ReRenderQuick", [](juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float angle)
@@ -1034,6 +1036,35 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         }, "Noise layer changed. Re-render required.");
     };
     addAndMakeVisible(noiseBar_);
+
+    // ---- Preset Morphing (A <-> Blend <-> B) ----
+    morphSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    morphSlider_.setRange(0.0, 100.0, 1.0);
+    morphSlider_.setValue(0.0, juce::dontSendNotification);
+    morphSlider_.setTextValueSuffix(" %");
+    morphSlider_.setNumDecimalPlacesToDisplay(0);
+    morphSlider_.setTooltip("Morph between factory preset A and preset B (0% = A, 100% = B).");
+    morphSlider_.onValueChange = [this]
+    {
+        const float m = static_cast<float>(morphSlider_.getValue());
+        if (std::abs(m - morphPercent_) < 0.5f)
+            return;
+        morphPercent_ = m;
+        morphActive_ = (morphPercent_ > 1.0f);
+        applyMorphParams();
+    };
+    addAndMakeVisible(morphSlider_);
+
+    morphModeBar_.setTooltip("Morph mode: Off = no morph, A = preset A only, Blend = interpolate, B = preset B only.");
+    morphModeBar_.onSelectionChanged = [this](int idx)
+    {
+        if (idx == 0) { morphSlider_.setValue(0.0, juce::dontSendNotification); morphPercent_ = 0.0f; morphActive_ = false; }
+        else if (idx == 1) { morphSlider_.setValue(0.0, juce::dontSendNotification); morphPercent_ = 0.0f; morphActive_ = false; }
+        else if (idx == 2) { /* keep current morphSlider_ value, morphActive_ = morphPercent > 1 */ morphActive_ = (morphPercent_ > 1.0f); }
+        else if (idx == 3) { morphSlider_.setValue(100.0, juce::dontSendNotification); morphPercent_ = 100.0f; morphActive_ = true; }
+        applyMorphParams();
+    };
+    addAndMakeVisible(morphModeBar_);
 
     advancedToggleBtn_.setTooltip("Show/hide fine-tuning controls: Reverse-Reverb slice/tone/shimmer, curves, filter Hz, stutter, space, batch & seed (Shortcut: A).");
     advancedToggleBtn_.onClick = [this] { toggleAdvancedDrawer(); };
@@ -1427,6 +1458,7 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
         std::string err;
         processor_.updateGlobalSettings(updated, err);
         applyUserScalePercent(updated.uiScalePercent);
+        lookAndFeel_.setAccentColor(juce::Colour(updated.accentColor));
     };
     settingsOverlay_.onResetExportDir = [this]
     {
@@ -1898,6 +1930,7 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     lastRevision_ = rev;
 
     applyUserScalePercent(snapshot_.settings.uiScalePercent);
+    lookAndFeel_.setAccentColor(juce::Colour(snapshot_.settings.accentColor));
 
     const bool animate = hasInitializedSync_;
     const bool isRendering = (snapshot_.state == WorkflowState::Rendering);
@@ -2464,6 +2497,18 @@ void RiseItAudioProcessorEditor::resized()
         }
         row.removeFromLeft(groupGap);
         noiseBar_.setBounds(row.removeFromLeft(noiseW));
+        row.removeFromLeft(groupGap);
+        const int morphModeW = 118;
+        morphModeBar_.setBounds(row.removeFromLeft(morphModeW));
+    }
+
+    // Morph slider row (directly under switch row, only visible when morph mode is Blend)
+    const int morphH = morphActive_ ? 24 : 0;
+    auto morphRow = main.removeFromBottom(morphH);
+    if (morphActive_)
+    {
+        const int morphSliderW = 220;
+        morphSlider_.setBounds(morphRow.withLeft(morphRow.getRight() - morphSliderW).reduced(2, 0));
     }
 
     main.removeFromBottom(6);
@@ -3135,6 +3180,64 @@ void RiseItAudioProcessorEditor::revealExportsInExplorer()
     const auto dir = RiseItAudioProcessor::stdPathToJuceFile(snapshot_.resolvedExportDir);
     dir.createDirectory();
     dir.startAsProcess();
+}
+
+void RiseItAudioProcessorEditor::applyMorphParams()
+{
+    const auto& presets = dsp::getFactoryPresets();
+    const std::size_t a = static_cast<std::size_t>(std::clamp(presetAIndex_, 0, static_cast<int>(presets.size()) - 1));
+    const std::size_t b = static_cast<std::size_t>(std::clamp(presetBIndex_, 0, static_cast<int>(presets.size()) - 1));
+
+    const auto& pa = presets[a].params.sanitized();
+    const auto& pb = presets[b].params.sanitized();
+
+    const float t = morphPercent_ / 100.0f;
+
+    if (!morphActive_ || t <= 0.0f)
+    {
+        processor_.applyFactoryPreset(presetAIndex_);
+        return;
+    }
+    if (t >= 1.0f)
+    {
+        processor_.applyFactoryPreset(presetBIndex_);
+        return;
+    }
+
+    dsp::RenderParams blended = pa;
+    blended.presetName = "Morph: " + presets[a].name + " -> " + presets[b].name;
+
+    // Interpolate key musical parameters between preset A and preset B.
+    const auto lerp = [t](double a0, double b0) { return a0 + (b0 - a0) * static_cast<double>(t); };
+
+    blended.intensity = lerp(pa.intensity, pb.intensity);
+    blended.pitchStartSemitones = lerp(pa.pitchStartSemitones, pb.pitchStartSemitones);
+    blended.pitchEndSemitones = lerp(pa.pitchEndSemitones, pb.pitchEndSemitones);
+    blended.stutterAmount = lerp(pa.stutterAmount, pb.stutterAmount);
+    blended.filterAmount = lerp(pa.filterAmount, pb.filterAmount);
+    blended.spaceAmount = lerp(pa.spaceAmount, pb.spaceAmount);
+    blended.widthAmount = lerp(pa.widthAmount, pb.widthAmount);
+    blended.level = lerp(pa.level, pb.level);
+    blended.sliceSec = lerp(pa.sliceSec, pb.sliceSec);
+    blended.revTone = lerp(pa.revTone, pb.revTone);
+    blended.revDensity = lerp(pa.revDensity, pb.revDensity);
+    blended.curveBend = lerp(pa.curveBend, pb.curveBend);
+
+    // Keep timing/source context from current state.
+    {
+        std::lock_guard<std::mutex> lock(processor_.stateMutex_);
+        blended.bars = snapshot_.params.bars;
+        blended.bpm = snapshot_.params.bpm;
+        blended.beatsPerBar = snapshot_.params.beatsPerBar;
+        blended.outputSampleRate = snapshot_.params.outputSampleRate;
+        blended.regionStartSec = snapshot_.params.regionStartSec;
+        blended.regionEndSec = snapshot_.params.regionEndSec;
+        blended.batchCount = snapshot_.params.batchCount;
+        blended.seed = snapshot_.params.seed;
+    }
+
+    processor_.mutateParams([blended](dsp::RenderParams& p) { p = blended.sanitized(); },
+                            "Preset morphed. Re-render required.");
 }
 
 } // namespace riseit

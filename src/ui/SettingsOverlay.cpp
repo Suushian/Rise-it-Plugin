@@ -129,6 +129,31 @@ SettingsOverlay::SettingsOverlay()
     };
     addAndMakeVisible(scaleBar_);
 
+    // Accent LED colour picker (6 curated hardware palette swatches)
+    accentBar_ = BacklitSegmentBar(
+        { "Cyan", "Magenta", "Emerald", "Amber", "Violet", "Rose" },
+        colours::accent,
+        BacklitSegmentBar::Style::SolidAccent,
+        false);
+    accentBar_.setTooltip("Choose the accent LED colour for knobs, buttons, bars, and glow.");
+    accentBar_.onSelectionChanged = [this](int idx)
+    {
+        if (idx < 0 || idx >= 6)
+            return;
+        static constexpr std::uint32_t kAccentValues[6] = {
+            0xff22c8ffU, 0xffd946efU, 0xff10b981U, 0xfff59e0bU, 0xff8b5cf6U, 0xffef4444U
+        };
+        static constexpr const char* kAccentNames[6] = {
+            "Cyan", "Magenta", "Emerald", "Amber", "Violet", "Rose"
+        };
+        current_.accentColor = kAccentValues[static_cast<std::size_t>(idx)];
+        accentBar_.setActiveColour(juce::Colour(current_.accentColor));
+        if (onApply)
+            onApply(current_);
+        showSavedFeedback("Accent LED colour set to " + juce::String(kAccentNames[static_cast<std::size_t>(idx)]) + ".");
+    };
+    addAndMakeVisible(accentBar_);
+
     closeBtn_.setMouseClickGrabsKeyboardFocus(false);
     closeBtn_.setVisualStyle(colours::accent, true, false, colours::textOnAccent);
     closeBtn_.setTooltip("Close Settings (Esc).");
@@ -219,6 +244,21 @@ void SettingsOverlay::syncFromSettings(const GlobalSettings& settings,
             scaleIdx = i;
     scaleBar_.setSelectedIndex(scaleIdx, false);
 
+    // Set accent colour segment from saved setting
+    static constexpr std::uint32_t kAccentValues[6] = {
+        0xff22c8ffU, 0xffd946efU, 0xff10b981U, 0xfff59e0bU, 0xff8b5cf6U, 0xffef4444U
+    };
+    int accentIdx = 0;
+    for (int i = 0; i < 6; ++i)
+    {
+        if (kAccentValues[i] == settings.accentColor)
+        {
+            accentIdx = i;
+            break;
+        }
+    }
+    accentBar_.setSelectedIndex(accentIdx, false);
+
     hasSavedFeedback_ = false;
     feedbackText_ = "Changes save automatically.";
     if (prevOneDrive != isOneDrive_)
@@ -258,7 +298,7 @@ juce::Rectangle<int> SettingsOverlay::computeCardRect() const
 {
     const float ease = easeOutCubic(openAnim_);
     const int baseW = juce::jlimit(340, 612, getWidth() - 48);
-    const int targetH = isOneDrive_ ? 472 : 444;
+    const int targetH = isOneDrive_ ? 528 : 500;
     const int baseH = std::min(targetH, std::max(380, getHeight() - 32));
     const int shrink = static_cast<int>(std::round((1.0f - ease) * 16.0f));
     const int slideY = static_cast<int>(std::round((1.0f - ease) * -12.0f));
@@ -306,6 +346,17 @@ void SettingsOverlay::resized()
         const int segW = std::min(276, std::max(180, srRowRect_.getWidth() - 196));
         sampleRateBar_.setBounds(srRowRect_.withLeft(srRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 30));
         scaleBar_.setBounds(scaleRowRect_.withLeft(scaleRowRect_.getRight() - segW).withSizeKeepingCentre(segW, 30));
+    }
+
+    body.removeFromTop(9);
+
+    // Module Card 3: Accent LED Colour (single row)
+    accentRowRect_ = body.removeFromTop(47);
+    {
+        auto acRow = accentRowRect_.reduced(16, 4);
+        acRow.removeFromTop(10); // label header row handled by paint()
+        const int accentSegW = std::min(320, std::max(220, accentRowRect_.getWidth() - 200));
+        accentBar_.setBounds(accentRowRect_.withLeft(accentRowRect_.getRight() - accentSegW).withSizeKeepingCentre(accentSegW, 30));
     }
 
     body.removeFromTop(9);
@@ -484,6 +535,23 @@ void SettingsOverlay::paint(juce::Graphics& g)
         drawHairlineGradientDivider(g, audF.getX() + 14.0f, audF.getRight() - 14.0f,
                                     static_cast<float>(srRowRect_.getBottom()) + 0.5f, 0.36f);
         drawRowLabel(scaleRowRect_, "UI SCALE", "HiDPI & 4K display scaling");
+
+        // Accent colour row label
+        {
+            const float maxW = std::max(80.0f, static_cast<float>(accentBar_.getX() - accentRowRect_.getX() - 12));
+            const float rx = static_cast<float>(accentRowRect_.getX());
+            const float cy = static_cast<float>(accentRowRect_.getCentreY());
+            g.setColour(colours::textPrimary);
+            g.setFont(makeTrackedLabelFont(8.8f, true));
+            g.drawText("ACCENT LED COLOUR",
+                       juce::Rectangle<float>(rx, cy - 14.5f, maxW, 14.0f),
+                       juce::Justification::centredLeft, false);
+            g.setColour(colours::textDim);
+            g.setFont(makeFont(10.1f));
+            g.drawText("Knobs, buttons, bars, glow",
+                       juce::Rectangle<float>(rx, cy + 1.0f, maxW, 14.0f),
+                       juce::Justification::centredLeft, true);
+        }
     }
 
     // ---- Keyboard Shortcuts Tray (mathematically centered) ----

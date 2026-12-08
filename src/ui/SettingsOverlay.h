@@ -61,6 +61,7 @@ private:
     juce::Rectangle<int> audioCardRect_;
     juce::Rectangle<int> srRowRect_;
     juce::Rectangle<int> scaleRowRect_;
+    juce::Rectangle<int> accentRowRect_;
     juce::Rectangle<int> guideBoxRect_;
     juce::Rectangle<int> devCardRect_;
     juce::Rectangle<int> footerRect_;
@@ -73,6 +74,7 @@ private:
     AnimatedActionButton resetBtn_ { "Use Default" };
     BacklitSegmentBar sampleRateBar_;
     BacklitSegmentBar scaleBar_;
+    BacklitSegmentBar accentBar_;
     AnimatedActionButton closeBtn_ { "Done" };
 
     std::unique_ptr<juce::FileChooser> folderChooser_;

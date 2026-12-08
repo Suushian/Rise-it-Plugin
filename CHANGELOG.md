@@ -13,6 +13,8 @@ All notable milestones and releases for **RiseIt** (`VST3`, Windows x64, FL Stud
   - **Clean Bottom Status Bar:** Removed the bottom-right `DEVELOPED BY SUSHIAN` pill and the diagonal corner resize grip (`ResizableCornerComponent`, `setResizable(false, false)`) for a minimal, distraction-free bottom edge (`UI Scale 100%..200%` in Settings and programmatic `More ▾` drawer expansion remain active).
   - **`Settings` Overlay:** Added a dedicated `44 px` glass **`DEVELOPED & DESIGNED BY SUSHIAN`** signature banner card alongside **`RISEIT V1.1.1 / Reverse-Reverb Riser Engine`**, plus an upgraded glowing `Orbitron` **`SUSHIAN`** chip in the header (fits cleanly inside both `560 px` default and `516 px` minimum height).
   - **`Preset Browser` Footer:** Added an engraved **`● FACTORY SOUND DESIGN BY SUSHIAN`** micro-signature beneath the bottom-right click hint.
+- **Accent LED Colour Picker (`SettingsOverlay` + `SettingsManager`):** Added `accentColor` (ARGB) to `GlobalSettings` with 6 curated hardware LED swatches (Electric Cyan default, Magenta, Emerald, Amber, Violet, Rose). Persisted in `settings.json` and applied live to knobs, buttons, bars, glow arcs, and tooltip accents via `RiseItLookAndFeel::setAccentColor()`.
+- **Preset Morphing (A → Blend → B) (`PluginEditor`):** Added morph slider (0%..100%) interpolating between two factory presets' RenderParams (intensity, pitch sweep, stutter, filter, space, width, level, slice, rev tone/density, curve bend). Morph Mode segment bar selects Off / A / Blend / B. Morph name displayed as `"Morph: PresetA -> PresetB"`.
 
 ## [1.1.0] — 2026-12-08 (Core DSP Overhaul — True Reverse-Reverb Riser Engine)
 ### Changed

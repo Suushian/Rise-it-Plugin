@@ -6,7 +6,9 @@
 #include <cctype>
 #include <cstdint>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
+#include <string>
 #include <vector>
 
 namespace riseit
@@ -231,6 +233,7 @@ GlobalSettings SettingsManager::sanitize(const GlobalSettings& raw)
     {
         s.uiScalePercent = 100;
     }
+    s.accentColor = raw.accentColor;
     return s;
 }
 
@@ -242,7 +245,8 @@ std::string SettingsManager::serializeJson(const GlobalSettings& raw)
         << "  \"schemaVersion\": " << s.schemaVersion << ",\n"
         << "  \"exportDirectory\": \"" << escapeJsonString(s.exportDirectory) << "\",\n"
         << "  \"exportSampleRate\": " << s.exportSampleRate << ",\n"
-        << "  \"uiScalePercent\": " << s.uiScalePercent << "\n"
+        << "  \"uiScalePercent\": " << s.uiScalePercent << ",\n"
+        << "  \"accentColor\": \"" << std::hex << std::uppercase << std::setfill('0') << std::setw(8) << s.accentColor << std::dec << "\"\n"
         << "}\n";
     return oss.str();
 }
@@ -293,6 +297,20 @@ bool SettingsManager::parseJson(std::string_view jsonText, GlobalSettings& outSe
         {
             if (!parseJsonInt(jsonText, pos, parsed.uiScalePercent))
                 return false;
+        }
+        else if (key == "accentColor")
+        {
+            std::string hexStr;
+            if (!parseJsonString(jsonText, pos, hexStr))
+                return false;
+            try
+            {
+                parsed.accentColor = static_cast<std::uint32_t>(std::stoul(hexStr, nullptr, 16));
+            }
+            catch (...)
+            {
+                parsed.accentColor = 0xff22c8ffU;
+            }
         }
         else
         {
