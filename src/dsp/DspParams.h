@@ -125,7 +125,7 @@ struct RenderParams
     // Primary sound macros (7 top-level controls per 04-ux-spec.md)
     double intensity = 1.0;          // [0..1] scales lane endpoints
     double pitchStartSemitones = 0.0;
-    double pitchEndSemitones = 12.0; // [-24..+24]
+    double pitchEndSemitones = 0.0;  // [-24..+24] 0 = pure in-key reverse-reverb pull
     double stutterAmount = 0.0;      // [0..1] 0 = bypass
     double filterAmount = 0.5;       // [0..1] top-level Filter macro depth
     double spaceAmount = 0.0;        // [0..1] 0 = bypass (reverb + delay send/wet)
@@ -135,6 +135,16 @@ struct RenderParams
     // Automation curve
     CurveType curve = CurveType::Exponential;
     double curveBend = 0.0; // [-1..+1]
+
+    // Reverse-Reverb Base (core foundation of every riser in v1.1+):
+    // Auto-slices the initial sliceSec of the sample (optionally skipping leading silence),
+    // applies dense 100%-wet modulated FDN reverb (+ optional octave shimmer), and reverses it
+    // aligned directly to the drop climax.
+    double sliceSec = 0.75;           // [0.20..2.00] seconds captured from sample onset
+    bool skipLeadingSilence = true;   // auto-skip leading silence before slicing
+    double revTone = 0.62;            // [0..1] pre-reverse reverb brightness / damping
+    double revShimmer = 0.0;          // [0..1] octave-up shimmer fed into reverb tank
+    double revDensity = 0.62;         // [0.20..1.0] tail sustain fullness across bars
 
     // Stutter advanced controls (FR-14, 03-dsp-spec.md)
     StutterRate stutterMaxRate = StutterRate::SixtyFourth;
@@ -207,13 +217,18 @@ struct RenderParams
 
         p.intensity = clampFinite(p.intensity, 0.0, 1.0, 1.0);
         p.pitchStartSemitones = clampFinite(p.pitchStartSemitones, -24.0, 24.0, 0.0);
-        p.pitchEndSemitones = clampFinite(p.pitchEndSemitones, -24.0, 24.0, 12.0);
+        p.pitchEndSemitones = clampFinite(p.pitchEndSemitones, -24.0, 24.0, 0.0);
         p.stutterAmount = clampFinite(p.stutterAmount, 0.0, 1.0, 0.0);
         p.filterAmount = clampFinite(p.filterAmount, 0.0, 1.0, 0.5);
         p.spaceAmount = clampFinite(p.spaceAmount, 0.0, 1.0, 0.0);
         p.widthAmount = clampFinite(p.widthAmount, 0.0, 1.0, 0.0);
         p.level = clampFinite(p.level, 0.0, 2.0, 1.0);
         p.curveBend = clampFinite(p.curveBend, -1.0, 1.0, 0.0);
+
+        p.sliceSec = clampFinite(p.sliceSec, 0.20, 2.00, 0.75);
+        p.revTone = clampFinite(p.revTone, 0.0, 1.0, 0.62);
+        p.revShimmer = clampFinite(p.revShimmer, 0.0, 1.0, 0.0);
+        p.revDensity = clampFinite(p.revDensity, 0.20, 1.0, 0.62);
 
         p.stutterMaxRate = sanitizeStutterRate(static_cast<int>(p.stutterMaxRate));
         p.stutterFrozenPos = clampFinite(p.stutterFrozenPos, 0.0, 0.9, 0.25);
@@ -315,6 +330,13 @@ inline RenderParams makeBatchVariation(const RenderParams& base, int variationIn
     {
         v.noiseAmount = std::clamp(v.noiseAmount + 0.09 * rng.nextDoubleSigned(), 0.05, 0.90);
     }
+
+    // 7. Subtle organic Reverse-Reverb Base variation (keeps key & musical identity intact)
+    v.sliceSec = std::clamp(v.sliceSec + 0.09 * tier * rng.nextDoubleSigned(), 0.20, 2.00);
+    v.revTone = std::clamp(v.revTone + 0.09 * tier * rng.nextDoubleSigned(), 0.05, 0.98);
+    v.revDensity = std::clamp(v.revDensity + 0.08 * tier * rng.nextDoubleSigned(), 0.20, 0.98);
+    if (v.revShimmer > 0.02)
+        v.revShimmer = std::clamp(v.revShimmer + 0.09 * rng.nextDoubleSigned(), 0.02, 0.95);
 
     return v.sanitized();
 }

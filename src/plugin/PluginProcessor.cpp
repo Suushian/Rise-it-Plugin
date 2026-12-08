@@ -1166,6 +1166,11 @@ void RiseItAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     root->setProperty("batchCount", params_.batchCount);
 
     auto advObj = std::make_unique<juce::DynamicObject>();
+    advObj->setProperty("sliceSec", params_.sliceSec);
+    advObj->setProperty("skipLeadingSilence", params_.skipLeadingSilence);
+    advObj->setProperty("revTone", params_.revTone);
+    advObj->setProperty("revShimmer", params_.revShimmer);
+    advObj->setProperty("revDensity", params_.revDensity);
     advObj->setProperty("curve", curveTypeToString(params_.curve));
     advObj->setProperty("curveBend", params_.curveBend);
     advObj->setProperty("stutterMaxRate", static_cast<int>(params_.stutterMaxRate));
@@ -1312,6 +1317,11 @@ void RiseItAudioProcessor::setStateInformation(const void* data, int sizeInBytes
 
         if (auto* aObj = pObj->getProperty("advanced").getDynamicObject())
         {
+            if (readNumericProp(aObj, "sliceSec", num))         restored.sliceSec = num;
+            if (readBoolProp(aObj, "skipLeadingSilence", flag)) restored.skipLeadingSilence = flag;
+            if (readNumericProp(aObj, "revTone", num))          restored.revTone = num;
+            if (readNumericProp(aObj, "revShimmer", num))       restored.revShimmer = num;
+            if (readNumericProp(aObj, "revDensity", num))       restored.revDensity = num;
             if (readStringProp(aObj, "curve", str))             restored.curve = curveTypeFromString(str);
             if (readNumericProp(aObj, "curveBend", num))        restored.curveBend = num;
             if (readNumericProp(aObj, "stutterMaxRate", num))   restored.stutterMaxRate = dsp::sanitizeStutterRate(static_cast<int>(std::llround(num)));

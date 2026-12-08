@@ -231,9 +231,9 @@ private:
     static constexpr int kDefaultWidth = 860;
     static constexpr int kMinWidth = 780;
     static constexpr int kCollapsedHeight = 560;
-    static constexpr int kExpandedHeight = 724;
+    static constexpr int kExpandedHeight = 773;
     static constexpr int kMinCollapsedHeight = 516;
-    static constexpr int kMinExpandedHeight = 680;
+    static constexpr int kMinExpandedHeight = 729;
 
     RiseItAudioProcessor& processor_;
     ui::RiseItLookAndFeel lookAndFeel_;
@@ -295,7 +295,13 @@ private:
     ui::BacklitSegmentBar noiseBar_;
     ChevronToggleButton advancedToggleBtn_ { "More" };
 
-    // Expandable Advanced drawer (3 organized rows; Batch 1x|3x|5x lives cleanly here per 04-ux-spec)
+    // Expandable Advanced drawer (4 organized rows: Reverse-Reverb Base + Curve/Filter/Space)
+    juce::Slider sliceSecSlider_;
+    juce::Slider revToneSlider_;
+    juce::Slider revShimmerSlider_;
+    juce::Slider revDensitySlider_;
+    juce::TextButton skipSilenceBtn_ { "Skip Silence" };
+
     juce::ComboBox curveBox_;
     juce::Slider bendSlider_;
     juce::Slider pitchStartSlider_;

@@ -864,8 +864,8 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
 
     // ---- 6 Orbital Satellite Knobs (Left: PITCH, STUTTER, FILTER | Right: SPACE, WIDTH, LEVEL) ----
     pitchKnob_ = std::make_unique<MacroKnob>(
-        "PITCH", -24.0, 24.0, 1.0, 12.0, formatSemitones,
-        "End pitch offset (-24..+24 st). Drives spectral climb or tape speed-up.",
+        "PITCH", -24.0, 24.0, 1.0, 0.0, formatSemitones,
+        "End pitch offset (-24..+24 st). 0 st = pure in-key reverse reverb; non-zero adds Stretch or Tape sweep.",
         [this]() -> std::optional<double>
         {
             if (auto pp = getActiveFactoryPresetParams())
@@ -1035,11 +1035,70 @@ RiseItAudioProcessorEditor::RiseItAudioProcessorEditor(RiseItAudioProcessor& pro
     };
     addAndMakeVisible(noiseBar_);
 
-    advancedToggleBtn_.setTooltip("Show/hide fine-tuning controls: curves, filter Hz, stutter rate, space, batch & seed (Shortcut: A).");
+    advancedToggleBtn_.setTooltip("Show/hide fine-tuning controls: Reverse-Reverb slice/tone/shimmer, curves, filter Hz, stutter, space, batch & seed (Shortcut: A).");
     advancedToggleBtn_.onClick = [this] { toggleAdvancedDrawer(); };
     addAndMakeVisible(advancedToggleBtn_);
 
-    // ---- Expandable Advanced Drawer (3 Organized Rows; includes Batch 1x|3x|5x per 04-ux-spec) ----
+    // ---- Expandable Advanced Drawer (4 Organized Rows: Reverse-Reverb Base + Curve/Filter/Space) ----
+    setupMiniSlider(sliceSecSlider_, 0.20, 2.00, 0.05, 0.75, "s",
+                    "Auto-slice length captured from the start of your sample before heavy reverb & reverse (0.20..2.00 s).", 44);
+    sliceSecSlider_.setNumDecimalPlacesToDisplay(2);
+    sliceSecSlider_.onValueChange = [this]
+    {
+        const double sec = sliceSecSlider_.getValue();
+        waveformView_.setAutoSliceSettings(sec, snapshot_.params.skipLeadingSilence);
+        processor_.mutateParams([sec](dsp::RenderParams& p) { p.sliceSec = sec; },
+                                "Slice length changed. Re-render required.");
+    };
+    addChildComponent(sliceSecSlider_);
+    attachContextMenu(sliceSecSlider_, "Reverse Slice", 0.75, [](double v) { return juce::String(v, 2) + " s"; });
+
+    setupMiniSlider(revToneSlider_, 0.0, 100.0, 1.0, 62.0, "%",
+                    "Brightness / damping of the heavy 100%-wet pre-reverse reverb cloud (0% warm dark .. 100% airy glass).", 38);
+    revToneSlider_.onValueChange = [this]
+    {
+        const double t = revToneSlider_.getValue() * 0.01;
+        processor_.mutateParams([t](dsp::RenderParams& p) { p.revTone = t; },
+                                "Reverb tone changed. Re-render required.");
+    };
+    addChildComponent(revToneSlider_);
+    attachContextMenu(revToneSlider_, "Reverb Tone", 62.0, formatPercent);
+
+    setupMiniSlider(revShimmerSlider_, 0.0, 100.0, 1.0, 0.0, "%",
+                    "Angelic octave-up (+12 st) shimmer blended into the reverse-reverb tank.", 38);
+    revShimmerSlider_.onValueChange = [this]
+    {
+        const double sh = revShimmerSlider_.getValue() * 0.01;
+        processor_.mutateParams([sh](dsp::RenderParams& p) { p.revShimmer = sh; },
+                                "Shimmer changed. Re-render required.");
+    };
+    addChildComponent(revShimmerSlider_);
+    attachContextMenu(revShimmerSlider_, "Reverb Shimmer", 0.0, formatPercent);
+
+    setupMiniSlider(revDensitySlider_, 20.0, 100.0, 1.0, 62.0, "%",
+                    "Reverse-reverb tail sustain fullness across bars (low = steep last-beat suction, high = huge cathedral wall).", 38);
+    revDensitySlider_.onValueChange = [this]
+    {
+        const double d = revDensitySlider_.getValue() * 0.01;
+        processor_.mutateParams([d](dsp::RenderParams& p) { p.revDensity = d; },
+                                "Tail density changed. Re-render required.");
+    };
+    addChildComponent(revDensitySlider_);
+    attachContextMenu(revDensitySlider_, "Tail Density", 62.0, formatPercent);
+
+    skipSilenceBtn_.setMouseClickGrabsKeyboardFocus(false);
+    skipSilenceBtn_.setClickingTogglesState(true);
+    skipSilenceBtn_.setTooltip("Automatically skip quiet lead-in silence before slicing the first syllable or transient.");
+    skipSilenceBtn_.onClick = [this]
+    {
+        const bool skip = skipSilenceBtn_.getToggleState();
+        skipSilenceBtn_.setButtonText(skip ? "Skip Silence" : "From Start");
+        waveformView_.setAutoSliceSettings(snapshot_.params.sliceSec, skip);
+        processor_.mutateParams([skip](dsp::RenderParams& p) { p.skipLeadingSilence = skip; },
+                                "Silence skip changed. Re-render required.");
+    };
+    addChildComponent(skipSilenceBtn_);
+
     curveBox_.setMouseClickGrabsKeyboardFocus(false);
     curveBox_.addItem("Linear", 1);
     curveBox_.addItem("Exponential", 2);
@@ -1777,6 +1836,7 @@ void RiseItAudioProcessorEditor::advanceAnimationFrame(double timestampSec, bool
         advFadeAnim_ = ui::dampTowards(advFadeAnim_, 1.0f, 18.0f, dt);
         const float a = std::clamp(advFadeAnim_, 0.0f, 1.0f);
         for (juce::Component* c : std::initializer_list<juce::Component*>{
+                 &sliceSecSlider_, &revToneSlider_, &revShimmerSlider_, &revDensitySlider_, &skipSilenceBtn_,
                  &curveBox_, &bendSlider_, &pitchStartSlider_, &resonanceSlider_, &batchBar_, &seedSlider_, &seedRandBtn_,
                  &hpStartSlider_, &hpEndSlider_, &lpStartSlider_, &lpEndSlider_, &stutterRateBox_, &stutterSrcBtn_,
                  &noiseAmtSlider_, &spaceBalSlider_, &reverbDecaySlider_, &delayDivBox_, &delayFbSlider_, &monoSafetyBtn_ })
@@ -1964,6 +2024,14 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     noiseBar_.setBarEnabled(controlsEnabled);
 
     // Advanced drawer controls
+    sliceSecSlider_.setValue(snapshot_.params.sliceSec, juce::dontSendNotification);
+    revToneSlider_.setValue(std::round(snapshot_.params.revTone * 100.0), juce::dontSendNotification);
+    revShimmerSlider_.setValue(std::round(snapshot_.params.revShimmer * 100.0), juce::dontSendNotification);
+    revDensitySlider_.setValue(std::round(snapshot_.params.revDensity * 100.0), juce::dontSendNotification);
+    skipSilenceBtn_.setToggleState(snapshot_.params.skipLeadingSilence, juce::dontSendNotification);
+    skipSilenceBtn_.setButtonText(snapshot_.params.skipLeadingSilence ? "Skip Silence" : "From Start");
+    waveformView_.setAutoSliceSettings(snapshot_.params.sliceSec, snapshot_.params.skipLeadingSilence);
+
     const int curveId = (snapshot_.params.curve == dsp::CurveType::Linear)
                             ? 1
                             : (snapshot_.params.curve == dsp::CurveType::SCurve ? 3 : 2);
@@ -1989,6 +2057,11 @@ void RiseItAudioProcessorEditor::syncUiFromProcessor(bool force)
     monoSafetyBtn_.setToggleState(snapshot_.params.lowEndMonoSafety, juce::dontSendNotification);
     monoSafetyBtn_.setButtonText(snapshot_.params.lowEndMonoSafety ? "Mono <120Hz" : "Full Stereo");
 
+    sliceSecSlider_.setEnabled(controlsEnabled);
+    revToneSlider_.setEnabled(controlsEnabled);
+    revShimmerSlider_.setEnabled(controlsEnabled);
+    revDensitySlider_.setEnabled(controlsEnabled);
+    skipSilenceBtn_.setEnabled(controlsEnabled);
     curveBox_.setEnabled(controlsEnabled);
     bendSlider_.setEnabled(controlsEnabled);
     pitchStartSlider_.setEnabled(controlsEnabled);
@@ -2284,9 +2357,10 @@ void RiseItAudioProcessorEditor::resized()
         batchRowRect_ = {};
     }
 
-    // 5. Expandable 3-Row Advanced Drawer (154 px when open; contains Batch 1x|3x|5x)
+    // 5. Expandable 4-Row Advanced Drawer (203 px when open: Reverse-Reverb Base + Curve/Filter/Space)
     const bool showAdv = advancedOpen_;
     for (juce::Component* c : std::initializer_list<juce::Component*>{
+             &sliceSecSlider_, &revToneSlider_, &revShimmerSlider_, &revDensitySlider_, &skipSilenceBtn_,
              &curveBox_, &bendSlider_, &pitchStartSlider_, &resonanceSlider_, &batchBar_, &seedSlider_, &seedRandBtn_,
              &hpStartSlider_, &hpEndSlider_, &lpStartSlider_, &lpEndSlider_, &stutterRateBox_, &stutterSrcBtn_,
              &noiseAmtSlider_, &spaceBalSlider_, &reverbDecaySlider_, &delayDivBox_, &delayFbSlider_, &monoSafetyBtn_ })
@@ -2296,7 +2370,7 @@ void RiseItAudioProcessorEditor::resized()
 
     if (showAdv)
     {
-        advancedRect_ = main.removeFromBottom(154);
+        advancedRect_ = main.removeFromBottom(203);
         main.removeFromBottom(7);
 
         auto adv = advancedRect_.reduced(14, 9);
@@ -2308,6 +2382,18 @@ void RiseItAudioProcessorEditor::resized()
             row.removeFromLeft(gap);
             return cell;
         };
+
+        // Row 0: Reverse-Reverb Base (Slice | Rev Tone | Shimmer | Tail Density | Skip Silence)
+        auto r0 = adv.removeFromTop(rowH);
+        const int r0BtnW = 96;
+        const int r0Flex = juce::jmax(96, (r0.getWidth() - r0BtnW - 36) / 4);
+        sliceSecSlider_.setBounds(layoutRowItem(r0, r0Flex));
+        revToneSlider_.setBounds(layoutRowItem(r0, r0Flex));
+        revShimmerSlider_.setBounds(layoutRowItem(r0, r0Flex));
+        revDensitySlider_.setBounds(layoutRowItem(r0, r0Flex));
+        skipSilenceBtn_.setBounds(r0.withTrimmedTop(14));
+
+        adv.removeFromTop(11);
 
         // Row 1: Curve | Bend | Pitch Start | Resonance | Batch 1x/3x/5x | Seed + Rand
         auto r1 = adv.removeFromTop(rowH);
@@ -2603,44 +2689,57 @@ void RiseItAudioProcessorEditor::paint(juce::Graphics& g)
         drawSepDot(static_cast<float>(endRight) + 8.0f);
     }
 
-    // 5. Expandable 3-Row Advanced Drawer
+    // 5. Expandable 4-Row Advanced Drawer
     if (advancedOpen_ && !advancedRect_.isEmpty())
     {
         const float a = std::clamp(advFadeAnim_, 0.15f, 1.0f);
         const auto ar = advancedRect_.toFloat();
         drawDrawerGlass(g, ar, 11.0f);
 
-        g.setColour(ui::colours::border.withAlpha(0.26f * a));
-        g.drawHorizontalLine(advancedRect_.getY() + 52, ar.getX() + 14.0f, ar.getRight() - 14.0f);
-        g.drawHorizontalLine(advancedRect_.getY() + 101, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        // Subtle emerald-cyan wash highlighting Row 0 (Reverse-Reverb Base)
+        g.setColour(ui::colours::ok.withAlpha(0.045f * a));
+        g.fillRoundedRectangle(ar.getX() + 4.0f, ar.getY() + 4.0f, ar.getWidth() - 8.0f, 46.0f, 7.0f);
 
+        g.setColour(ui::colours::ok.withAlpha(0.24f * a));
+        g.drawHorizontalLine(advancedRect_.getY() + 52, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        g.setColour(ui::colours::border.withAlpha(0.26f * a));
+        g.drawHorizontalLine(advancedRect_.getY() + 101, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+        g.drawHorizontalLine(advancedRect_.getY() + 150, ar.getX() + 14.0f, ar.getRight() - 14.0f);
+
+        const auto baseCol = ui::colours::ok.brighter(0.25f).withAlpha(a);
         const auto lblCol = ui::colours::textLabel.withAlpha(a);
-        auto labelAbove = [&](const juce::Component& c, const juce::String& title)
+        auto labelAbove = [&](const juce::Component& c, const juce::String& title, juce::Colour col)
         {
             const auto b = c.getBounds();
             drawCompactLabel(g, { b.getX(), b.getY() - 14, juce::jmax(56, b.getWidth()), 13 },
-                             title, juce::Justification::centredLeft, lblCol);
+                             title, juce::Justification::centredLeft, col);
         };
-        labelAbove(curveBox_, "CURVE");
-        labelAbove(bendSlider_, "BEND");
-        labelAbove(pitchStartSlider_, "PITCH START");
-        labelAbove(resonanceSlider_, "RESONANCE");
-        labelAbove(batchBar_, "BATCH");
-        labelAbove(seedSlider_, "SEED");
+        labelAbove(sliceSecSlider_, "REV SLICE", baseCol);
+        labelAbove(revToneSlider_, "REV TONE", baseCol);
+        labelAbove(revShimmerSlider_, "SHIMMER", baseCol);
+        labelAbove(revDensitySlider_, "TAIL DENSITY", baseCol);
+        labelAbove(skipSilenceBtn_, "ONSET", baseCol);
 
-        labelAbove(hpStartSlider_, "HP START");
-        labelAbove(hpEndSlider_, "HP END");
-        labelAbove(lpStartSlider_, "LP START");
-        labelAbove(lpEndSlider_, "LP END");
-        labelAbove(stutterRateBox_, "MAX RATE");
-        labelAbove(stutterSrcBtn_, "SOURCE");
+        labelAbove(curveBox_, "CURVE", lblCol);
+        labelAbove(bendSlider_, "BEND", lblCol);
+        labelAbove(pitchStartSlider_, "PITCH START", lblCol);
+        labelAbove(resonanceSlider_, "RESONANCE", lblCol);
+        labelAbove(batchBar_, "BATCH", lblCol);
+        labelAbove(seedSlider_, "SEED", lblCol);
 
-        labelAbove(noiseAmtSlider_, "NOISE AMT");
-        labelAbove(spaceBalSlider_, "REV / DLY");
-        labelAbove(reverbDecaySlider_, "DECAY");
-        labelAbove(delayDivBox_, "DLY DIV");
-        labelAbove(delayFbSlider_, "FEEDBACK");
-        labelAbove(monoSafetyBtn_, "LOW-END");
+        labelAbove(hpStartSlider_, "HP START", lblCol);
+        labelAbove(hpEndSlider_, "HP END", lblCol);
+        labelAbove(lpStartSlider_, "LP START", lblCol);
+        labelAbove(lpEndSlider_, "LP END", lblCol);
+        labelAbove(stutterRateBox_, "MAX RATE", lblCol);
+        labelAbove(stutterSrcBtn_, "SOURCE", lblCol);
+
+        labelAbove(noiseAmtSlider_, "NOISE AMT", lblCol);
+        labelAbove(spaceBalSlider_, "REV / DLY", lblCol);
+        labelAbove(reverbDecaySlider_, "DECAY", lblCol);
+        labelAbove(delayDivBox_, "DLY DIV", lblCol);
+        labelAbove(delayFbSlider_, "FEEDBACK", lblCol);
+        labelAbove(monoSafetyBtn_, "LOW-END", lblCol);
     }
 
     // 6. Optional Batch Variation Strip (Ready & batch > 1 only)

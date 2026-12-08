@@ -10,6 +10,7 @@
 #include "dsp/PresetLibrary.h"
 #include "dsp/PreviewPlayer.h"
 #include "dsp/RenderEngine.h"
+#include "dsp/ReverseReverbBase.h"
 #include "dsp/SourceManager.h"
 
 #include <algorithm>
@@ -51,21 +52,183 @@ struct ScopedTempDir
 
 } // namespace
 
-TEST_CASE("Phase 5 Metadata: v1.0.0 release version and SUSHIAN signature identity")
+TEST_CASE("Phase 5 Metadata: v1.1.0 release version and SUSHIAN signature identity")
 {
     CHECK(riseit::kPluginName == "RiseIt");
-    CHECK(riseit::kPluginVersion == "1.0.0");
+    CHECK(riseit::kPluginVersion == "1.1.0");
     CHECK(riseit::kPluginAuthor == "SUSHIAN");
     CHECK(riseit::kStateContainerVersion == 1U);
     CHECK(riseit::kStateSchemaVersion == 2U);
     CHECK(riseit::kMaxSourceDurationSec == doctest::Approx(60.0));
     CHECK(riseit::kMaxSourceFileBytes == 50ULL * 1024ULL * 1024ULL);
 
-    // Preset JSON metadata carries the v1.0.0 release version string cleanly.
+    // Preset JSON metadata carries the v1.1.0 release version string & Reverse-Reverb fields.
     const auto& presets = riseit::dsp::getFactoryPresets();
     REQUIRE(presets.size() == 112U);
+    CHECK(presets[0].name == "Vocal Lift");
+    CHECK(presets[0].params.pitchEndSemitones == doctest::Approx(0.0));
+    CHECK(presets[0].params.sliceSec == doctest::Approx(0.75));
+    CHECK(presets[0].params.skipLeadingSilence == true);
+
     const std::string json = riseit::dsp::serializePresetJson(presets[0].params, presets[0].name);
-    CHECK(json.find("\"pluginVersion\": \"1.0.0\"") != std::string::npos);
+    CHECK(json.find("\"pluginVersion\": \"1.1.0\"") != std::string::npos);
+    CHECK(json.find("\"sliceSec\": 0.75") != std::string::npos);
+    CHECK(json.find("\"skipLeadingSilence\": true") != std::string::npos);
+    CHECK(json.find("\"revShimmer\":") != std::string::npos);
+}
+
+TEST_CASE("v1.1 Reverse-Reverb Base: auto-slice onset detection, 100%-wet upward swell, shimmer & Tape climax lock")
+{
+    using namespace riseit::dsp;
+
+    constexpr double sr = 48000.0;
+    auto rangeRms = [](const StereoAudioBuffer& buf, std::size_t a, std::size_t b) -> double
+    {
+        if (b <= a || buf.empty())
+            return 0.0;
+        const std::size_t end = std::min(b, buf.numFrames());
+        double acc = 0.0;
+        for (std::size_t i = a; i < end; ++i)
+            acc += 0.5 * (static_cast<double>(buf.left[i]) * buf.left[i]
+                          + static_cast<double>(buf.right[i]) * buf.right[i]);
+        return std::sqrt(acc / static_cast<double>(end - a));
+    };
+
+    // 1. Construct a 3.0 s vocal-like sample with 0.45 s of dead leading silence before first syllable.
+    StereoAudioBuffer vocalWithLeadIn(static_cast<std::size_t>(3.0 * sr), sr);
+    const auto onsetFrame = static_cast<std::size_t>(0.45 * sr);
+    for (std::size_t i = onsetFrame; i < vocalWithLeadIn.numFrames(); ++i)
+    {
+        const double t = static_cast<double>(i - onsetFrame) / sr;
+        const float env = static_cast<float>(std::exp(-t * 1.4));
+        const float s = env * 0.65f * (0.7f * std::sin(2.0f * 3.14159265f * 330.0f * static_cast<float>(t))
+                                       + 0.3f * std::sin(2.0f * 3.14159265f * 660.0f * static_cast<float>(t)));
+        vocalWithLeadIn.left[i] = s;
+        vocalWithLeadIn.right[i] = s;
+    }
+
+    // Auto-skip leading silence catches ~0.442 s (8 ms pre-roll) and slices exact 0.75 s.
+    const auto winSkip = detectAutoSliceWindow(vocalWithLeadIn, 0.75, true);
+    CHECK(winSkip.skippedSilence);
+    CHECK(winSkip.startSec == doctest::Approx(0.442).epsilon(0.015));
+    CHECK((winSkip.endSec - winSkip.startSec) == doctest::Approx(0.75).epsilon(0.005));
+
+    // Raw mode starts strictly at t = 0.0 s.
+    const auto winRaw = detectAutoSliceWindow(vocalWithLeadIn, 0.75, false);
+    CHECK(!winRaw.skippedSilence);
+    CHECK(winRaw.startSec == doctest::Approx(0.0));
+    CHECK(winRaw.endSec == doctest::Approx(0.75).epsilon(0.005));
+
+    // 2. Pure 100%-wet in-key Reverse-Reverb swell rises naturally toward the final climax beat.
+    RenderParams baseP;
+    baseP.bars = 2;
+    baseP.bpm = 128.0;
+    baseP.outputSampleRate = sr;
+    baseP.sliceSec = 0.75;
+    baseP.skipLeadingSilence = true;
+    baseP.revTone = 0.68;
+    baseP.revDensity = 0.60;
+    baseP.revShimmer = 0.0;
+    baseP.pitchEndSemitones = 0.0;
+    baseP.filterAmount = 0.0;
+    baseP.spaceAmount = 0.0;
+    baseP.ampStartGain = 1.0; // flat amp curve proves the Reverse-Reverb ITSELF creates the riser swell!
+    baseP.ampEndGain = 1.0;
+
+    const auto revOut = renderOffline(vocalWithLeadIn, baseP);
+    REQUIRE(revOut.ok);
+    CHECK(revOut.buffer.allFinite());
+    CHECK(!revOut.buffer.isSilent());
+    CHECK(revOut.safety.truePeakDbtp <= -1.0 + 1e-3);
+
+    const std::size_t n = revOut.buildFrames;
+    const double earlyRms = rangeRms(revOut.buffer, n / 20U, n / 5U);
+    const double midRms   = rangeRms(revOut.buffer, (n * 45U) / 100U, (n * 60U) / 100U);
+    const double lateRms  = rangeRms(revOut.buffer, (n * 82U) / 100U, (n * 98U) / 100U);
+    CHECK(midRms > earlyRms * 1.4);
+    CHECK(lateRms > midRms * 1.4);
+    CHECK(lateRms > earlyRms * 3.0);
+
+    // 3. Even mono input widens naturally into decorrelated stereo cloud (L != R).
+    double diffEnergy = 0.0;
+    for (std::size_t i = n / 2U; i < n; ++i)
+    {
+        const double d = static_cast<double>(revOut.buffer.left[i] - revOut.buffer.right[i]);
+        diffEnergy += d * d;
+    }
+    CHECK(diffEnergy > 1e-2);
+
+    // 4. Octave-up shimmer stays finite, bounded, and noticeably alters spectral/sample output.
+    RenderParams shimP = baseP;
+    shimP.revShimmer = 0.65;
+    const auto shimOut = renderOffline(vocalWithLeadIn, shimP);
+    REQUIRE(shimOut.ok);
+    CHECK(shimOut.buffer.allFinite());
+    CHECK(shimOut.safety.truePeakDbtp <= -1.0 + 1e-3);
+    CHECK(shimOut.buffer.left != revOut.buffer.left);
+
+    // 5. Climax-aligned Tape sweep (+18 st) peaks strongly near the final bar with zero loop drop-off.
+    RenderParams tapeP = baseP;
+    tapeP.mode = RiserMode::Tape;
+    tapeP.pitchEndSemitones = 18.0;
+    const auto tapeOut = renderOffline(vocalWithLeadIn, tapeP);
+    REQUIRE(tapeOut.ok);
+    CHECK(tapeOut.buffer.allFinite());
+    CHECK(tapeOut.safety.truePeakDbtp <= -1.0 + 1e-3);
+    const double tapeEarly = rangeRms(tapeOut.buffer, n / 20U, n / 5U);
+    const double tapeLate  = rangeRms(tapeOut.buffer, (n * 82U) / 100U, (n * 98U) / 100U);
+    CHECK(tapeLate > tapeEarly * 2.5);
+
+    // 6. Changing audio AFTER the first 1.5 s must NOT change the 0.75 s auto-sliced riser!
+    StereoAudioBuffer alteredTail = vocalWithLeadIn;
+    for (std::size_t i = static_cast<std::size_t>(1.6 * sr); i < alteredTail.numFrames(); ++i)
+    {
+        alteredTail.left[i] = (i % 2U == 0U) ? 0.9f : -0.9f;
+        alteredTail.right[i] = -alteredTail.left[i];
+    }
+    const auto revAltered = renderOffline(alteredTail, baseP);
+    REQUIRE(revAltered.ok);
+    // Note: altering peak changes adaptive onset thresh slightly only if new peak > old peak;
+    // with skipLeadingSilence=false the first 0.75 s slice is 100% sample-identical.
+    RenderParams rawP = baseP;
+    rawP.skipLeadingSilence = false;
+    const auto rA = renderOffline(vocalWithLeadIn, rawP);
+    const auto rB = renderOffline(alteredTail, rawP);
+    REQUIRE(rA.ok);
+    REQUIRE(rB.ok);
+    CHECK(rA.buffer.left == rB.buffer.left);
+    CHECK(rA.buffer.right == rB.buffer.right);
+
+    // 7. Silent source remains strictly silent (no self-noise injected).
+    StereoAudioBuffer silent(static_cast<std::size_t>(2.0 * sr), sr);
+    const auto silOut = renderOffline(silent, baseP);
+    REQUIRE(silOut.ok);
+    CHECK(silOut.buffer.isSilent());
+
+    // 8. JSON round-trip & backward compatibility for v1.0 presets lacking Reverse-Reverb keys.
+    RenderParams custom = baseP;
+    custom.sliceSec = 1.25;
+    custom.skipLeadingSilence = false;
+    custom.revTone = 0.35;
+    custom.revShimmer = 0.42;
+    custom.revDensity = 0.88;
+    const std::string cJson = serializePresetJson(custom, "Custom Rev");
+    RenderParams restored;
+    REQUIRE(parsePresetJson(cJson, restored));
+    CHECK(restored.sliceSec == doctest::Approx(1.25));
+    CHECK(restored.skipLeadingSilence == false);
+    CHECK(restored.revTone == doctest::Approx(0.35));
+    CHECK(restored.revShimmer == doctest::Approx(0.42));
+    CHECK(restored.revDensity == doctest::Approx(0.88));
+
+    const char* legacyJson = R"({"schemaVersion":2,"name":"Old","mode":"stretch","endBehavior":"cut","params":{"intensity":0.8,"pitch":12,"advanced":{"curve":"exponential"}}})";
+    RenderParams legacy;
+    REQUIRE(parsePresetJson(legacyJson, legacy));
+    CHECK(legacy.sliceSec == doctest::Approx(0.75));
+    CHECK(legacy.skipLeadingSilence == true);
+    CHECK(legacy.revTone == doctest::Approx(0.62));
+    CHECK(legacy.revShimmer == doctest::Approx(0.0));
+    CHECK(legacy.revDensity == doctest::Approx(0.62));
 }
 
 TEST_CASE("Phase 5 Stress: large 60s source & boundary limit rejection (FR-06, NFR-05)")

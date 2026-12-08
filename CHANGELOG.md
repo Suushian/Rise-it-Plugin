@@ -2,6 +2,22 @@
 
 All notable milestones and releases for **RiseIt** (`VST3`, Windows x64, FL Studio 26) are documented in this file.
 
+## [1.1.0] — 2026-12-08 (Core DSP Overhaul — True Reverse-Reverb Riser Engine)
+### Changed
+- **Universal Reverse-Reverb Riser Base (`src/dsp/ReverseReverbBase.{h,cpp}`):** Every riser and all **112 factory presets** are now built on the classic studio **Reverse-Reverb swell** pipeline instead of looping raw forward audio:
+  1. **Auto-Slice (`0.75 s` default, `0.20..2.00 s`):** Automatically skips quiet lead-in silence (adaptive onset detection + `8 ms` pre-roll, toggleable via `Skip Silence / From Start`) and captures the opening syllable/chord/transient with silky anti-click windowing, local slice DC removal, gentle `-6 dB` low-end mud shelf (`110 Hz`), and subtle mono stereoization.
+  2. **100%-Wet Zero-Metallic Cathedral Reverb:** 6 cascaded stereo Schroeder allpass diffusers feeding an 8-line LFO-modulated orthogonal Walsh-Hadamard FDN tank with build-length-adaptive RT60 (`targetDropDb = 46 - 24 * revDensity`), tone damping (`revTone`), optional dual-grain **octave-up shimmer (`revShimmer`)**, and club-safe stereo cross-coherence (`corr ≈ +0.20..+0.75`).
+  3. **Peak-Aligned True Reverse:** Automatically locates the forward wet bloom peak and reverses sample-for-sample so maximum density hits straight on the final downbeat with seamless fade-in from silence at bar 1 and automatic `-2.85 dBFS` pre-FX loudness normalization.
+  4. **Zero-Smear In-Key Bypass & Zero-Loop Tape Sweep:** Pure in-key `0 st` swells bypass `Stretch/Tape` completely (zero phase-vocoder coloration, ~190–284 ms renders); `Tape` mode integrates phase backwards from the climax sample so speed-ups never wrap around or drop off before the drop.
+- **Re-voiced All 112 Factory Presets (`src/dsp/PresetLibrary.cpp`):**
+  - Default `Vocal Lift` (#1), `Air Wash`, `Wide Bloom`, `Snare Build`, `Noise Climb`, `Subtle Transition`, and pure harmonic vocal/pad/utility pulls now stay cleanly **in-key (`0 st`)** while synth/EDM/tape/tension/bass/trap/downlifter presets layer pitch sweeps, resonant filters, `1/4..1/64` gated stutter rolls, shimmer, air noise, and `Ring` echo tails on top.
+  - Raised gentle rising `ampStartGain` floors so natural reverse-reverb tail growth stays rich right from bar 1; tuned `Downlifter` density and early falling curves for decisive drops.
+- **Live Visual Auto-Slice Highlight & Advanced Row (`WaveformView` + `PluginEditor`):**
+  - The oscilloscope waveform now highlights the exact captured **`REV SLICE 0.75s`** window inside the trimmed region (tracking live onset skip and manual start-handle drags!).
+  - Added a dedicated top row inside the `More ▾` drawer (`REV SLICE`, `REV TONE`, `SHIMMER`, `TAIL DENSITY`, `ONSET: Skip Silence / From Start`); collapsed `860×560` canvas stays untouched.
+- **Full Persistence & Compatibility:** Added `sliceSec`, `skipLeadingSilence`, `revTone`, `revShimmer`, `revDensity` to preset JSON and FL Studio `.flp` (`RSIT v1`) state persistence with full backward compatibility for `v1.0.0` projects and VST3 FUID (`Rsit`/`Rst0`).
+- **Tests (`tests/test_phase5.cpp`):** Added deep automated verification for silence onset skipping, raw start slicing, genuine upward reverse-reverb swell on flat amp envelope, mono-to-stereo widening, octave shimmer stability, climax-locked Tape sweeps, slice locality (ignoring un-sliced tail audio), silence preservation, and JSON backward compatibility (`42/42`, `20,428` assertions, `30/30` matrix `PASS`).
+
 ## [1.0.0] — 2026-12-07 (Personal Release — Phase 5)
 ### Added
 - **Personal `SUSHIAN` Signature & Branding:**

@@ -78,7 +78,7 @@ try {
         New-Item -ItemType Directory -Force -Path $Destination | Out-Null
     }
 
-    Write-Host "Installing RiseIt v1.0.0 (by SUSHIAN)" -ForegroundColor Cyan
+    Write-Host "Installing RiseIt v1.1.0 (by SUSHIAN)" -ForegroundColor Cyan
     Write-Host "  From: $Source"
     Write-Host "  To:   $target"
 
