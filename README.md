@@ -3,7 +3,7 @@
 > **نام محصول:** **RiseIt** (ریپو: `Rise-it-Plugin` — نهایی‌شده، رک. `AD-16`)  
 > **ریپو:** `https://github.com/Suushian/Rise-it-Plugin`  
 > **سیستم و میزبان هدف:** **Windows 11 x64** + **FL Studio 26**  
-> **وضعیت:** **فاز ۰، فاز ۱، فاز ۲، فاز ۳ و فاز ۴ تکمیل‌شده (`PASS`) — آماده شروع فاز ۵ (پایداری، تست استرس و بسته‌بندی نهایی)**. چیدمان مداری پرچم‌دار `v4.3`، تایپوگرافی داخلی (`Space Grotesk` + `JetBrains Mono`)، انیمیشن‌های همگام با `VBlank` سخت‌افزاری، **۱۱۲ preset کارخانه‌ای یکتا** در ۱۳ دسته‌بندی، مرورگر ۳ ستونه جستجوپذیر، Tooltipها/پاپ‌آپ‌ها و پنجره `Settings` یکپارچه، تست‌های واحد (`35/35`، `14,705/14,705` assertion)، بنچمارک (`16/16`، `Peak RSS: 115.4 MB`)، ماتریس ۳۰ سناریویی (`30/30 PASS`)، `pluginval v1.0.4` سطح ۵ و تست عملی در FL Studio 26 پاس شده‌اند.
+> **وضعیت:** **فاز ۰ تا فاز ۴ تکمیل‌شده (`PASS`) — فاز ۵ (`v1.0.0` + امضای `SUSHIAN`) اجرا و در Windows CI پاس شده (`PARTIAL` — در انتظار تأیید نهایی در FL Studio 26)**. نسخه `1.0.0` شامل نشان **`BY SUSHIAN`** در گوشه پایین-راست و هدر `Settings`، تست‌های استرس فاز ۵ (**`41/41`**، **`20,380/20,380`** assertion)، بنچمارک (`16/16`، `Peak RSS: 115.4 MB`)، ماتریس ۳۰ سناریویی (`30/30 PASS`)، `pluginval v1.0.4` سطح ۵، اسکریپت‌های `build-windows.ps1` و `install-vst3.ps1`، `CHANGELOG.md` و `docs/USER-GUIDE.md` آماده آزمایش است.
 
 ## هدف محصول
 یک پلاگین **VST3** برای **FL Studio 26** (Windows x64) که از یک لوپ یا سمپل ورودی، Riser آماده‌ی استفاده (تکی یا **Batch Variation** با ۳/۵ واریاسیون) بسازد و خروجی WAV 24-bit را بتوان مستقیم به Playlist درگ کرد.
@@ -33,13 +33,16 @@
 | [docs/08-report-template.md](docs/08-report-template.md) | قالب گزارش پایان هر فاز (`docs/reports/phase-X.md`) |
 | [docs/09-open-questions.md](docs/09-open-questions.md) | سؤال‌های باز، موارد مشخص‌شده و فرض‌های موقت |
 | [docs/decisions.md](docs/decisions.md) | تصمیم‌های معماری ثبت‌شده (`AD-01` تا `AD-18`) |
-| [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی فاز ۰ |
+| [docs/BUILD.md](docs/BUILD.md) | راهنمای Build، نصب `.vst3` و چک‌لیست تست دستی |
+| [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | راهنمای کوتاه استفاده شخصی از `RiseIt v1.0.0 (by SUSHIAN)` |
+| [CHANGELOG.md](CHANGELOG.md) | تاریخچه تغییرات نسخه `1.0.0` و فازهای ۰ تا ۵ |
 | [docs/reports/phase-0.md](docs/reports/phase-0.md) | گزارش نهایی فاز ۰ (`PASS`) |
 | [docs/reports/phase-1.md](docs/reports/phase-1.md) | گزارش نهایی فاز ۱ (`PASS` — موتور DSP آفلاین و benchmark) |
 | [docs/reports/phase-2.md](docs/reports/phase-2.md) | گزارش نهایی فاز ۲ (`PASS` — اتصال VST3، FLAC state، Preview و تأیید FL Studio 26) |
 | [docs/reports/phase-3.md](docs/reports/phase-3.md) | گزارش نهایی فاز ۳ (`PASS` — Stutter/Noise/Space/Width، ۱۲ preset، ماتریس `30/30` و تأیید FL Studio 26) |
 | [docs/reports/phase-4.md](docs/reports/phase-4.md) | گزارش نهایی فاز ۴ (`PASS` — چیدمان مداری v4.3، فونت‌های داخلی، `VBlank`، ۱۱۲ preset یکتا، Tooltip/Settings هم‌تم و تأیید FL Studio 26) |
+| [docs/reports/phase-5.md](docs/reports/phase-5.md) | گزارش فاز ۵ (`PARTIAL` — `v1.0.0`، امضای `SUSHIAN`، تست استرس `41/41`، بسته‌بندی ویندوز؛ در انتظار تأیید FL Studio 26) |
 
 ## اقدام بعدی
-1. اجرای **فاز ۵** طبق [docs/05-roadmap.md](docs/05-roadmap.md): تست‌های استرس (فایل‌های بزرگ تا 60s، تغییر سریع پارامتر، cancel/render مکرر)، اسکریپت build/install شخصی ویندوز، نسخه‌گذاری، changelog و راهنمای کوتاه استفاده.
-2. ثبت گزارش پایان فاز ۵ در `docs/reports/phase-5.md` طبق [docs/08-report-template.md](docs/08-report-template.md).
+1. تست نهایی بسته `RiseIt-Windows-x64-VST3` (`v1.0.0`، CI `#48028847790` / Artifact `16153177930`) در **FL Studio 26** طبق چک‌لیست [docs/reports/phase-5.md](docs/reports/phase-5.md).
+2. پس از تأیید کاربر: نهایی‌سازی گزارش فاز ۵ (`PASS`) و merge به `main`.
